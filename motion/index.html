@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#233D4D">
+<title>港湖棒球分析</title>
+<style>
+:root{--or:#FE7F2D;--or-d:#D9611A;--or-l:#FFF3EA;--navy:#233D4D;--bl:#2F7FE0;--ink:#1F2933;--mut:#66707A;--line:#E4E7EB;--bg:#F6F7F9;--card:#fff;--ok:#1E6B34;--okb:#E3F4E8;--wa:#8A5A00;--wab:#FFF1D6;--ba:#A8271A;--bab:#FDE4E1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:var(--navy);color:#fff}
+.top h1{margin:0;font-size:17px;font-weight:700}.top h1 b{color:var(--or)}
+.top .tm{margin-left:auto;font-size:13px;opacity:.85;text-align:right;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#9AA5B1;margin-left:6px;vertical-align:middle}
+.dot.ok{background:#4CC26F}.dot.wait{background:#F5B83D}
+main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
+.scr{display:none}.scr.on{display:block}
+h2{font-size:20px;margin:6px 0 12px}
+h3{font-size:16px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.mut{color:var(--mut)}.small{font-size:13.5px}.tiny{font-size:12.5px}
+button,.fb{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:11px 14px;cursor:pointer;line-height:1.25}
+button:disabled{opacity:.4}
+.pri{background:var(--or);border-color:var(--or);color:#fff;font-weight:700}
+.sec{background:var(--navy);border-color:var(--navy);color:#fff}
+.ghost{background:transparent}
+.wide{display:block;width:100%;text-align:center}
+.fb input{display:none}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:18px;border-radius:16px;border:1px solid var(--line);background:#fff;margin-bottom:12px}
+.big .ic{flex:none;width:52px;height:52px;border-radius:14px;background:var(--or-l);display:grid;place-items:center}
+.big b{display:block;font-size:18px}.big span{font-size:13.5px;color:var(--mut)}
+label.f{display:block;font-size:13.5px;color:var(--mut);margin:10px 0 4px}
+input[type=text],input[type=number],input[type=password],select,textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:70px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg label{flex:1;text-align:center;padding:10px 6px;font-size:14.5px;cursor:pointer;border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}.seg input{display:none}
+.seg label:has(input:checked){background:var(--navy);color:#fff}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;margin-top:10px}
+.chk input{width:20px;height:20px;margin-top:2px;flex:none}
+.pl{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px;cursor:pointer}
+.pl .av{width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.pl b{display:block}.pl small{color:var(--mut)}
+.pl .ed{margin-left:auto;font-size:13px;padding:6px 10px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:var(--or-l);color:var(--or-d);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600}
+.steps{margin:0;padding-left:20px}.steps li{margin:4px 0}
+.stage{position:relative;background:#111820;border-radius:14px;overflow:hidden;display:flex;justify-content:center;align-items:center;min-height:220px}
+.stage canvas{display:block;max-width:100%;max-height:62vh;touch-action:none}
+.bar{height:8px;background:#E8EBEF;border-radius:4px;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;width:0;background:var(--or);transition:width .2s}
+.mets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.met{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.met .k{font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:6px;align-items:center}
+.met .v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:4px}
+.met .v small{font-size:14px;font-weight:600;color:var(--mut);margin-left:3px}
+.met .u{font-size:12.5px;color:var(--mut)}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.p-ok{background:var(--okb);color:var(--ok)}.p-wa{background:var(--wab);color:var(--wa)}.p-ba{background:var(--bab);color:var(--ba)}.p-na{background:#EEF1F4;color:#4A5160}
+.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}
+.tabs button{flex:1;padding:9px 8px;font-size:14px;white-space:nowrap}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.adj{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+.adj span{font-size:13.5px;color:var(--mut);text-align:center;flex:1}
+.list{width:100%;border-collapse:collapse;font-size:15px}
+.list td{padding:9px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.list td.v{text-align:right;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.list td small{display:block;color:var(--mut);font-size:12.5px;font-weight:400}
+.warn{background:var(--wab);color:var(--wa);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.err{background:var(--bab);color:var(--ba);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+.okb{background:var(--okb);color:var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+details.card summary{cursor:pointer;font-weight:700;list-style:none}
+details.card summary::before{content:"▸ ";color:var(--or)}details.card[open] summary::before{content:"▾ "}
+.rec{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.rec:last-child{border-bottom:0}
+.rec .d{flex:1;min-width:0}.rec .d b{display:block}.rec .d small{color:var(--mut)}
+.rec .n{font-weight:800;font-size:18px;text-align:right;white-space:nowrap}
+.rec .n small{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.rec .x{border:0;background:none;color:var(--mut);padding:4px 8px}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;border:0;border-radius:0;background:none;padding:10px 4px 12px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav button.on{color:var(--or-d);font-weight:700}
+.nav svg{width:24px;height:24px}
+.sticky{display:flex;gap:10px;padding:6px 0 10px}
+.sticky button{flex:1}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14.5px}
+.kv:last-child{border-bottom:0}.kv b{font-variant-numeric:tabular-nums}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:18px;letter-spacing:1px;background:#F1F3F6;border-radius:8px;padding:8px 12px;display:inline-block}
+svg.ch{width:100%;height:auto;display:block}
+.scrollx{overflow-x:auto}
+table.dt{border-collapse:collapse;font-size:13.5px;min-width:100%}
+table.dt th,table.dt td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+table.dt th:first-child,table.dt td:first-child{text-align:left}
+table.dt th{color:var(--mut);font-weight:600}
+</style>
+</head>
+<body>
+<header class="top"><h1><b>港湖</b>棒球分析</h1><div class="tm" id="topTeam"></div><span class="dot" id="syncDot" title="雲端同步"></span></header>
+<main>
+
+<!-- 第一次使用 -->
+<section class="scr" id="s-setup">
+ <h2>歡迎使用</h2>
+ <div class="card">
+  <p class="small" style="margin-top:0">用手機慢動作拍打擊或投球，自動算出揮棒速度、攻擊仰角、跨步、關節角度等數據，存成每位球員的紀錄。</p>
+  <label class="f">隊伍名稱</label><input type="text" id="setupTeam" placeholder="例如：港湖國小、XX 社區棒球隊">
+  <div class="chk"><input type="checkbox" id="setupUp" checked><div>把數據上傳到港湖特訓班的雲端資料庫，換手機或其他教練也看得到同一隊的紀錄。<div class="tiny mut">上傳的是姓名、身高、出生年和動作數據，不上傳影片。每位球員要先取得本人（未成年由家長）同意才會上傳。之後可以在「設定」關掉。</div></div></div>
+  <button class="pri wide" style="margin-top:14px" id="setupGo">開始使用</button>
+  <p class="tiny mut" style="margin-bottom:0">已經有隊伍代碼（在別支手機用過）？開始後到「設定」輸入，就能看到同一隊的資料。</p>
+ </div>
+</section>
+
+<!-- 首頁 -->
+<section class="scr" id="s-home">
+ <button class="big" data-kind="swing"><div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#D9611A" stroke-width="2" stroke-linecap="round"><path d="M4 20 18 6"/><path d="M16 4l4 4"/><circle cx="6" cy="6" r="2"/></svg></div><div><b>打擊・揮棒數據</b><span>揮棒速度、攻擊仰角、擊球時間、手速、跨步、頭部移動</span></div></button>
+ <button class="big" data-kind="pitch"><div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#D9611A" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M8 5c2 4 2 10 0 14M16 5c-2 4-2 10 0 14"/></svg></div><div><b>投球動作</b><span>跨步長、往本壘移動速度、前腳落地與出手時的關節角度、時間</span></div></button>
+ <h3>最近紀錄</h3>
+ <div class="card" id="homeRecent"></div>
+ <p class="tiny mut">要看完整骨架、逐幀拖曳、手動量角，可以用 <a href="../pose.html">進階分析工具</a>。</p>
+</section>
+
+<!-- 選球員 -->
+<section class="scr" id="s-player">
+ <h2 id="plTitle">選擇球員</h2>
+ <div id="plList"></div>
+ <button class="wide" id="plAdd">＋ 新增球員</button>
+ <div class="card" id="plForm" style="display:none;margin-top:12px">
+  <b id="pfTitle">新增球員</b>
+  <label class="f">姓名（或代號）</label><input type="text" id="pfName">
+  <div class="grid2">
+   <div><label class="f">打擊</label><div class="seg"><label><input type="radio" name="pfB" value="R" checked>右打</label><label><input type="radio" name="pfB" value="L">左打</label></div></div>
+   <div><label class="f">投球</label><div class="seg"><label><input type="radio" name="pfT" value="R" checked>右投</label><label><input type="radio" name="pfT" value="L">左投</label></div></div>
+  </div>
+  <div class="grid2">
+   <div><label class="f">身高（公分）</label><input type="number" id="pfH" inputmode="decimal" placeholder="例如 145"></div>
+   <div><label class="f">出生年（西元）</label><input type="number" id="pfY" inputmode="numeric" placeholder="例如 2015"></div>
+  </div>
+  <label class="f">球棒長度（吋）</label><input type="number" id="pfBat" inputmode="decimal" value="30">
+  <div class="chk"><input type="checkbox" id="pfOk"><div>已取得球員本人（未成年由家長）同意，數據可以上傳到雲端資料庫。<div class="tiny mut">沒勾的話，這位球員的紀錄只存在這支手機。</div></div></div>
+  <div class="row" style="margin-top:14px"><button class="pri" id="pfSave" style="flex:1">儲存</button><button id="pfCancel">取消</button></div>
+ </div>
+</section>
+
+<!-- 拍攝與設定 -->
+<section class="scr" id="s-cap">
+ <div class="row" style="justify-content:space-between"><span class="chip" id="capWho"></span><button class="ghost small" id="capChg">換人</button></div>
+ <h2 id="capTitle"></h2>
+ <div class="card"><b>怎麼拍</b><ol class="steps small" id="capGuide"></ol></div>
+ <div class="card">
+  <label class="f" style="margin-top:0">拍攝方式</label>
+  <div class="seg" id="capFps"><label><input type="radio" name="cf" value="240">慢動作 240</label><label><input type="radio" name="cf" value="120">慢動作 120</label><label><input type="radio" name="cf" value="60">一般 60</label><label><input type="radio" name="cf" value="30">一般 30</label></div>
+  <div id="capMarkWrap">
+   <label class="f">球棒標記</label>
+   <div class="seg" id="capMark"><label><input type="radio" name="cm" value="1" checked>有貼（量揮棒速度）</label><label><input type="radio" name="cm" value="0">沒貼</label></div>
+  </div>
+  <label class="f">比例尺（把畫面的像素換成公分）</label>
+  <div class="seg" id="capCal"><label><input type="radio" name="cc" value="reuse">沿用上次</label><label><input type="radio" name="cc" value="tap" checked>重新點兩點</label><label><input type="radio" name="cc" value="height">用身高估計</label></div>
+  <div class="tiny mut" id="capCalNote"></div>
+  <label class="f">分析精準度</label>
+  <div class="seg" id="capQ"><label><input type="radio" name="cq" value="heavy" checked>最準（慢）</label><label><input type="radio" name="cq" value="full">快一點</label></div>
+ </div>
+ <label class="fb pri wide" style="padding:15px">選擇影片（相簿或錄影）<input type="file" id="capFile" accept="video/*"></label>
+ <p class="tiny mut">一支影片拍一次揮棒或一顆球就好。影片不會上傳，只在這支手機上分析。</p>
+</section>
+
+<!-- 分析中 -->
+<section class="scr" id="s-work">
+ <h2>分析中…</h2>
+ <div class="stage"><canvas id="wcv"></canvas></div>
+ <div class="bar"><i id="wbar"></i></div>
+ <div class="small mut" id="wtxt">準備中</div>
+ <button class="wide" style="margin-top:14px" id="wCancel">取消</button>
+</section>
+
+<!-- 校正 -->
+<section class="scr" id="s-cal">
+ <h2>校正</h2>
+ <div class="okb small" id="calMsg"></div>
+ <div class="stage"><canvas id="ccv"></canvas></div>
+ <input type="range" id="calSeek" min="0" max="0" value="0" style="width:100%;margin-top:10px;accent-color:var(--or)">
+ <div class="row" id="calLenRow" style="margin-top:6px"><span class="small">兩點距離</span><input type="number" id="calLen" inputmode="decimal" style="width:110px"><span class="small">公分</span></div>
+ <div class="row" style="margin-top:12px"><button id="calUndo">重點一次</button><button id="calSkip" class="ghost">跳過</button><button class="pri" id="calOk" style="margin-left:auto" disabled>下一步</button></div>
+</section>
+
+<!-- 結果 -->
+<section class="scr" id="s-res">
+ <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="chip" id="resWho"></span><span class="small mut" id="resWhen"></span></div>
+ <div id="resWarn"></div>
+ <div class="mets" id="resMets"></div>
+ <div class="stage"><canvas id="rcv"></canvas></div>
+ <div class="tabs" id="resTabs"></div>
+ <div class="adj"><button id="evPrev">◀ 前一幀</button><span id="evInfo"></span><button id="evNext">後一幀 ▶</button></div>
+ <div class="row" style="margin-top:8px" id="fixRow"><button id="fixMk" class="small">點畫面修正標記位置</button><span class="tiny mut" id="fixInfo"></span></div>
+ <h3>動作檢查點</h3>
+ <div class="card"><table class="list" id="resBody"></table></div>
+ <details class="card" id="resQual"><summary>資料品質</summary><div id="resQualBody"></div></details>
+ <details class="card" id="resBlastBox"><summary>跟 Blast 或其他儀器對照（選填）</summary>
+  <p class="tiny mut">同一下揮棒如果也有 Blast 的數字，填在這裡。累積幾筆之後，「紀錄」會算出手機跟 Blast 平均差多少。</p>
+  <div class="grid2" id="resBlast"></div>
+ </details>
+ <div class="card"><label class="f" style="margin-top:0">備註</label><textarea id="resNote" placeholder="例如：打 T 座、第 3 球、內角"></textarea></div>
+ <div class="sticky"><button id="resRetake">再拍一球</button><button class="pri" id="resSave">儲存</button></div>
+</section>
+
+<!-- 紀錄 -->
+<section class="scr" id="s-recs">
+ <h2>紀錄</h2>
+ <div class="grid2">
+  <div><label class="f" style="margin-top:0">球員</label><select id="rcP"></select></div>
+  <div><label class="f" style="margin-top:0">項目</label><select id="rcK"></select></div>
+ </div>
+ <div class="card" style="margin-top:12px" id="rcChart"></div>
+ <div class="card" id="rcList"></div>
+ <div id="rcBlast"></div>
+ <div class="row"><button id="rcCSV">下載這隊的 CSV</button><button id="rcPull">從雲端更新</button></div>
+ <div id="rcAdmin" style="margin-top:14px"></div>
+</section>
+
+<!-- 設定 -->
+<section class="scr" id="s-set">
+ <h2>設定</h2>
+ <div class="card">
+  <label class="f" style="margin-top:0">隊伍名稱</label><input type="text" id="stTeam">
+  <label class="f">隊伍代碼</label>
+  <div class="row"><span class="code" id="stCode"></span><button class="small" id="stCopy">複製</button></div>
+  <p class="tiny mut">把代碼給同一隊的其他教練，他們在自己手機的設定輸入，就會看到同一份球員和紀錄。代碼等於這隊資料的鑰匙，不要公開貼。</p>
+  <div class="row"><input type="text" id="stJoin" placeholder="輸入其他手機的隊伍代碼" style="flex:1"><button id="stJoinBtn">加入</button></div>
+ </div>
+ <div class="card">
+  <div class="chk" style="margin-top:0"><input type="checkbox" id="stUp"><div>上傳到雲端資料庫<div class="tiny mut">只上傳已勾選「已取得同意」的球員。不上傳影片。</div></div></div>
+  <div class="small" id="stSync" style="margin-top:10px"></div>
+  <button style="margin-top:8px" id="stSyncBtn">立即同步</button>
+ </div>
+ <div class="card">
+  <b>校正與標記</b>
+  <div class="small mut" id="stCal" style="margin:6px 0 10px"></div>
+  <div class="row"><button class="small" id="stCalClr">清除比例尺</button><button class="small" id="stMkClr">清除標記顏色</button></div>
+ </div>
+ <details class="card"><summary>準不準？這些數字怎麼來的</summary>
+  <div class="small" style="margin-top:8px">
+   <p>骨架用 Google MediaPipe 姿勢模型逐幀偵測，再做左右修正、移除跳點、補短暫空缺、零延遲濾波（Butterworth 雙向）。時間用的是拍攝當下的幀數，所以慢動作影片不管是原檔還是慢放版本都算得對，前提是「拍攝方式」選對。</p>
+   <p>揮棒速度和攻擊仰角量的是球棒上的標記：在離棒頭約 15 公分（一個手掌寬）繞一圈螢光膠帶，這跟 Blast 量的「甜蜜點速度」是同一個位置。速度要換成公尺，需要比例尺，點球棒兩端最準；用身高估計誤差比較大。</p>
+   <p>手機只拍得到一個平面。球棒或身體往鏡頭方向移動的那一部分量不到，所以鏡頭一定要正對打者胸口（投手要拍側面），手機要放水平。誤差會比感測器大，建議同一隊固定同一種拍法，看自己跟自己比的變化。</p>
+   <p>擊球時間是「手開始往投手方向移動」到「擊球」，跟 Blast 的定義接近但不完全一樣。可以在結果頁填 Blast 的數字，累積後看平均差多少。</p>
+  </div>
+ </details>
+ <p class="tiny mut">進階：<a href="../pose.html">逐幀骨架分析工具</a>　<span id="stVer"></span></p>
+</section>
+
+</main>
+
+<nav class="nav">
+ <button data-tab="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2 2M9 3h6"/></svg>分析</button>
+ <button data-tab="recs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>紀錄</button>
+ <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>設定</button>
+</nav>
+<video id="video" playsinline muted style="position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none;left:0;top:0"></video>
+
+<script type="module">
+import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13";
+
+const APPV = 'bb-2026.11.29a';
+const SB = {url: 'https://amjkgkzptvecbtezjagt.supabase.co', key: 'sb_publishable_jCwqXiMzFVZtgQYInBHVQg_n9bvow3Z'};
+const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13/wasm";
+const MODEL = v => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${v}/float16/1/pose_landmarker_${v}.task`;
+const CONN = PoseLandmarker.POSE_CONNECTIONS;
+const LEFT = new Set([11,13,15,17,19,21,23,25,27,29,31]), RIGHT = new Set([12,14,16,18,20,22,24,26,28,30,32]);
+const OR = '#FE7F2D', BL = '#2F7FE0', MK = '#FFD23F', VIS = 0.5;
+const MS2KMH = 3.6, MS2MPH = 2.23694;
+
+const $ = id => document.getElementById(id);
+const video = $('video');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const once = (el, ev, ms = 4000) => new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; el.addEventListener(ev, f, {once: true}); setTimeout(f, ms); });
+const nextFrame = () => Promise.race([new Promise(r => requestAnimationFrame(() => r())), sleep(80)]);
+const median = a => { const b = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : NaN; };
+const rid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const r1 = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
+const fmtD = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+// ================= 本機資料 =================
+const LS = {
+  get(k, d) { try { const s = localStorage.getItem('bb_' + k); return s ? JSON.parse(s) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('bb_' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+const S = {
+  team: LS.get('team', null), players: LS.get('players', []), records: LS.get('records', []),
+  queue: LS.get('queue', []), cfg: Object.assign({up: true, capB: '240', capP: '240', mark: '1', q: 'heavy', calib: null, hsv: null, pulled: 0}, LS.get('cfg', {}))
+};
+const save = (...ks) => { for (const k of ks) LS.set(k, S[k]); };
+function newKey() { const a = new Uint8Array(12); crypto.getRandomValues(a); const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from(a, b => c[b % c.length]).join(''); }
+
+// ================= 畫面切換 =================
+let cur = 'home';
+function go(name) {
+  cur = name;
+  document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
+  const tab = ['recs', 'set'].includes(name) ? name : 'home';
+  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  window.scrollTo(0, 0);
+  if (name === 'home') renderHome(); if (name === 'recs') renderRecs(); if (name === 'set') renderSet();
+}
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => { if (busy) return; go(S.team ? b.dataset.tab : 'setup'); });
+function topbar() { $('topTeam').textContent = S.team ? S.team.name : ''; const q = S.queue.length; $('syncDot').className = 'dot ' + (!S.cfg.up ? '' : q ? 'wait' : 'ok'); $('syncDot').title = q ? `${q} 筆等待上傳` : '已同步'; }
+
+// ================= 第一次使用 =================
+$('setupGo').onclick = () => {
+  const n = $('setupTeam').value.trim(); if (!n) { $('setupTeam').focus(); return; }
+  S.team = {tk: newKey(), name: n}; S.cfg.up = $('setupUp').checked; save('team', 'cfg'); topbar(); go('home');
+};
+
+// ================= 首頁 =================
+const KIND = {swing: '打擊', pitch: '投球'};
+let kind = 'swing', player = null;
+document.querySelectorAll('.big[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; renderPlayers(); go('player'); });
+function recLine(r) {
+  const m = r.m || {};
+  const main = r.kind === 'swing' ? (m.bat != null ? `${Math.round(m.bat * MS2KMH)}<small>km/h 揮棒</small>` : m.hand != null ? `${Math.round(m.hand * MS2KMH)}<small>km/h 手速</small>` : '—')
+                                  : (m.strideH != null ? `${Math.round(m.strideH)}%<small>跨步/身高</small>` : '—');
+  return `<div class="rec" data-id="${r.id}"><div class="d"><b>${esc(r.pname)}・${KIND[r.kind]}</b><small>${fmtD(r.t)}${r.note ? '・' + esc(r.note) : ''}</small></div><div class="n">${main}</div></div>`;
+}
+function renderHome() {
+  const rs = S.records.filter(r => !r.del).sort((a, b) => b.t - a.t).slice(0, 5);
+  $('homeRecent').innerHTML = rs.length ? rs.map(recLine).join('') : '<div class="small mut">還沒有紀錄。點上面的打擊或投球開始。</div>';
+}
+
+// ================= 球員 =================
+let editing = null;
+function renderPlayers() {
+  $('plTitle').textContent = `選擇球員（${KIND[kind]}）`;
+  const ps = S.players.filter(p => !p.del).sort((a, b) => (b.used || 0) - (a.used || 0));
+  $('plList').innerHTML = ps.length ? ps.map(p => `<div class="pl" data-id="${p.id}"><div class="av">${esc(p.name.slice(0, 1))}</div><div><b>${esc(p.name)}</b><small>${p.bats === 'L' ? '左打' : '右打'}・${p.throws === 'L' ? '左投' : '右投'}${p.h ? '・' + p.h + ' cm' : ''}${p.consent ? '' : '・不上傳'}</small></div><button class="ed" data-ed="${p.id}">編輯</button></div>`).join('')
+    : '<p class="small mut">還沒有球員，先新增一位。</p>';
+  $('plForm').style.display = ps.length ? 'none' : 'block'; if (!ps.length) openForm(null);
+}
+$('plList').addEventListener('click', e => {
+  const ed = e.target.closest('[data-ed]'); if (ed) { openForm(S.players.find(p => p.id === ed.dataset.ed)); return; }
+  const row = e.target.closest('.pl'); if (!row) return;
+  player = S.players.find(p => p.id === row.dataset.id); player.used = Date.now(); save('players'); openCapture();
+});
+function openForm(p) {
+  editing = p; $('plForm').style.display = 'block'; $('pfTitle').textContent = p ? '編輯球員' : '新增球員';
+  $('pfName').value = p ? p.name : ''; $('pfH').value = p && p.h || ''; $('pfY').value = p && p.by || ''; $('pfBat').value = p && p.bat || 30; $('pfOk').checked = !!(p && p.consent);
+  document.querySelector(`input[name=pfB][value=${p && p.bats === 'L' ? 'L' : 'R'}]`).checked = true;
+  document.querySelector(`input[name=pfT][value=${p && p.throws === 'L' ? 'L' : 'R'}]`).checked = true;
+  $('plForm').scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+$('plAdd').onclick = () => openForm(null);
+$('pfCancel').onclick = () => { $('plForm').style.display = 'none'; };
+$('pfSave').onclick = () => {
+  const name = $('pfName').value.trim(); if (!name) { $('pfName').focus(); return; }
+  const p = editing || {id: rid('p_'), created: Date.now()};
+  Object.assign(p, {name, bats: document.querySelector('input[name=pfB]:checked').value, throws: document.querySelector('input[name=pfT]:checked').value,
+    h: +$('pfH').value || null, by: +$('pfY').value || null, bat: +$('pfBat').value || 30, consent: $('pfOk').checked, kind: 'player', used: Date.now()});
+  if (!editing) S.players.push(p);
+  save('players'); queuePlayer(p); $('plForm').style.display = 'none'; renderPlayers(); syncSoon();
+};
+
+// ================= 拍攝設定 =================
+const GUIDE = {
+  swing: ['手機用<b>慢動作</b>拍（240 最好，120 也可以）。一支影片只拍一次揮棒，前後各留 1 秒。',
+          '手機架在腳架上、<b>放水平</b>，<b>正對打者胸口</b>（右打者從一壘側拍、左打者從三壘側拍），距離約 3～4 公尺，打者全身和整支球棒都要在畫面裡。',
+          '在球棒<b>離棒頭約 15 公分</b>（一個手掌寬）繞一圈<b>螢光膠帶</b>（綠或粉紅，不要跟球衣同色）。',
+          '第一次架好手機時，請打者站在打擊位置、<b>球棒水平指向投手方向停 1 秒</b>再開始揮，用來校正比例尺。手機沒移動，之後都可以沿用。',
+          '光線要亮（戶外白天或球場燈下），背景不要有其他人走動。'],
+  pitch: ['手機用<b>慢動作</b>拍（120 或 240）。一支影片只投一球，從抬腿前 1 秒拍到出手後 1 秒。',
+          '手機架在腳架上、<b>放水平</b>，從<b>投手正側面</b>拍（右投手從三壘側、左投手從一壘側，面對投手胸口），整個跨步範圍都要在畫面裡。',
+          '比例尺：在投手跨步的那條線上放一個已知長度的東西（例如 1 公尺的竿子或量尺）拍一下，或用身高估計。',
+          '光線要亮，背景不要有其他人走動。']
+};
+function setRadio(name, v) { const el = document.querySelector(`input[name=${name}][value="${v}"]`); if (el) el.checked = true; }
+function openCapture() {
+  $('capWho').textContent = `${player.name}・${player.bats === 'L' ? '左打' : '右打'}・${player.throws === 'L' ? '左投' : '右投'}`;
+  $('capTitle').textContent = kind === 'swing' ? '打擊・揮棒數據' : '投球動作';
+  $('capGuide').innerHTML = GUIDE[kind].map(s => `<li>${s}</li>`).join('');
+  $('capMarkWrap').style.display = kind === 'swing' ? '' : 'none';
+  setRadio('cf', kind === 'swing' ? S.cfg.capB : S.cfg.capP); setRadio('cm', S.cfg.mark); setRadio('cq', S.cfg.q);
+  const c = S.cfg.calib && S.cfg.calib[kind];
+  document.querySelector('input[name=cc][value=reuse]').disabled = !c;
+  setRadio('cc', c ? 'reuse' : 'tap');
+  $('capCalNote').textContent = c ? `上次校正：${fmtD(c.at)}（${c.how}）。手機有移動、換位置就要重新點。` : (kind === 'swing' ? '重新點兩點：在影片裡找到球棒水平指向投手的那一幀，點球棒兩端。' : '重新點兩點：點已知長度物體的兩端。');
+  go('cap');
+}
+$('capChg').onclick = () => go('player');
+$('capFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  const cf = document.querySelector('input[name=cf]:checked').value;
+  if (kind === 'swing') S.cfg.capB = cf; else S.cfg.capP = cf;
+  S.cfg.mark = document.querySelector('input[name=cm]:checked').value; S.cfg.q = document.querySelector('input[name=cq]:checked').value; save('cfg');
+  startAnalysis(f, {cap: +cf, mark: kind === 'swing' && S.cfg.mark === '1', cal: document.querySelector('input[name=cc]:checked').value, q: S.cfg.q});
+});
+
+// ================= 模型 =================
+let fileset = null; const lmP = {};
+function getLm(v, mode) {
+  const key = v + mode; if (lmP[key]) return lmP[key];
+  lmP[key] = (async () => {
+    if (!fileset) fileset = await FilesetResolver.forVisionTasks(WASM);
+    const o = d => ({baseOptions: {modelAssetPath: MODEL(v), delegate: d}, runningMode: mode, numPoses: 2, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5});
+    try { return await PoseLandmarker.createFromOptions(fileset, o('GPU')); } catch (e) { return await PoseLandmarker.createFromOptions(fileset, o('CPU')); }
+  })();
+  lmP[key].catch(() => delete lmP[key]);
+  return lmP[key];
+}
+const vw = () => video.videoWidth || 1, vh = () => video.videoHeight || 1;
+const hipC = p => [(p[69] + p[72]) / 2, (p[70] + p[73]) / 2];
+function pickPerson(r, prev) {
+  if (!r || !r.landmarks || !r.landmarks.length) return {p: null, w: null};
+  const ps = r.landmarks.map(lm => { const a = new Float32Array(99); lm.forEach((q, i) => { a[i*3] = q.x; a[i*3+1] = q.y; a[i*3+2] = q.visibility ?? 1; }); return a; });
+  let k = 0;
+  if (ps.length > 1) {
+    let best = Infinity;
+    ps.forEach((p, i) => {
+      let s;
+      if (prev) { const h = hipC(p); s = Math.hypot(h[0] - prev[0], h[1] - prev[1]); }
+      else { let lo = 1, hi = 0; for (let j = 0; j < 33; j++) if (p[j*3+2] > .5) { lo = Math.min(lo, p[j*3+1]); hi = Math.max(hi, p[j*3+1]); } s = -(hi - lo); }
+      if (s < best) { best = s; k = i; }
+    });
+  }
+  let w = null; const wl = r.worldLandmarks && r.worldLandmarks[k];
+  if (wl) { w = new Float32Array(99); wl.forEach((q, i) => { w[i*3] = q.x; w[i*3+1] = q.y; w[i*3+2] = q.z; }); }
+  return {p: ps[k], w};
+}
+
+// ================= 訊號處理（同進階工具，參考 SSA2026 3D Mocap 筆記本） =================
+function butter2(fc, fs) { const K = Math.tan(Math.PI * fc / fs), K2 = K * K, s = Math.SQRT2 * K, d = 1 + s + K2, b0 = K2 / d; return {b: [b0, 2 * b0, b0], a: [1, 2 * (K2 - 1) / d, (1 - s + K2) / d]}; }
+function lfilt(x, b, a) { const n = x.length, y = new Float64Array(n); let x1 = x[0], x2 = x[0], y1 = x[0], y2 = x[0]; for (let i = 0; i < n; i++) { const v = b[0]*x[i] + b[1]*x1 + b[2]*x2 - a[1]*y1 - a[2]*y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; }
+function filtfilt(x, c) { const n = x.length, pl = Math.min(9, n - 1), e = new Float64Array(n + 2 * pl); for (let k = 0; k < pl; k++) e[k] = 2 * x[0] - x[pl - k]; e.set(x, pl); for (let k = 0; k < pl; k++) e[pl + n + k] = 2 * x[n - 1] - x[n - 2 - k]; let y = lfilt(e, c.b, c.a); y.reverse(); y = lfilt(y, c.b, c.a); y.reverse(); return y.slice(pl, pl + n); }
+function runs(ok, n) { const r = []; let i = 0; while (i < n) { if (ok(i)) { let j = i; while (j < n && ok(j)) j++; r.push([i, j]); i = j; } else i++; } return r; }
+function bwNaN(x, fs, fc) { const y = Float64Array.from(x); if (!(fc > 0)) return y; const c = butter2(Math.min(fc, 0.45 * fs), fs); for (const [s, e] of runs(i => Number.isFinite(x[i]), x.length)) if (e - s >= 12) y.set(filtfilt(x.subarray(s, e), c), s); return y; }
+function fillGaps(x, maxGap, flag) { const n = x.length; for (const [s, e] of runs(i => !Number.isFinite(x[i]), n)) { if (s === 0 || e === n || e - s > maxGap) continue; for (let i = s; i < e; i++) { x[i] = x[s-1] + (x[e] - x[s-1]) * (i - s + 1) / (e - s + 1); if (flag) flag[i] = 1; } } }
+const SWAP_GROUPS = [{dec: [[13,14],[15,16]], all: [[13,14],[15,16],[17,18],[19,20],[21,22]]}, {dec: [[25,26],[27,28]], all: [[25,26],[27,28],[29,30],[31,32]]}];
+function runPipeline(frames, W, H, fs, fc) {
+  const N = frames.length, J = 33;
+  const mk = () => Array.from({length: J}, () => new Float64Array(N).fill(NaN));
+  const X = mk(), Y = mk(), A = mk(), B = mk(), C = mk(), arrs = [X, Y, A, B, C];
+  for (let i = 0; i < N; i++) { const f = frames[i]; if (!f || !f.p) continue; for (let j = 0; j < J; j++) { if (!(f.p[j*3+2] >= VIS)) continue; X[j][i] = f.p[j*3] * W; Y[j][i] = f.p[j*3+1] * H; if (f.w) { A[j][i] = f.w[j*3]; B[j][i] = f.w[j*3+1]; C[j][i] = f.w[j*3+2]; } } }
+  const tl = []; for (let i = 0; i < N; i++) { const d = Math.hypot((X[11][i] + X[12][i] - X[23][i] - X[24][i]) / 2, (Y[11][i] + Y[12][i] - Y[23][i] - Y[24][i]) / 2); if (d > 0) tl.push(d); }
+  const Lt = median(tl) || 1, info = {Lt, swaps: 0, spikes: 0, filled: 0, meas: {}};
+  const ok = (j, i) => Number.isFinite(X[j][i]);
+  for (const g of SWAP_GROUPS) { let prev = -1; for (let i = 0; i < N; i++) { if (!g.dec.every(([l, r]) => ok(l, i) && ok(r, i))) continue; if (prev >= 0 && i - prev <= 3) { let keep = 0, sw = 0; for (const [l, r] of g.dec) { keep += Math.hypot(X[l][i] - X[l][prev], Y[l][i] - Y[l][prev]) + Math.hypot(X[r][i] - X[r][prev], Y[r][i] - Y[r][prev]); sw += Math.hypot(X[r][i] - X[l][prev], Y[r][i] - Y[l][prev]) + Math.hypot(X[l][i] - X[r][prev], Y[l][i] - Y[r][prev]); } if (sw < 0.6 * keep && keep > 0.25 * Lt * g.dec.length) { for (const [l, r] of g.all) for (const a of arrs) { const t = a[l][i]; a[l][i] = a[r][i]; a[r][i] = t; } info.swaps++; } } prev = i; } }
+  for (let j = 0; j < J; j++) { const bad = []; for (let i = 0; i < N; i++) { if (!ok(j, i)) continue; const xs = [], ys = []; for (let k = Math.max(0, i - 2); k <= Math.min(N - 1, i + 2); k++) if (ok(j, k)) { xs.push(X[j][k]); ys.push(Y[j][k]); } if (xs.length >= 3 && Math.hypot(X[j][i] - median(xs), Y[j][i] - median(ys)) > 0.3 * Lt) bad.push(i); } for (const i of bad) for (const a of arrs) a[j][i] = NaN; info.spikes += bad.length; }
+  const maxGap = Math.max(1, Math.round(0.08 * fs)), F = Array.from({length: J}, () => new Uint8Array(N));
+  for (let j = 0; j < J; j++) { let m = 0; for (let i = 0; i < N; i++) if (ok(j, i)) m++; info.meas[j] = m / N; for (const a of arrs) fillGaps(a[j], maxGap, a === X ? F[j] : null); }
+  for (let j = 0; j < J; j++) for (const a of arrs) a[j] = bwNaN(a[j], fs, fc);
+  for (let j = 0; j < J; j++) info.filled += F[j].reduce((s, v) => s + v, 0);
+  return {X, Y, A, B, C, F, info};
+}
+function angAt(a, b, c) { const u = [a[0]-b[0], a[1]-b[1], (a[2]||0)-(b[2]||0)], v = [c[0]-b[0], c[1]-b[1], (c[2]||0)-(b[2]||0)], nu = Math.hypot(...u), nv = Math.hypot(...v); if (!nu || !nv) return null; return Math.acos(Math.max(-1, Math.min(1, (u[0]*v[0] + u[1]*v[1] + u[2]*v[2]) / nu / nv))) * 180 / Math.PI; }
+
+// ================= 標記追蹤 =================
+const mc = document.createElement('canvas'), mctx = mc.getContext('2d', {willReadFrequently: true});
+function rgb2hsv(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, mx ? d / mx : 0, mx]; }
+function sampleHSV(x, y) {
+  const s = 4; mc.width = 2 * s + 1; mc.height = 2 * s + 1; mctx.drawImage(video, x - s, y - s, 2 * s + 1, 2 * s + 1, 0, 0, 2 * s + 1, 2 * s + 1);
+  const d = mctx.getImageData(0, 0, 2 * s + 1, 2 * s + 1).data; let best = null;
+  const px = []; for (let k = 0; k < d.length; k += 4) px.push(rgb2hsv(d[k], d[k+1], d[k+2]));
+  px.sort((a, b) => b[1] * b[2] - a[1] * a[2]); best = px.slice(0, Math.max(5, px.length >> 2));
+  const hx = best.reduce((s, p) => s + Math.cos(p[0] * Math.PI / 180), 0), hy = best.reduce((s, p) => s + Math.sin(p[0] * Math.PI / 180), 0);
+  let h = Math.atan2(hy, hx) * 180 / Math.PI; if (h < 0) h += 360;
+  return [h, median(best.map(p => p[1])), median(best.map(p => p[2]))];
+}
+function matcher(ref) { const [h0, s0, v0] = ref; return (r, g, b) => { const [h, s, v] = rgb2hsv(r, g, b); let dh = Math.abs(h - h0); if (dh > 180) dh = 360 - dh; return dh <= 22 && s >= Math.max(0.28, s0 * 0.45) && v >= Math.max(0.22, v0 * 0.35); }; }
+function findMarker(cx, cy, R, match) {
+  const W = vw(), H = vh(), x0 = Math.max(0, Math.floor(cx - R)), y0 = Math.max(0, Math.floor(cy - R)), x1 = Math.min(W, Math.ceil(cx + R)), y1 = Math.min(H, Math.ceil(cy + R));
+  const sw = x1 - x0, sh = y1 - y0; if (sw < 6 || sh < 6) return null;
+  const d = Math.max(1, Math.ceil(Math.max(sw, sh) / 240)), cw = Math.max(1, Math.round(sw / d)), ch = Math.max(1, Math.round(sh / d));
+  mc.width = cw; mc.height = ch; mctx.drawImage(video, x0, y0, sw, sh, 0, 0, cw, ch);
+  const px = mctx.getImageData(0, 0, cw, ch).data, m = new Uint8Array(cw * ch);
+  for (let k = 0, i = 0; i < m.length; i++, k += 4) m[i] = match(px[k], px[k+1], px[k+2]) ? 1 : 0;
+  // 找連在一起的色塊，挑「夠大又離預測位置近」的那一塊
+  const lab = new Int32Array(m.length).fill(-1), st = []; let best = null;
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || lab[i] >= 0) continue;
+    let n = 0, sx = 0, sy = 0; st.push(i); lab[i] = i;
+    while (st.length) { const q = st.pop(), qx = q % cw, qy = (q / cw) | 0; n++; sx += qx; sy += qy;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue; const ni = ny * cw + nx; if (m[ni] && lab[ni] < 0) { lab[ni] = i; st.push(ni); } } }
+    if (n < 2) continue;
+    const X = x0 + (sx / n + 0.5) * sw / cw, Y = y0 + (sy / n + 0.5) * sh / ch, dist = Math.hypot(X - cx, Y - cy);
+    const score = Math.sqrt(n) / (1 + 2 * dist / R);
+    if (!best || score > best.score) best = {x: X, y: Y, n, score};
+  }
+  return best;
+}
+
+// ================= 分析流程 =================
+let A = null, busy = false, cancelTok = 0, tsLast = 0;
+const wcv = $('wcv'), wctx = wcv.getContext('2d');
+function work(p, txt) { $('wbar').style.width = (p * 100).toFixed(1) + '%'; if (txt) $('wtxt').textContent = txt; }
+async function seekTo(t) { t = Math.max(0, Math.min(t, (video.duration || 0) - 0.001)); if (Math.abs(video.currentTime - t) < 1e-6 && video.readyState >= 2) return; video.currentTime = t; await once(video, 'seeked', 3000); }
+/* 直接讀影片檔（MP4／MOV）裡的時間表：每秒幾幀、總共幾幀。比播放偵測準，手機在背景也不會錯 */
+async function mp4Info(file) {
+  const rd = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
+  const str = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  let off = 0, moov = null;
+  for (let guard = 0; off < file.size && guard < 200; guard++) {
+    const h = await rd(off, 16); if (h.byteLength < 8) break;
+    let size = h.getUint32(0); const type = str(h, 4);
+    if (size === 1) size = Number(h.getBigUint64(8)); else if (size === 0) size = file.size - off;
+    if (size < 8) break;
+    if (type === 'moov') { moov = await rd(off, Math.min(size, 64e6)); break; }
+    off += size;
+  }
+  if (!moov) return null;
+  const tracks = [];
+  const walk = (dv, s, e, ctx) => {
+    let o = s;
+    while (o + 8 <= e) {
+      let size = dv.getUint32(o); const type = str(dv, o + 4), hd = size === 1 ? 16 : 8;
+      if (size === 1) size = Number(dv.getBigUint64(o + 8)); if (size < 8 || o + size > e) break;
+      const p = o + hd;
+      if (type === 'trak') { const t = {}; tracks.push(t); walk(dv, p, o + size, t); }
+      else if (['mdia', 'minf', 'stbl'].includes(type)) walk(dv, p, o + size, ctx);
+      else if (type === 'hdlr' && ctx) ctx.h = str(dv, p + 8);
+      else if (type === 'mdhd' && ctx) ctx.ts = dv.getUint8(p) === 1 ? dv.getUint32(p + 20) : dv.getUint32(p + 12);
+      else if (type === 'stts' && ctx) { const n = dv.getUint32(p + 4), en = []; for (let i = 0; i < n && p + 8 + i * 8 + 8 <= o + size; i++) en.push([dv.getUint32(p + 8 + i * 8), dv.getUint32(p + 12 + i * 8)]); ctx.stts = en; }
+      o += size;
+    }
+  };
+  walk(moov, 8, moov.byteLength, null);
+  const v = tracks.find(t => t.h === 'vide' && t.ts && t.stts && t.stts.length);
+  if (!v) return null;
+  const frames = v.stts.reduce((s, e) => s + e[0], 0), main = v.stts.reduce((a, e) => e[0] > a[0] ? e : a);
+  return {fps: v.ts / main[1], frames, varied: v.stts.length > 3};
+}
+async function estimatePlayFps() {
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return null;
+  const times = []; await seekTo(0);
+  return new Promise(res => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; video.pause(); video.playbackRate = 1; const d = []; for (let i = 1; i < times.length; i++) { const x = times[i] - times[i-1]; if (x > 0.0005) d.push(x); } if (d.length < 3) return res(null); d.sort((a, b) => a - b); const f = 1 / d[Math.floor(d.length / 2)]; res([24, 25, 30, 50, 60, 100, 120, 240].reduce((a, b) => Math.abs(b - f) < Math.abs(a - f) ? b : a)); };
+    const cb = (now, md) => { times.push(md.mediaTime); if (times.length < 14) video.requestVideoFrameCallback(cb); else fin(); };
+    video.requestVideoFrameCallback(cb); video.playbackRate = 0.125; video.play().catch(fin); setTimeout(fin, 2500);
+  });
+}
+function drawWork(f) {
+  const W = vw(), H = vh(); if (wcv.width !== W) { wcv.width = W; wcv.height = H; }
+  wctx.drawImage(video, 0, 0, W, H);
+  if (f && f.p) drawSkel(wctx, i => [f.p[i*3] * W, f.p[i*3+1] * H], i => f.p[i*3+2] >= .3, null, Math.max(W, H) / 1000);
+}
+function drawSkel(g, P, ok, filled, s) {
+  g.lineCap = 'round';
+  for (const c of CONN) { const a = c.start, b = c.end; if (a < 11 || b < 11 || !ok(a) || !ok(b)) continue; g.strokeStyle = LEFT.has(a) && LEFT.has(b) ? OR : RIGHT.has(a) && RIGHT.has(b) ? BL : 'rgba(255,255,255,.9)'; g.lineWidth = 3.2 * s; g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke(); }
+  for (let i = 0; i < 33; i++) { if ((i > 0 && i < 11) || !ok(i)) continue; const [x, y] = P(i); g.beginPath(); g.arc(x, y, 4 * s, 0, 7); if (filled && filled(i)) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2 * s; g.stroke(); } else { g.fillStyle = '#fff'; g.fill(); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 1.4 * s; g.stroke(); } }
+}
+
+async function startAnalysis(file, opt) {
+  const tok = ++cancelTok; busy = true;
+  A = {kind, player: {...player}, opt, name: file.name, t: Date.now()};
+  go('work'); work(0, '讀取影片…'); $('resWarn').innerHTML = '';
+  try {
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file); video.load();
+    await once(video, 'loadedmetadata', 10000);
+    if (!isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
+    await seekTo(0); if (video.readyState < 2) await once(video, 'loadeddata', 5000);
+    if (!video.videoWidth) throw new Error('這支影片這個瀏覽器打不開，換成 MP4 或用相簿的「最相容」格式再試');
+    work(0.02, '偵測影片幀數…');
+    let info = null; try { info = await mp4Info(file); } catch (e) {}
+    const P0 = info && info.fps > 5 && info.fps < 1000 ? info.fps : (await estimatePlayFps()) || 30;
+    const P = P0;  // 用檔案裡的實際值（例如 29.97、239.76），不四捨五入，時間才不會累積誤差
+    if (tok !== cancelTok) return;
+    const cap = opt.cap, stretched = cap >= P * 1.2;
+    A.P = P; A.cap = cap; A.stretched = stretched; A.fs = stretched ? cap : P; A.dt = 1 / A.fs; A.W = vw(); A.H = vh();
+    A.N = info && info.frames ? info.frames : Math.max(1, Math.floor(video.duration * P + 1e-6));
+    // ① 快速掃描：找出動作最快的那一段
+    const lite = await getLm('lite', 'IMAGE'); if (tok !== cancelTok) return;
+    const step = Math.max(1, Math.ceil(A.N / 160)), samp = [];
+    const hand = (p) => {
+      const ids = kind === 'swing' ? [15, 16] : [A.player.throws === 'L' ? 15 : 16];
+      const v = ids.filter(j => p[j*3+2] >= VIS); if (!v.length) return null;
+      return [v.reduce((s, j) => s + p[j*3], 0) / v.length * A.W, v.reduce((s, j) => s + p[j*3+1], 0) / v.length * A.H];
+    };
+    for (let i = 0; i < A.N; i += step) {
+      if (tok !== cancelTok) return;
+      await seekTo((i + 0.3) / P); await nextFrame();
+      let r = null; try { r = lite.detect(video); } catch (e) {}
+      const f = pickPerson(r, null); samp.push({i, f, h: f.p ? hand(f.p) : null});
+      drawWork(f); work(0.02 + 0.18 * i / A.N, '找出動作的位置…');
+    }
+    A.samp = samp;
+    const sp = samp.map((s, k) => { if (k === 0 || !s.h || !samp[k-1].h) return NaN; return Math.hypot(s.h[0] - samp[k-1].h[0], s.h[1] - samp[k-1].h[1]) / ((s.i - samp[k-1].i) * A.dt); });
+    const sm = sp.map((v, k) => median([sp[k-1], v, sp[k+1]]));
+    let pk = -1; sm.forEach((v, k) => { if (Number.isFinite(v) && (pk < 0 || v > sm[pk])) pk = k; });
+    if (pk < 0 || samp.filter(s => s.f.p).length < 3) throw new Error('影片裡抓不太到人。檢查是否全身入鏡、光線夠亮，或打者在畫面裡太小。');
+    const peakI = samp[pk].i, pre = kind === 'swing' ? 0.9 : 1.6, post = 0.35;
+    A.ws = Math.max(0, peakI - Math.round(pre / A.dt)); A.we = Math.min(A.N - 1, peakI + Math.round(post / A.dt));
+    // ② 校正（需要的話）
+    const old = S.cfg.calib && S.cfg.calib[kind];
+    A.calib = null;
+    if (opt.cal === 'reuse' && old && old.W === A.W && old.H === A.H) A.calib = {...old, reused: true};
+    const needScale = opt.cal === 'tap' || (opt.cal === 'reuse' && !A.calib);
+    const needColor = opt.mark && !S.cfg.hsv;
+    if (needScale || needColor) { busy = false; const ok = await calibrate(needScale, needColor, tok); busy = true; if (!ok || tok !== cancelTok) return; go('work'); }
+    // ③ 逐幀精準分析
+    work(0.22, `載入${opt.q === 'heavy' ? '最準' : ''}模型…`);
+    const lm = await getLm(opt.q, 'VIDEO'); if (tok !== cancelTok) return;
+    const n = A.we - A.ws + 1, raw = new Array(n), mk = new Array(n).fill(null);
+    const match = opt.mark && S.cfg.hsv ? matcher(S.cfg.hsv) : null;
+    const batPx = A.calib && A.calib.mpp ? (A.player.bat || 30) * 0.0254 / A.calib.mpp : 0.45 * A.H;
+    let prevHip = null; const base = Math.max(tsLast + 1000, performance.now());  // VIDEO 模式的時間戳記必須一直變大
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) {
+      if (tok !== cancelTok) return;
+      const i = A.ws + k; await seekTo((i + 0.3) / P); await nextFrame();
+      let r = null; tsLast = base + k * A.dt * 1000; try { r = lm.detectForVideo(video, tsLast); } catch (e) {}
+      const f = pickPerson(r, prevHip); if (f.p) prevHip = hipC(f.p); raw[k] = f;
+      if (match) {
+        const p1 = mk[k-1], p0 = mk[k-2];
+        const tries = [], h = f.p ? hand(f.p) : null;
+        if (p1 && p0) tries.push([2 * p1.x - p0.x, 2 * p1.y - p0.y, Math.max(0.06 * A.H, 1.6 * Math.hypot(p1.x - p0.x, p1.y - p0.y) + 0.03 * A.H)]);
+        else if (p1) tries.push([p1.x, p1.y, 0.12 * A.H]);
+        else if (k === 0 && A.mkSeed) tries.push([A.mkSeed.x, A.mkSeed.y, 0.25 * A.H]);
+        if (h) tries.push([h[0], h[1], batPx * 1.3]);
+        if (!tries.length) tries.push([A.W / 2, A.H / 2, 0.5 * A.H]);
+        let got = null; for (const [cx, cy, R] of tries) { got = findMarker(cx, cy, R, match); if (got) break; }
+        mk[k] = got ? {x: got.x, y: got.y} : null;
+      }
+      drawWork(f); if (mk[k]) { wctx.fillStyle = MK; wctx.beginPath(); wctx.arc(mk[k].x, mk[k].y, 8 * A.W / 1000, 0, 7); wctx.fill(); }
+      if (k % 2 === 0) { const el = (performance.now() - t0) / 1000; work(0.22 + 0.76 * (k + 1) / n, `逐幀分析 ${k + 1}／${n} 幀，約剩 ${Math.ceil(el / (k + 1) * (n - k - 1))} 秒`); }
+    }
+    A.raw = raw; A.mkRaw = mk; A.mkFix = {}; A.evAdj = {};
+    process(); detectEvents(); computeMetrics();
+    busy = false; showResult();
+  } catch (e) {
+    busy = false; if (tok !== cancelTok) return;
+    go('cap'); const box = document.createElement('div'); box.className = 'err'; box.textContent = '分析失敗：' + e.message; $('s-cap').prepend(box); setTimeout(() => box.remove(), 12000);
+  }
+}
+$('wCancel').onclick = () => { cancelTok++; busy = false; go('cap'); };
+
+// ================= 校正畫面 =================
+const ccv = $('ccv'), cctx = ccv.getContext('2d');
+function calibrate(needScale, needColor, tok) {
+  return new Promise(resolve => {
+    go('cal');
+    const steps = []; if (needScale) steps.push('a', 'b'); if (needColor) steps.push('m');
+    let st = 0, pts = [], frameI = A.ws;
+    const known = kind === 'swing' ? Math.round((A.player.bat || 30) * 2.54 * 10) / 10 : 100;
+    $('calLen').value = known; $('calLenRow').style.display = needScale ? '' : 'none';
+    $('calSeek').max = A.N - 1;
+    // 預設跳到影片開頭（打者站好、球棒還沒動）
+    frameI = 0; $('calSeek').value = 0;
+    const msg = () => {
+      const s = steps[st];
+      $('calMsg').innerHTML = s === 'a' ? (kind === 'swing' ? '拖下面的軸，找到<b>球棒水平指向投手</b>的那一幀，點<b>球棒尾端</b>（握把那頭）。' : '拖下面的軸，找到看得清楚已知長度物體的那一幀，點它的<b>一端</b>。')
+        : s === 'b' ? (kind === 'swing' ? '再點<b>棒頭最前端</b>。下面的長度預設是球員資料的球棒長度。' : '再點<b>另一端</b>，下面填這段的實際長度。')
+        : s === 'm' ? '點一下球棒上的<b>螢光膠帶</b>，讓程式記住顏色。找膠帶最清楚、沒有被手擋住的一幀。'
+        : '完成，按「下一步」開始分析。';
+      $('calOk').disabled = st < steps.length;
+      $('calSkip').textContent = steps[st] === 'm' ? '沒有貼標記' : steps[st] ? '改用身高估計' : '跳過';
+    };
+    const draw = () => {
+      const W = vw(), H = vh(); if (ccv.width !== W) { ccv.width = W; ccv.height = H; }
+      cctx.drawImage(video, 0, 0, W, H); const s = Math.max(W, H) / 1000;
+      cctx.lineWidth = 3 * s; cctx.strokeStyle = MK; cctx.fillStyle = MK;
+      if (pts.length >= 2) { cctx.beginPath(); cctx.moveTo(pts[0][0], pts[0][1]); cctx.lineTo(pts[1][0], pts[1][1]); cctx.stroke(); }
+      for (const q of pts) { cctx.beginPath(); cctx.arc(q[0], q[1], 7 * s, 0, 7); cctx.fill(); }
+      if (A.mkSeed) { cctx.strokeStyle = '#fff'; cctx.beginPath(); cctx.arc(A.mkSeed.x, A.mkSeed.y, 14 * s, 0, 7); cctx.stroke(); }
+    };
+    const show = async i => { frameI = i; await seekTo((i + 0.3) / A.P); draw(); };
+    $('calSeek').oninput = () => show(+$('calSeek').value);
+    ccv.onpointerdown = e => {
+      if (st >= steps.length) return;
+      const r = ccv.getBoundingClientRect(), x = (e.clientX - r.left) * ccv.width / r.width, y = (e.clientY - r.top) * ccv.height / r.height;
+      const s = steps[st];
+      if (s === 'a' || s === 'b') pts.push([x, y]);
+      if (s === 'm') { S.cfg.hsv = sampleHSV(x, y); A.mkSeed = {x, y, i: frameI}; save('cfg'); }
+      st++; msg(); draw();
+    };
+    $('calUndo').onclick = () => { if (!st) return; st--; if (steps[st] === 'a' || steps[st] === 'b') pts.pop(); if (steps[st] === 'm') { A.mkSeed = null; } msg(); draw(); };
+    $('calSkip').onclick = () => {
+      const s = steps[st];
+      if (s === 'a' || s === 'b') { const ia = steps.indexOf('a'); steps.splice(ia, 2); st = ia; pts = []; A.calib = null; }
+      else if (s === 'm') { steps.splice(st, 1); A.opt.mark = false; }
+      else { st = steps.length; }
+      msg(); draw();
+    };
+    $('calOk').onclick = () => {
+      if (pts.length === 2) {
+        const len = (+$('calLen').value || known) / 100, d = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
+        if (d > 10) { A.calib = {mpp: len / d, how: kind === 'swing' ? '點球棒兩端' : `點已知長度 ${Math.round(len * 100)} 公分`, at: Date.now(), W: A.W, H: A.H};
+          S.cfg.calib = Object.assign({}, S.cfg.calib, {[kind]: A.calib}); save('cfg'); }
+      }
+      ccv.onpointerdown = null; resolve(true);
+    };
+    msg(); show(0);
+  });
+}
+
+// ================= 處理、事件、數據 =================
+function process() {
+  const fc = Math.min(15, 0.4 * A.fs);
+  A.pp = runPipeline(A.raw, A.W, A.H, A.fs, fc);
+  // 比例尺：沒有點兩點時，用大腿＋小腿長（約身高的 0.49）估計
+  const n = A.raw.length, {X, Y} = A.pp, legs = [];
+  for (let k = 0; k < n; k++) for (const [h, kn, an] of [[23, 25, 27], [24, 26, 28]]) { const d = Math.hypot(X[h][k] - X[kn][k], Y[h][k] - Y[kn][k]) + Math.hypot(X[kn][k] - X[an][k], Y[kn][k] - Y[an][k]); if (Number.isFinite(d)) legs.push(d); }
+  legs.sort((a, b) => a - b);
+  const legPx = legs.length ? legs[Math.floor(legs.length * 0.9)] : NaN;
+  A.heightPx = legPx / 0.49;
+  if (!A.calib && A.player.h && Number.isFinite(legPx)) A.calib = {mpp: A.player.h / 100 / A.heightPx, how: '用身高估計', est: true};
+  A.mpp = A.calib ? A.calib.mpp : null;
+  // 標記軌跡
+  const mx = new Float64Array(n).fill(NaN), my = new Float64Array(n).fill(NaN), mflag = new Uint8Array(n);
+  for (let k = 0; k < n; k++) { const q = A.mkFix[k] || A.mkRaw[k]; if (q) { mx[k] = q.x; my[k] = q.y; } }
+  // 標記跳點：跟前後中位數差太多就丟掉
+  if (!Object.keys(A.mkFix).length) for (let k = 0; k < n; k++) { if (!Number.isFinite(mx[k])) continue; const xs = [], ys = []; for (let j = Math.max(0, k - 2); j <= Math.min(n - 1, k + 2); j++) if (Number.isFinite(mx[j])) { xs.push(mx[j]); ys.push(my[j]); } if (xs.length >= 3 && Math.hypot(mx[k] - median(xs), my[k] - median(ys)) > 0.15 * A.H) { mx[k] = NaN; my[k] = NaN; } }
+  const mg = Math.max(1, Math.round(0.015 * A.fs)); fillGaps(mx, mg, mflag); fillGaps(my, mg, null);
+  const mfc = Math.min(25, 0.3 * A.fs);
+  A.mk = {x: bwNaN(mx, A.fs, mfc), y: bwNaN(my, A.fs, mfc), filled: mflag, measured: Array.from(mx, (v, k) => Number.isFinite(v) && !mflag[k])};
+}
+const P2 = (j, k) => { const x = A.pp.X[j][k], y = A.pp.Y[j][k]; return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null; };
+const mid = (a, b) => a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a || b;
+function vel(get, k) { const a = get(k - 1), b = get(k + 1); if (!a || !b) return null; return [(b[0] - a[0]) / (2 * A.dt), (b[1] - a[1]) / (2 * A.dt)]; }
+const handsAt = k => kind === 'swing' ? mid(P2(15, k), P2(16, k)) : P2(A.player.throws === 'L' ? 15 : 16, k);
+const mkAt = k => Number.isFinite(A.mk.x[k]) && Number.isFinite(A.mk.y[k]) ? [A.mk.x[k], A.mk.y[k]] : null;
+function argmax(n, f, lo = 0, hi = n - 1) { let b = -1, bv = -Infinity; for (let k = Math.max(0, lo); k <= Math.min(n - 1, hi); k++) { const v = f(k); if (v != null && Number.isFinite(v) && v > bv) { bv = v; b = k; } } return b; }
+function detectEvents() {
+  const n = A.raw.length, ev = {};
+  const hs = k => { const v = vel(handsAt, k); return v ? Math.hypot(v[0], v[1]) : null; };
+  if (kind === 'swing') {
+    const pk = argmax(n, hs, 1, n - 2);
+    let dir = 0; for (let k = Math.max(1, pk - 6); k <= pk; k++) { const v = vel(handsAt, k); if (v) dir += v[0]; } A.dir = dir >= 0 ? 1 : -1;
+    const ms = k => { const v = vel(mkAt, k); return v ? Math.hypot(v[0], v[1]) : null; };
+    let ct = -1;
+    if (A.opt.mark && A.mk.measured.some(Boolean)) ct = argmax(n, ms, pk - Math.round(0.04 / A.dt), pk + Math.round(0.08 / A.dt));
+    if (ct < 0) ct = Math.min(n - 2, pk + Math.round(0.012 / A.dt));
+    const fwd = k => { const v = vel(handsAt, k); return v ? v[0] * A.dir : null; };
+    const th = 0.1 * (fwd(pk) || 0); let ln = pk; while (ln > 1 && fwd(ln) != null && fwd(ln) > th) ln--;
+    const lead = A.player.bats === 'L' ? 28 : 27;
+    const af = k => { const v = vel(j => P2(lead, j), k); return v ? v[0] * A.dir : null; };
+    const amax = argmax(n, af, 1, ct);
+    let fc = -1;
+    const minV = A.mpp ? 0.5 / A.mpp : 0.3 * A.heightPx;  // 前腳往前至少 0.5 m/s 才算有跨步
+    if (amax >= 0 && af(amax) > minV) { fc = amax; while (fc < ct && af(fc) != null && af(fc) > 0.15 * af(amax)) fc++; }
+    Object.assign(ev, {launch: ln, fc, contact: ct, pkHand: pk, ankMax: amax});
+  } else {
+    const thr = A.player.throws === 'L' ? 15 : 16, lead = A.player.throws === 'L' ? 28 : 27, leadKnee = A.player.throws === 'L' ? 26 : 25;
+    const br = argmax(n, hs, Math.round(n * 0.3), n - 2);
+    const hc = k => mid(P2(23, k), P2(24, k));
+    const h0 = hc(0) || hc(Math.round(n / 4)), h1 = hc(br); A.dir = h0 && h1 && h1[0] < h0[0] ? -1 : 1;
+    const af = k => { const v = vel(j => P2(lead, j), k); return v ? v[0] * A.dir : null; };
+    const amax = argmax(n, af, Math.max(1, br - Math.round(0.7 / A.dt)), br);
+    let fc = amax; if (fc >= 0) while (fc < br && af(fc) != null && af(fc) > 0.15 * af(amax)) fc++;
+    if (fc >= br) fc = -1;
+    let kl = argmax(n, k => { const p = P2(leadKnee, k); return p ? -p[1] : null; }, 0, fc > 0 ? fc : br);
+    if (kl <= 1 && fc > 0) kl = -1;  // 最高點落在影片最前面＝影片開始時已經抬完腿，抓不到
+    Object.assign(ev, {kl, fc, br});
+  }
+  A.ev = ev;
+}
+const EVN = {swing: [['launch', '啟動'], ['fc', '前腳落地'], ['contact', '擊球']], pitch: [['kl', '抬腿最高'], ['fc', '前腳落地'], ['br', '出手']]};
+function E(name) { const v = A.evAdj[name] != null ? A.evAdj[name] : A.ev[name]; return v != null && v >= 0 ? Math.min(A.raw.length - 1, v) : -1; }
+function ang2(a, b, c, k) { const pa = P2(a, k), pb = P2(b, k), pc = P2(c, k); return pa && pb && pc ? angAt(pa, pb, pc) : null; }
+function measuredAt(ids, k) { if (k < 0) return 0; let ok = 0, tot = 0; for (const j of ids) for (let d = -1; d <= 1; d++) { const q = k + d; if (q < 0 || q >= A.raw.length) continue; tot++; const f = A.raw[q]; if (f.p && f.p[j*3+2] >= VIS && !A.pp.F[j][q]) ok++; } return tot ? ok / tot : 0; }
+function lvl(x) { return x >= .8 ? 'ok' : x >= .5 ? 'wa' : 'ba'; }
+function computeMetrics() {
+  const m = {}, cf = {}, n = A.raw.length, mpp = A.mpp, fpsQ = A.fs >= 120 ? 1 : A.fs >= 60 ? .6 : .3, calQ = !A.calib ? 0 : A.calib.est ? .6 : 1;
+  const trunkAng = (k, sign) => { const s = mid(P2(11, k), P2(12, k)), h = mid(P2(23, k), P2(24, k)); if (!s || !h) return null; return Math.atan2((s[0] - h[0]) * sign, h[1] - s[1]) * 180 / Math.PI; };
+  if (kind === 'swing') {
+    const ct = E('contact'), ln = E('launch'), fc = E('fc'), b = A.player.bats === 'L';
+    const lead = b ? [24, 26, 28] : [23, 25, 27];
+    const hv = k => { const v = vel(handsAt, k); return v ? Math.hypot(v[0], v[1]) : null; };
+    const pk = argmax(n, hv, Math.max(1, ln), Math.min(n - 2, ct + Math.round(0.02 / A.dt)));
+    if (pk >= 0 && mpp) { m.hand = hv(pk) * mpp; cf.hand = Math.min(fpsQ, calQ, measuredAt([15, 16], pk) >= .7 ? 1 : .5); }
+    if (A.opt.mark && ct >= 0 && mpp) {
+      const vs = [-1, 0, 1].map(d => vel(mkAt, ct + d)).filter(Boolean);
+      if (vs.length) {
+        const v = [vs.reduce((s, q) => s + q[0], 0) / vs.length, vs.reduce((s, q) => s + q[1], 0) / vs.length], v0 = vel(mkAt, ct);
+        m.bat = (v0 ? Math.hypot(...v0) : Math.hypot(...v)) * mpp;
+        m.aa = Math.atan2(-v[1], v[0] * A.dir) * 180 / Math.PI;
+        let mm = 0; for (let d = -3; d <= 3; d++) if (A.mk.measured[ct + d]) mm++;
+        const mq = mm >= 5 ? 1 : mm >= 3 ? .6 : .2; cf.bat = Math.min(fpsQ, calQ, mq); cf.aa = Math.min(fpsQ, mq);
+      }
+    }
+    if (ln >= 0 && ct > ln) { m.ttc = (ct - ln) * A.dt; cf.ttc = Math.min(fpsQ, A.opt.mark ? 1 : .6); }
+    if (fc >= 0 && ct >= fc) { m.fcToC = (ct - fc) * A.dt; cf.fcToC = fpsQ; }
+    if (fc >= 0 && mpp && A.ev.ankMax >= 0) {
+      let lo = Infinity; for (let k = 0; k <= A.ev.ankMax; k++) { const p = P2(lead[2], k); if (p) lo = Math.min(lo, p[0] * A.dir); }
+      const p = P2(lead[2], fc); if (p && isFinite(lo)) { m.stride = (p[0] * A.dir - lo) * mpp * 100; if (A.player.h) m.strideH = m.stride / A.player.h * 100; cf.stride = Math.min(calQ, measuredAt([lead[2]], fc) >= .7 ? 1 : .5); }
+    }
+    if (ct >= 0) { m.kneeC = ang2(...lead, ct); cf.kneeC = lvl(measuredAt(lead, ct)) === 'ok' ? 1 : .5; m.tiltC = trunkAng(ct, -A.dir); cf.tiltC = measuredAt([11, 12, 23, 24], ct) >= .7 ? 1 : .5; }
+    const hs = fc >= 0 ? fc : ln;
+    if (hs >= 0 && ct >= 0 && mpp) { const a = P2(0, hs), c = P2(0, ct); if (a && c) { m.head = Math.hypot(c[0] - a[0], c[1] - a[1]) * mpp * 100; m.headF = (c[0] - a[0]) * A.dir * mpp * 100; cf.head = Math.min(calQ, measuredAt([0], ct) >= .7 ? 1 : .5); } }
+  } else {
+    const kl = E('kl'), fc = E('fc'), br = E('br'), L = A.player.throws === 'L';
+    const lead = L ? [24, 26, 28] : [23, 25, 27], trail = L ? 27 : 28, thr = L ? [23, 11, 13, 15] : [24, 12, 14, 16];
+    if (kl >= 0 && fc > kl) { const a = P2(lead[2], fc), t = P2(trail, kl); if (a && t && (a[0] - t[0]) * A.dir > 0) { const px = (a[0] - t[0]) * A.dir; if (mpp) m.stride = px * mpp * 100; m.strideH = A.player.h && mpp ? m.stride / A.player.h * 100 : px / A.heightPx * 100; cf.stride = Math.min(A.player.h && mpp ? calQ : .6, measuredAt([lead[2], trail], fc) >= .7 ? 1 : .5); } }
+    if (kl >= 0 && fc > kl && mpp) { const hc = k => mid(P2(23, k), P2(24, k)); const f = k => { const v = vel(hc, k); return v ? v[0] * A.dir : null; }; const pk = argmax(n, f, kl, Math.min(n - 2, fc + 2)); if (pk >= 0) { m.pelvV = f(pk) * mpp; cf.pelvV = Math.min(fpsQ, calQ); } }
+    if (fc > kl && kl >= 0) { m.klToFc = (fc - kl) * A.dt; cf.klToFc = fpsQ; }
+    if (br > fc && fc >= 0) { m.fcToBr = (br - fc) * A.dt; cf.fcToBr = fpsQ; }
+    if (fc >= 0) { m.kneeFC = ang2(...lead, fc); m.shAbd = ang2(thr[0], thr[1], thr[2], fc); m.elbFC = ang2(thr[1], thr[2], thr[3], fc); cf.kneeFC = measuredAt(lead, fc) >= .7 ? 1 : .5; cf.shAbd = cf.elbFC = measuredAt(thr.slice(1), fc) >= .7 ? .6 : .3; }
+    if (br >= 0) { m.kneeBR = ang2(...lead, br); m.tiltBR = trunkAng(br, A.dir); cf.kneeBR = measuredAt(lead, br) >= .7 ? 1 : .5; cf.tiltBR = measuredAt([11, 12, 23, 24], br) >= .7 ? 1 : .5; }
+    if (m.kneeFC != null && m.kneeBR != null) { m.kneeExt = m.kneeBR - m.kneeFC; cf.kneeExt = Math.min(cf.kneeFC, cf.kneeBR); }
+    const hv = k => { const v = vel(handsAt, k); return v ? Math.hypot(v[0], v[1]) : null; };
+    if (br >= 0 && mpp) { m.armV = hv(br) * mpp; cf.armV = Math.min(fpsQ, calQ, .5); }
+    if (fc >= 0) { const {A: WX, C: WZ} = A.pp; const g = j => [WX[j][fc], WZ[j][fc]]; const s1 = g(11), s2 = g(12), h1 = g(23), h2 = g(24); if ([s1, s2, h1, h2].every(q => q.every(Number.isFinite))) { let a = Math.abs(Math.atan2(s2[1] - s1[1], s2[0] - s1[0]) - Math.atan2(h2[1] - h1[1], h2[0] - h1[0])) * 180 / Math.PI; if (a > 180) a = 360 - a; m.sepFC = a; cf.sepFC = .3; } }
+  }
+  for (const k in m) if (m[k] == null || !Number.isFinite(m[k])) delete m[k];
+  A.m = m; A.cf = cf;
+  // 不合理的數字提醒
+  const w = [];
+  if (A.stretched) w.push(`這支影片是慢動作的「慢放版本」（每秒 ${Math.round(A.P)} 幀播放），已經照拍攝時的每秒 ${A.cap} 幀換算時間。如果其實不是慢動作，回上一頁把「拍攝方式」改成一般。`);
+  if (!A.calib) w.push('沒有比例尺（沒點兩點，球員也沒填身高），速度、距離算不出來。');
+  else if (A.calib.est) w.push('比例尺是用身高估計的，速度、距離誤差比較大（大約 ±5～10%）。要準一點，請點球棒兩端校正。');
+  if (A.fs < 100) w.push(`每秒只有 ${Math.round(A.fs)} 幀，揮棒、投球最快那一下可能只有一兩幀，速度和時間只能參考。請用慢動作 120 或 240 拍。`);
+  if (kind === 'swing' && A.opt.mark && m.bat == null) w.push('擊球那一刻沒抓到球棒標記：確認膠帶是螢光色、繞一圈，光線夠亮。也可以在下面「點畫面修正標記位置」手動點。');
+  if (m.hand > 15 || m.bat > 55) w.push('速度大得不合理，可能是「拍攝方式」選錯（例如其實是一般影片卻選了慢動作）或比例尺點錯。');
+  if (kind === 'pitch' && (E('kl') < 0 || E('fc') < 0)) w.push('沒抓到「抬腿最高」或「前腳落地」：影片要從抬腿之前開始拍、整個跨步都在畫面裡。也可以在下面切到那一刻，用「逐幀看」找到後按前後一幀調整。');
+  if (kind === 'swing' && E('launch') >= E('contact')) w.push('「啟動」抓在擊球之後，順序不對，請在下面調整。');
+  if (m.aa != null && Math.abs(m.aa) > 45) { cf.aa = .2; cf.bat = Math.min(cf.bat || 1, .5); }
+  if (m.aa != null && Math.abs(m.aa) > 45) w.push('攻擊仰角超出一般範圍（±45°），可能「擊球」那一幀抓錯，或標記被手擋住。請在下面切到「擊球」確認，必要時調整或手動點標記。');
+  if (m.ttc > 0.4) w.push('擊球時間超過 0.4 秒，偏長。可能是慢動作設定不對，或「啟動」抓得太早，可以在下面調整。');
+  A.warn = w;
+}
+
+// ================= 結果畫面 =================
+const rcv = $('rcv'), rctx = rcv.getContext('2d');
+let evSel = null, fixMode = false, shownK = 0;
+const C = (x) => x >= .8 ? '<span class="pill p-ok">可信度高</span>' : x >= .5 ? '<span class="pill p-wa">可信度中</span>' : x != null ? '<span class="pill p-ba">只能參考</span>' : '';
+const num = (v, d = 0) => v == null || !Number.isFinite(v) ? '—' : (Math.round(v * 10 ** d) / 10 ** d).toFixed(d);
+function metCard(label, val, unit, sub, conf) { return `<div class="met"><div class="k"><span>${label}</span>${C(conf)}</div><div class="v">${val}<small>${unit}</small></div><div class="u">${sub || '&nbsp;'}</div></div>`; }
+function showResult() {
+  go('res');
+  $('resWho').textContent = `${A.player.name}・${KIND[kind]}`; $('resWhen').textContent = fmtD(A.t);
+  $('resNote').value = ''; renderResult(); evSel = EVN[kind][EVN[kind].length - 1][0]; renderTabs(); showEvent();
+  $('fixRow').style.display = kind === 'swing' && A.opt.mark ? '' : 'none';
+  $('resBlast').innerHTML = kind === 'swing'
+    ? [['bat', '揮棒速度（mph）'], ['aa', '攻擊仰角（°）'], ['ttc', '擊球時間（秒）'], ['hand', '手部最快速度（mph）']].map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="any" inputmode="decimal" data-bl="${k}"></div>`).join('')
+    : [['velo', '球速（km/h，測速槍）']].map(([k, l]) => `<div><label class="f">${l}</label><input type="number" step="any" inputmode="decimal" data-bl="${k}"></div>`).join('');
+  $('resBlastBox').querySelector('summary').textContent = kind === 'swing' ? '跟 Blast 或其他儀器對照（選填）' : '球速（選填）';
+}
+function renderResult() {
+  const m = A.m, cf = A.cf;
+  $('resWarn').innerHTML = A.warn.map(w => `<div class="warn">${esc(w)}</div>`).join('');
+  if (kind === 'swing') {
+    $('resMets').innerHTML =
+      metCard('揮棒速度', num(m.bat != null ? m.bat * MS2KMH : null), 'km/h', m.bat != null ? `${num(m.bat * MS2MPH, 1)} mph・甜蜜點` : A.opt.mark ? '沒抓到標記' : '要貼標記才量得到', cf.bat) +
+      metCard('攻擊仰角', num(m.aa, 1), '°', '擊球瞬間球棒往上的角度', cf.aa) +
+      metCard('擊球時間', num(m.ttc, 3), '秒', '手開始往前 → 擊球', cf.ttc) +
+      metCard('手部最快速度', num(m.hand != null ? m.hand * MS2KMH : null), 'km/h', m.hand != null ? `${num(m.hand * MS2MPH, 1)} mph` : '', cf.hand);
+    $('resBody').innerHTML = [
+      ['跨步長', m.stride != null ? `${num(m.stride)} 公分${m.strideH != null ? `<small>身高的 ${num(m.strideH)}%</small>` : ''}` : A.ev.fc < 0 ? '沒有明顯跨步' : '—', cf.stride, '準備姿勢到前腳落地，前腳往投手方向移動的距離'],
+      ['前腳落地 → 擊球', m.fcToC != null ? `${num(m.fcToC, 3)} 秒` : '—', cf.fcToC, ''],
+      ['擊球時前膝角度', m.kneeC != null ? `${num(m.kneeC)}°` : '—', cf.kneeC, '180° 是完全打直，數字大代表前腳有撐住'],
+      ['頭部移動', m.head != null ? `${num(m.head, 1)} 公分<small>往投手方向 ${num(m.headF, 1)} 公分</small>` : '—', cf.head, '前腳落地到擊球，頭移動了多少，越小越穩'],
+      ['擊球時軀幹後傾', m.tiltC != null ? `${num(m.tiltC)}°` : '—', cf.tiltC, '身體中線往捕手方向傾斜的角度']
+    ].map(r => `<tr><td>${r[0]} ${C(r[2])}<small>${r[3]}</small></td><td class="v">${r[1]}</td></tr>`).join('');
+  } else {
+    $('resMets').innerHTML =
+      metCard('跨步長', num(m.strideH), '% 身高', m.stride != null ? `${num(m.stride)} 公分` : '', cf.stride) +
+      metCard('往本壘移動速度', num(m.pelvV, 2), 'm/s', '骨盆往前最快的速度', cf.pelvV) +
+      metCard('落地 → 出手', num(m.fcToBr, 3), '秒', '', cf.fcToBr) +
+      metCard('投球手最快速度', num(m.armV != null ? m.armV * MS2KMH : null), 'km/h', '畫面上的速度，只能參考', cf.armV);
+    $('resBody').innerHTML = [
+      ['抬腿最高 → 前腳落地', m.klToFc != null ? `${num(m.klToFc, 3)} 秒` : '—', cf.klToFc, ''],
+      ['落地時前膝角度', m.kneeFC != null ? `${num(m.kneeFC)}°` : '—', cf.kneeFC, ''],
+      ['出手時前膝角度', m.kneeBR != null ? `${num(m.kneeBR)}°` : '—', cf.kneeBR, ''],
+      ['前膝伸展（出手－落地）', m.kneeExt != null ? `${num(m.kneeExt)}°` : '—', cf.kneeExt, '正的代表前腳往上撐直，負的代表膝蓋往前塌'],
+      ['出手時軀幹前傾', m.tiltBR != null ? `${num(m.tiltBR)}°` : '—', cf.tiltBR, '身體中線往本壘方向傾斜的角度'],
+      ['落地時投球手肩膀角度', m.shAbd != null ? `${num(m.shAbd)}°` : '—', cf.shAbd, '手臂和身體側面的夾角，側面拍看得到一部分'],
+      ['落地時手肘角度', m.elbFC != null ? `${num(m.elbFC)}°` : '—', cf.elbFC, ''],
+      ['落地時肩髖分離', m.sepFC != null ? `${num(m.sepFC)}°` : '—', cf.sepFC, '單鏡頭 3D 估計，只能看趨勢']
+    ].map(r => `<tr><td>${r[0]} ${C(r[2])}<small>${r[3]}</small></td><td class="v">${r[1]}</td></tr>`).join('');
+  }
+  const det = A.raw.filter(f => f.p).length / A.raw.length, mkR = A.mk.measured.filter(Boolean).length / A.raw.length;
+  $('resQualBody').innerHTML = [
+    ['拍攝幀數', `${A.cap}${A.stretched ? `（慢放版本，播放 ${Math.round(A.P)}）` : `（檔案 ${num(A.P, 2)}）`}`], ['分析的幀數', `${A.raw.length} 幀（${num(A.raw.length * A.dt, 2)} 秒）`],
+    ['抓到人', `${Math.round(det * 100)}%`], ...(kind === 'swing' && A.opt.mark ? [['抓到球棒標記', `${Math.round(mkR * 100)}%`]] : []),
+    ['比例尺', A.calib ? `${A.calib.how}${A.calib.reused ? '（沿用）' : ''}，1 公分 ≈ ${num(0.01 / A.mpp, 1)} 像素` : '沒有'],
+    ['模型', A.opt.q === 'heavy' ? 'MediaPipe heavy' : 'MediaPipe full'], ['平滑', `${num(Math.min(15, 0.4 * A.fs), 1)} Hz（骨架）`],
+    ['補點／修正左右／移除跳點', `${A.pp.info.filled}／${A.pp.info.swaps}／${A.pp.info.spikes}`]
+  ].map(r => `<div class="kv"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+}
+function renderTabs() {
+  $('resTabs').innerHTML = EVN[kind].map(([k, l]) => `<button data-ev="${k}" class="${k === evSel ? 'on' : ''}">${l}</button>`).join('') + `<button data-ev="" class="${evSel ? '' : 'on'}">逐幀看</button>`;
+}
+$('resTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; evSel = b.dataset.ev || null; renderTabs(); showEvent(); });
+async function showEvent() {
+  const k = evSel ? E(evSel) : shownK;
+  const name = evSel ? EVN[kind].find(x => x[0] === evSel)[1] : '逐幀';
+  if (evSel && k < 0) { $('evInfo').textContent = `${name}：沒有抓到，可以用逐幀找到後設定`; await drawRes(shownK); return; }
+  shownK = k; await drawRes(k);
+  $('evInfo').textContent = `${name}　${num(k * A.dt, 3)} 秒（第 ${k + 1} 幀）${evSel && A.evAdj[evSel] != null ? '・已手動調整' : ''}`;
+}
+async function drawRes(k) {
+  await seekTo((A.ws + k + 0.3) / A.P);
+  const W = A.W, H = A.H, s = Math.max(W, H) / 1000; if (rcv.width !== W) { rcv.width = W; rcv.height = H; }
+  rctx.drawImage(video, 0, 0, W, H);
+  // 標記軌跡（前後 0.06 秒）
+  if (kind === 'swing' && A.opt.mark) {
+    const span = Math.round(0.06 / A.dt); rctx.lineWidth = 3 * s; rctx.lineCap = 'round';
+    for (let j = Math.max(1, k - span); j <= Math.min(A.raw.length - 1, k + span); j++) { const a = mkAt(j - 1), b = mkAt(j); if (!a || !b) continue; rctx.strokeStyle = `rgba(255,210,63,${j <= k ? .9 : .35})`; rctx.beginPath(); rctx.moveTo(...a); rctx.lineTo(...b); rctx.stroke(); }
+    const q = mkAt(k); if (q) { rctx.beginPath(); rctx.arc(q[0], q[1], 9 * s, 0, 7); rctx.strokeStyle = MK; rctx.lineWidth = 3 * s; rctx.stroke(); }
+    if (A.mkFix[k]) { rctx.fillStyle = MK; rctx.beginPath(); rctx.arc(A.mkFix[k].x, A.mkFix[k].y, 4 * s, 0, 7); rctx.fill(); }
+  }
+  drawSkel(rctx, j => P2(j, k) || [0, 0], j => !!P2(j, k), j => A.pp.F[j][k], s);
+  // 標出這一刻相關的角度
+  const L = kind === 'swing' ? A.player.bats === 'L' : A.player.throws === 'L', lead = L ? [24, 26, 28] : [23, 25, 27];
+  const lab = (j, txt, col) => { const p = P2(j, k); if (!p) return; rctx.font = `700 ${Math.round(16 * s)}px -apple-system,sans-serif`; const w = rctx.measureText(txt).width + 12 * s; rctx.fillStyle = 'rgba(17,24,32,.8)'; rctx.fillRect(p[0] + 12 * s, p[1] - 12 * s, w, 24 * s); rctx.fillStyle = col; rctx.fillRect(p[0] + 12 * s, p[1] - 12 * s, 3 * s, 24 * s); rctx.fillStyle = '#fff'; rctx.textBaseline = 'middle'; rctx.fillText(txt, p[0] + 18 * s, p[1]); };
+  const kn = ang2(...lead, k); if (kn != null) lab(lead[1], `前膝 ${Math.round(kn)}°`, L ? BL : OR);
+}
+function shiftEv(d) {
+  if (!evSel) { shownK = Math.max(0, Math.min(A.raw.length - 1, shownK + d)); showEvent(); return; }
+  const k = E(evSel) >= 0 ? E(evSel) : shownK; A.evAdj[evSel] = Math.max(0, Math.min(A.raw.length - 1, k + d));
+  computeMetrics(); renderResult(); showEvent();
+}
+$('evPrev').onclick = () => shiftEv(-1); $('evNext').onclick = () => shiftEv(1);
+$('fixMk').onclick = () => { fixMode = !fixMode; $('fixMk').classList.toggle('sec', fixMode); $('fixInfo').textContent = fixMode ? '點畫面上標記膠帶的位置（這一幀）' : Object.keys(A.mkFix).length ? `已手動修正 ${Object.keys(A.mkFix).length} 幀` : ''; };
+rcv.addEventListener('pointerdown', e => {
+  if (!fixMode || !A) return;
+  const r = rcv.getBoundingClientRect(), x = (e.clientX - r.left) * rcv.width / r.width, y = (e.clientY - r.top) * rcv.height / r.height;
+  const k = evSel ? (E(evSel) >= 0 ? E(evSel) : shownK) : shownK;
+  A.mkFix[k] = {x, y}; process(); computeMetrics(); renderResult(); showEvent();
+  $('fixInfo').textContent = `已手動修正 ${Object.keys(A.mkFix).length} 幀（擊球前後各點 2～3 幀最好）`;
+});
+$('resRetake').onclick = () => { if (A) { player = S.players.find(p => p.id === A.player.id) || player; } openCapture(); };
+
+// ================= 儲存 =================
+function packKp() {
+  const n = A.raw.length, a = new Int16Array(n * 35 * 2);
+  for (let k = 0; k < n; k++) { for (let j = 0; j < 33; j++) { const p = P2(j, k); a[(k * 35 + j) * 2] = p ? Math.round(p[0]) : -1; a[(k * 35 + j) * 2 + 1] = p ? Math.round(p[1]) : -1; } const q = mkAt(k); a[(k * 35 + 33) * 2] = q ? Math.round(q[0]) : -1; a[(k * 35 + 33) * 2 + 1] = q ? Math.round(q[1]) : -1; a[(k * 35 + 34) * 2] = A.mk.measured[k] ? 1 : 0; }
+  const u = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+$('resSave').onclick = () => {
+  if (!A || !A.m) return;
+  const bl = {}; document.querySelectorAll('[data-bl]').forEach(i => { if (i.value !== '') bl[i.dataset.bl] = +i.value; });
+  const evOut = {}; for (const [k] of EVN[kind]) { const v = E(k); evOut[k] = v >= 0 ? {f: v, t: r1(v * A.dt * 1000) / 1000} : null; }
+  const rec = {id: rid('r_'), kind, pid: A.player.id, pname: A.player.name, team: S.team ? S.team.name : '', t: A.t, date: new Date(A.t).toISOString(),
+    m: Object.fromEntries(Object.entries(A.m).map(([k, v]) => [k, Math.round(v * 1000) / 1000])), cf: A.cf, ev: evOut, blast: bl, note: $('resNote').value.trim(),
+    cap: A.cap, P: A.P, fs: A.fs, stretched: A.stretched, W: A.W, H: A.H, q: A.opt.q, mark: A.opt.mark, calib: A.calib ? {how: A.calib.how, mpp: A.calib.mpp, est: !!A.calib.est} : null,
+    player: {bats: A.player.bats, throws: A.player.throws, h: A.player.h, by: A.player.by, bat: A.player.bat},
+    qual: {det: r1(A.raw.filter(f => f.p).length / A.raw.length), mk: r1(A.mk.measured.filter(Boolean).length / A.raw.length), filled: A.pp.info.filled, swaps: A.pp.info.swaps, spikes: A.pp.info.spikes, warn: A.warn.length},
+    v: APPV};
+  S.records.push(rec); save('records');
+  const p = S.players.find(x => x.id === A.player.id);
+  if (S.cfg.up && p && p.consent && S.team) { S.queue.push({id: rec.id, d: {...rec, kp: packKp(), kpFmt: 'int16 [frame][33 關節+標記+標記是否實測][x,y]，-1＝沒有'}}); save('queue'); }
+  topbar(); syncSoon();
+  $('resSave').textContent = '已儲存 ✓'; setTimeout(() => { $('resSave').textContent = '儲存'; }, 1500);
+  setTimeout(() => openCapture(), 600);
+};
+
+// ================= 雲端同步 =================
+async function rpc(fn, body) {
+  const r = await fetch(SB.url + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {apikey: SB.key, Authorization: 'Bearer ' + SB.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) { const t = await r.text(); throw new Error(/Could not find the function|PGRST202|404/.test(t + r.status) ? '雲端資料表還沒建立' : t.slice(0, 160)); }
+  return r.json();
+}
+function queuePlayer(p) {
+  if (!S.cfg.up || !S.team || !p.consent) return;
+  S.queue = S.queue.filter(q => q.id !== p.id); S.queue.push({id: p.id, d: {...p, kind: 'player', team: S.team.name}}); save('queue'); topbar();
+}
+let syncing = false, syncMsg = '', syncT = null;
+function syncSoon() { clearTimeout(syncT); syncT = setTimeout(syncNow, 800); }
+async function syncNow() {
+  if (syncing || !S.cfg.up || !S.team || !S.queue.length) { topbar(); return; }
+  syncing = true;
+  try {
+    while (S.queue.length) { const q = S.queue[0]; await rpc('motion_put', {k: S.team.tk, rid: q.id, d: {...q.d, team: S.team.name}}); S.queue.shift(); save('queue'); topbar(); }
+    syncMsg = '已全部上傳 ' + fmtD(Date.now());
+  } catch (e) { syncMsg = '還沒上傳成功：' + e.message + '（資料留在手機，之後會再試）'; }
+  syncing = false; topbar(); if (cur === 'set') renderSet();
+}
+async function pull() {
+  if (!S.team) return 0;
+  const rows = await rpc('motion_get', {k: S.team.tk, since: S.cfg.pulled || 0}); let n = 0;
+  for (const r of rows) {
+    const d = r.data || {};
+    if (r.kind === 'player') { const i = S.players.findIndex(p => p.id === r.id); if (i >= 0) Object.assign(S.players[i], d); else S.players.push(d); n++; }
+    else if (r.kind === 'swing' || r.kind === 'pitch') { const i = S.records.findIndex(x => x.id === r.id); if (i >= 0) Object.assign(S.records[i], d); else S.records.push(d); n++; }
+    S.cfg.pulled = Math.max(S.cfg.pulled || 0, r.ts);
+  }
+  save('players', 'records', 'cfg'); return n;
+}
+window.addEventListener('online', syncSoon);
+
+// ================= 紀錄 =================
+const RK = {
+  swing: [['bat', '揮棒速度', v => v * MS2KMH, 'km/h'], ['aa', '攻擊仰角', v => v, '°'], ['ttc', '擊球時間', v => v, '秒'], ['hand', '手部最快速度', v => v * MS2KMH, 'km/h'], ['stride', '跨步長', v => v, '公分'], ['head', '頭部移動', v => v, '公分'], ['kneeC', '擊球時前膝', v => v, '°']],
+  pitch: [['strideH', '跨步長（%身高）', v => v, '%'], ['pelvV', '往本壘移動速度', v => v, 'm/s'], ['fcToBr', '落地→出手', v => v, '秒'], ['kneeExt', '前膝伸展', v => v, '°'], ['tiltBR', '出手時軀幹前傾', v => v, '°'], ['armV', '投球手最快速度', v => v * MS2KMH, 'km/h']]
+};
+const ALLK = [...RK.swing.map(x => ['swing', ...x]), ...RK.pitch.map(x => ['pitch', ...x])];
+function renderRecs() {
+  const ps = S.players.filter(p => !p.del), pv = $('rcP').value, kv = $('rcK').value;
+  $('rcP').innerHTML = '<option value="">全部球員</option>' + ps.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  $('rcK').innerHTML = ALLK.map(([kd, k, l]) => `<option value="${kd}:${k}">${KIND[kd]}・${l}</option>`).join('');
+  if (pv && ps.some(p => p.id === pv)) $('rcP').value = pv; if (kv) $('rcK').value = kv;
+  drawRecs(); renderAdmin();
+}
+$('rcP').onchange = drawRecs; $('rcK').onchange = drawRecs;
+function drawRecs() {
+  const pid = $('rcP').value, [kd, key] = ($('rcK').value || 'swing:bat').split(':'), def = RK[kd].find(x => x[0] === key);
+  const rs = S.records.filter(r => !r.del && r.kind === kd && (!pid || r.pid === pid)).sort((a, b) => a.t - b.t);
+  const pts = rs.filter(r => r.m && r.m[key] != null).map(r => ({t: r.t, v: def[2](r.m[key]), r}));
+  // 圖
+  if (pts.length < 2) $('rcChart').innerHTML = `<div class="small mut">${pts.length ? '再多一筆就會畫出變化圖。' : '還沒有這一項的紀錄。'}</div>`;
+  else {
+    const W = Math.max(300, ($('rcChart').clientWidth || 640) - 28), H = 200, L = 40, R = 10, T = 12, B = 24, vs = pts.map(p => p.v), mn = Math.min(...vs), mx = Math.max(...vs), pad = (mx - mn) * 0.15 || Math.abs(mx) * 0.1 || 1, y0 = mn - pad, y1 = mx + pad;
+    const xs = i => L + (pts.length > 1 ? i / (pts.length - 1) : .5) * (W - L - R), ys = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    const ticks = [y0 + (y1 - y0) * .1, (y0 + y1) / 2, y1 - (y1 - y0) * .1];
+    const players = [...new Set(pts.map(p => p.r.pid))];
+    const cols = ['#FE7F2D', '#2F7FE0', '#233D4D', '#3FA66B', '#B04FD0', '#C9A227'];
+    let svg = `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${def[1]}變化">`;
+    for (const t of ticks) svg += `<line x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}" stroke="#EEF0F3"/><text x="${L - 6}" y="${ys(t) + 4}" font-size="12" text-anchor="end" fill="#7B8794">${num(t, Math.abs(y1 - y0) < 3 ? 2 : 0)}</text>`;
+    players.forEach((p, pi) => {
+      const ix = pts.map((q, i) => [q, i]).filter(([q]) => q.r.pid === p), c = pid ? '#FE7F2D' : cols[pi % cols.length];
+      svg += `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${ix.map(([q, i]) => xs(i) + ',' + ys(q.v)).join(' ')}"/>`;
+      svg += ix.map(([q, i]) => `<circle cx="${xs(i)}" cy="${ys(q.v)}" r="5" fill="${c}" stroke="#fff" stroke-width="2"><title>${esc(q.r.pname)} ${fmtD(q.t)}：${num(q.v, 1)} ${def[3]}</title></circle>`).join('');
+    });
+    svg += `<text x="${L}" y="${H - 6}" font-size="12" fill="#7B8794">${fmtD(pts[0].t).slice(0, 10)}</text><text x="${W - R}" y="${H - 6}" font-size="12" text-anchor="end" fill="#7B8794">${fmtD(pts[pts.length - 1].t).slice(0, 10)}</text></svg>`;
+    const best = Math.max(...vs), avg = vs.reduce((a, b) => a + b, 0) / vs.length, last5 = vs.slice(-5), avg5 = last5.reduce((a, b) => a + b, 0) / last5.length;
+    $('rcChart').innerHTML = `<b>${def[1]}（${def[3]}）</b>${!pid && players.length > 1 ? '<div class="tiny mut">' + players.map((p, i) => `<span style="color:${cols[i % cols.length]}">●</span> ${esc((S.players.find(x => x.id === p) || {}).name || '')}`).join('　') + '</div>' : ''}${svg}<div class="row small mut" style="gap:16px"><span>最高 <b>${num(best, 1)}</b></span><span>平均 <b>${num(avg, 1)}</b></span><span>最近 5 次平均 <b>${num(avg5, 1)}</b></span><span>共 ${vs.length} 筆</span></div>`;
+  }
+  // 清單
+  const list = S.records.filter(r => !r.del && (!pid || r.pid === pid)).sort((a, b) => b.t - a.t);
+  $('rcList').innerHTML = list.length ? list.slice(0, 60).map(r => recLine(r).replace('</div></div>', `</div><button class="x" data-del="${r.id}" title="刪除">✕</button></div>`)).join('') + (list.length > 60 ? `<div class="tiny mut">只列最近 60 筆，完整的請下載 CSV。</div>` : '') : '<div class="small mut">還沒有紀錄。</div>';
+  // Blast 對照
+  const pairs = [['bat', '揮棒速度', v => v * MS2MPH, 'mph'], ['aa', '攻擊仰角', v => v, '°'], ['ttc', '擊球時間', v => v, '秒'], ['hand', '手部最快速度', v => v * MS2MPH, 'mph']].map(([k, l, f, u]) => {
+    const d = S.records.filter(r => !r.del && r.kind === 'swing' && r.blast && r.blast[k] != null && r.m && r.m[k] != null).map(r => ({ph: f(r.m[k]), bl: r.blast[k]}));
+    if (d.length < 3) return d.length ? `<div class="kv"><span>${l}</span><b>${d.length} 筆，3 筆以上才算</b></div>` : '';
+    const df = d.map(x => x.ph - x.bl), mean = df.reduce((a, b) => a + b, 0) / df.length, sd = Math.sqrt(df.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, df.length - 1));
+    const mape = k === 'aa' ? null : d.reduce((a, x) => a + Math.abs(x.ph - x.bl) / Math.abs(x.bl || 1), 0) / d.length * 100;
+    return `<div class="kv"><span>${l}（${d.length} 筆）</span><b>手機－Blast 平均 ${mean >= 0 ? '+' : ''}${num(mean, 2)} ${u}，95% 落在 ${num(mean - 1.96 * sd, 2)}～${num(mean + 1.96 * sd, 2)}${mape != null ? `，平均差 ${num(mape, 1)}%` : ''}</b></div>`;
+  }).join('');
+  $('rcBlast').innerHTML = pairs ? `<div class="card"><b>手機 vs Blast</b><div class="tiny mut" style="margin:4px 0 6px">同一下揮棒兩邊都有數字的才算（全隊）。平均差接近 0、範圍越窄，代表手機越接近 Blast。</div>${pairs}</div>` : '';
+}
+$('rcList').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  const r = S.records.find(x => x.id === b.dataset.del); if (!r) return;
+  if (!confirm(`刪除 ${r.pname} ${fmtD(r.t)} 這筆紀錄？\n雲端的那筆會標成已刪除，畫面上不再顯示。`)) return;
+  r.del = 1; save('records');
+  const p = S.players.find(x => x.id === r.pid);
+  if (S.cfg.up && S.team && p && p.consent) { S.queue.push({id: r.id, d: {...r}}); save('queue'); syncSoon(); }
+  drawRecs();
+});
+function csvOf(rows) {
+  const keys = ALLK.map(([kd, k, l, f, u]) => [kd, k, `${KIND[kd]}_${l}(${u})`, f]);
+  const head = ['日期', '隊伍', '球員', '類型', '打', '投', '身高', ...keys.map(k => k[2]), 'Blast揮棒速度(mph)', 'Blast攻擊仰角', 'Blast擊球時間', 'Blast手速(mph)', '球速(km/h)', '拍攝幀數', '比例尺', '備註', '紀錄編號'];
+  const q = v => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const lines = [head.join(',')];
+  for (const r of rows) { const m = r.m || {}, b = r.blast || {}, pl = r.player || {};
+    lines.push([fmtD(r.t), r.team, r.pname, KIND[r.kind], pl.bats === 'L' ? '左' : '右', pl.throws === 'L' ? '左' : '右', pl.h, ...keys.map(([kd, k, l, f]) => r.kind === kd && m[k] != null ? num(f(m[k]), 2) : ''), b.bat, b.aa, b.ttc, b.hand, b.velo, r.cap, r.calib ? r.calib.how : '', r.note, r.id].map(q).join(',')); }
+  return '﻿' + lines.join('\n');
+}
+function dl(text, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv;charset=utf-8'})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+$('rcCSV').onclick = () => dl(csvOf(S.records.filter(r => !r.del).sort((a, b) => a.t - b.t)), `${S.team ? S.team.name : '球隊'}_動作數據.csv`);
+$('rcPull').onclick = async () => { $('rcPull').disabled = true; try { await syncNow(); const n = await pull(); $('rcPull').textContent = `已更新（${n} 筆）`; renderRecs(); } catch (e) { $('rcPull').textContent = e.message; } setTimeout(() => { $('rcPull').disabled = false; $('rcPull').textContent = '從雲端更新'; }, 2500); };
+// 行政：在這支手機登入過行政系統，就能看全部隊伍（只讀，不會動到登入狀態）
+function adminToken() { try { const s = JSON.parse(localStorage.getItem('gh_sess') || 'null'); if (!s || !s.access_token) return null; const pl = JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return pl.exp * 1000 > Date.now() + 30000 ? s.access_token : 'expired'; } catch (e) { return null; } }
+function renderAdmin() {
+  const t = adminToken(); if (!t) { $('rcAdmin').innerHTML = ''; return; }
+  $('rcAdmin').innerHTML = t === 'expired' ? '<div class="card small mut">行政登入已過期。先打開行政系統登入一次，再回來這裡就能看全部隊伍的數據。</div>' : '<button class="sec wide" id="admAll">看全部隊伍的數據（行政）</button><div id="admBox"></div>';
+  if (t !== 'expired') $('admAll').onclick = async () => {
+    $('admBox').innerHTML = '<p class="small mut">讀取中…</p>';
+    try {
+      const r = await fetch(SB.url + '/rest/v1/motion?select=id,tk,kind,ts,data->m,data->pname,data->team,data->t,data->blast,data->player,data->cap,data->calib,data->note,data->del&kind=in.(swing,pitch)&order=ts.desc&limit=5000', {headers: {apikey: SB.key, Authorization: 'Bearer ' + t}});
+      if (!r.ok) throw new Error((await r.text()).slice(0, 160));
+      const rows = (await r.json()).filter(x => !x.del).map(x => ({...x, kind: x.kind}));
+      const teams = {}; for (const x of rows) { const k = x.team || x.tk; (teams[k] = teams[k] || {n: 0, p: new Set(), last: 0}); teams[k].n++; teams[k].p.add(x.pname); teams[k].last = Math.max(teams[k].last, x.t || 0); }
+      $('admBox').innerHTML = `<div class="card" style="margin-top:10px"><b>全部隊伍：${Object.keys(teams).length} 隊、${rows.length} 筆</b><div class="scrollx"><table class="dt"><tr><th>隊伍</th><th>球員</th><th>筆數</th><th>最近</th></tr>${Object.entries(teams).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.p.size}</td><td>${v.n}</td><td>${fmtD(v.last).slice(0, 10)}</td></tr>`).join('')}</table></div><button style="margin-top:10px" id="admCSV">下載全部 CSV</button></div>`;
+      $('admCSV').onclick = () => dl(csvOf(rows.sort((a, b) => (a.t || 0) - (b.t || 0))), '全部隊伍_動作數據.csv');
+    } catch (e) { $('admBox').innerHTML = `<div class="err">讀不到：${esc(e.message)}</div>`; }
+  };
+}
+
+// ================= 設定 =================
+function renderSet() {
+  if (!S.team) return;
+  $('stTeam').value = S.team.name; $('stCode').textContent = S.team.tk; $('stUp').checked = !!S.cfg.up;
+  $('stSync').textContent = !S.cfg.up ? '沒有上傳，資料只存在這支手機。' : S.queue.length ? `有 ${S.queue.length} 筆等待上傳。${syncMsg}` : (syncMsg || '沒有等待上傳的資料。');
+  const c = S.cfg.calib || {};
+  $('stCal').innerHTML = `打擊比例尺：${c.swing ? fmtD(c.swing.at) + '，' + c.swing.how : '沒有'}<br>投球比例尺：${c.pitch ? fmtD(c.pitch.at) + '，' + c.pitch.how : '沒有'}<br>標記顏色：${S.cfg.hsv ? `<span style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;background:hsl(${Math.round(S.cfg.hsv[0])},85%,55%)"></span> 已記住` : '還沒設定'}`;
+  $('stVer').textContent = APPV;
+}
+$('stTeam').onchange = () => { const v = $('stTeam').value.trim(); if (!v) return; S.team.name = v; save('team'); topbar(); };
+$('stUp').onchange = () => { S.cfg.up = $('stUp').checked; save('cfg'); if (S.cfg.up) { for (const p of S.players) queuePlayer(p); syncSoon(); } renderSet(); topbar(); };
+$('stCopy').onclick = async () => { try { await navigator.clipboard.writeText(S.team.tk); $('stCopy').textContent = '已複製'; } catch (e) { $('stCopy').textContent = '請長按代碼複製'; } setTimeout(() => { $('stCopy').textContent = '複製'; }, 1500); };
+$('stJoinBtn').onclick = async () => {
+  const k = $('stJoin').value.trim().toUpperCase(); if (k.length < 10) { alert('代碼至少 10 碼'); return; }
+  if (!confirm(`改用代碼 ${k}？\n這支手機原本的資料會留著，並且之後會用新代碼上傳。`)) return;
+  S.team.tk = k; S.cfg.pulled = 0; save('team', 'cfg');
+  try { const n = await pull(); for (const p of S.players) queuePlayer(p); syncSoon(); alert(`已加入，讀到 ${n} 筆資料。`); } catch (e) { alert('已換代碼，但現在讀不到雲端：' + e.message); }
+  renderSet(); topbar();
+};
+$('stSyncBtn').onclick = async () => { await syncNow(); try { await pull(); } catch (e) {} renderSet(); };
+$('stCalClr').onclick = () => { S.cfg.calib = null; save('cfg'); renderSet(); };
+$('stMkClr').onclick = () => { S.cfg.hsv = null; save('cfg'); renderSet(); };
+
+// ================= 開始 =================
+topbar();
+if (!S.team) go('setup'); else { go('home'); syncSoon(); pull().then(n => { if (n && cur === 'home') renderHome(); }).catch(() => {}); }
+setTimeout(() => getLm('lite', 'IMAGE').catch(() => {}), 1500);
+</script>
+</body>
+</html>
