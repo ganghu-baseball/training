@@ -514,7 +514,7 @@ async function mp4Info(file) {
       const p = o + hd;
       if (type === 'trak') { const t = {}; tracks.push(t); walk(dv, p, o + size, t); }
       else if (['mdia', 'minf', 'stbl'].includes(type)) walk(dv, p, o + size, ctx);
-      else if (type === 'hdlr' && ctx) ctx.h = str(dv, p + 8);
+      else if (type === 'hdlr' && ctx && !ctx.h) ctx.h = str(dv, p + 8);  // MOV 的 minf 裡還有一個 hdlr（alis），只認 mdia 底下第一個
       else if (type === 'mdhd' && ctx) ctx.ts = dv.getUint8(p) === 1 ? dv.getUint32(p + 20) : dv.getUint32(p + 12);
       else if (type === 'stts' && ctx) { const n = dv.getUint32(p + 4), en = []; for (let i = 0; i < n && p + 8 + i * 8 + 8 <= o + size; i++) en.push([dv.getUint32(p + 8 + i * 8), dv.getUint32(p + 12 + i * 8)]); ctx.stts = en; }
       o += size;
