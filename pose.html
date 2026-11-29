@@ -34,6 +34,7 @@ button.rec{background:#C62828;border-color:#C62828;color:#fff}
 button:disabled{opacity:.4;cursor:default}
 .filebtn input{display:none}
 .mini{font-size:12.5px;color:var(--mut);margin-top:6px}
+.mini.err{color:#C0392B}
 .opts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .opts label{display:flex;align-items:center;gap:5px;font-size:14px;cursor:pointer}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
@@ -153,8 +154,8 @@ sup.f{color:#8A5A00;font-size:10.5px;font-weight:600;margin-left:1px}
     <button id="btnFlip" disabled title="切換前／後鏡頭">切換鏡頭</button>
     <button id="btnStop" disabled>關閉攝影機</button>
    </div>
-   <div class="row">拍攝方式 <select id="capMode"><option value="0">一般（照影片檔）</option><option value="120">慢動作 120</option><option value="240">慢動作 240</option></select></div>
-   <div class="mini" id="srcName">攝影機：按「開始錄影」錄一段，停止後自動分析。快速動作建議用手機相機的慢動作拍，再按「載入影片」。</div>
+   <div class="row">拍攝方式 <select id="capMode"><option value="auto" selected>自動判斷（建議）</option><option value="0">一般速度</option><option value="120">慢動作 120</option><option value="240">慢動作 240</option><option value="480">慢動作 480</option><option value="960">慢動作 960</option></select></div>
+   <div class="mini" id="srcName">攝影機：按「開始錄影」錄一段，停止後自動分析。快速動作建議用手機相機的慢動作拍（iPhone、Android 都可以），再按「載入影片」，會自動判斷是不是慢動作。</div>
   </div>
 
   <div class="sec"><details id="dSet"><summary>分析設定</summary>
@@ -165,7 +166,7 @@ sup.f{color:#8A5A00;font-size:10.5px;font-weight:600;margin-left:1px}
     <label><input type="radio" name="model" value="none">不分析</label>
    </div>
    <div class="mini">heavy 最準，分析比較久。攝影機的即時畫面固定用 lite，錄完再用這裡選的模型逐幀分析。</div>
-   <div class="row"><label>每秒幀數 <input type="number" id="fps" value="30" min="1" max="240"></label><label>人數 <input type="number" id="numPoses" value="1" min="1" max="3"></label><button id="btnRe" disabled>重新分析</button><button id="btnFull" style="display:none">分析整段</button></div>
+   <div class="row"><label>每秒幀數 <input type="number" id="fps" value="30" min="1" max="1000"></label><label>人數 <input type="number" id="numPoses" value="1" min="1" max="3"></label><button id="btnRe" disabled>重新分析</button><button id="btnFull" style="display:none">分析整段</button></div>
    <div class="mini">每秒幀數會直接讀影片檔。畫面裡有其他人，人數設 2，會一直跟著同一個人。</div>
   </details></div>
 
@@ -372,6 +373,8 @@ let srcName = 'video', srcFile = null, rawBlob = null, rawExt = 'mp4';
 let rec = null, recChunks = [], exporting = false, liveTableAt = 0, wantIdx = null;
 let events = [], ref = null, roi = null, crp = null, roiDrag = null, measure = [], scalePts = [], tool = null;
 let mkHSV = LS.get('mkhsv', null), mkRaw = null, mk = null, dirs = {};
+let vinfo = null, ft = null, ftOff = 0, wcCfg = null, fk = 1, sceneSrc = null;  // 影片檔資訊、每一幀的時間表、WebCodecs 解碼設定
+const fcv = document.createElement('canvas'), fctx = fcv.getContext('2d');      // 解碼出來的一幀，轉成畫面上的方向，長邊最多 1920
 
 const fsR = () => fps * capMul;  // 真實時間每秒幾幀（慢放版本要換回拍攝幀數）
 const vw = () => video.videoWidth || 1, vh = () => video.videoHeight || 1;
@@ -399,18 +402,19 @@ function nextTs() { lastTs = Math.max(lastTs + 1, performance.now()); return las
 const median = a => { const b = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : NaN; };
 
 // ================= 模型 =================
-function getLm(variant) {
+function getLm(variant, quiet = false) {  // quiet：背景先載，不要蓋掉畫面上的狀態
   if (lmP[variant]) return lmP[variant];
+  const say = s => { if (!quiet) setStatus(s); };
   lmP[variant] = (async () => {
-    if (!fileset) { setStatus('下載分析程式…'); fileset = await FilesetResolver.forVisionTasks(WASM); }
-    setStatus(`載入模型 ${variant}…`);
+    if (!fileset) { say('下載分析程式…'); fileset = await FilesetResolver.forVisionTasks(WASM); }
+    say(`載入模型 ${variant}…`);
     const n = variant === 'lite' ? 1 : numPoses;
     const opts = d => ({ baseOptions: {modelAssetPath: MODEL_URLS[variant], delegate: d}, runningMode: 'VIDEO', numPoses: n,
       minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 });
     let lm;
     try { lm = await PoseLandmarker.createFromOptions(fileset, opts('GPU')); }
     catch (e) { lm = await PoseLandmarker.createFromOptions(fileset, opts('CPU')); }
-    setStatus(`模型 ${variant} 已載入`);
+    say(`模型 ${variant} 已載入`);
     return lm;
   })();
   lmP[variant].catch(e => { delete lmP[variant]; setStatus('模型載入失敗：' + e.message); });
@@ -792,8 +796,9 @@ function skillMetrics() {
   if (rows.length) {
     if (!sc) warn.push('沒有比例尺：填球員身高，或用「比例尺：點兩點」，距離和速度才算得出來。');
     else if (sc.est) warn.push('比例尺是用身高估計的，距離和速度誤差約 ±5～10%。要準一點，在畫面上點已知長度的兩端（比例尺：點兩點）。');
-    if (fs < 100 && skill !== 'cRecv' && skill !== 'free') warn.push(`每秒 ${Math.round(fs)} 幀：快速動作最關鍵那一下可能只有一兩幀，時間和速度只能參考。用手機相機的慢動作 120 或 240 拍，載入時「拍攝方式」選對。`);
-    if (capMul > 1) warn.push(`這支影片是慢動作的慢放版本（每秒 ${Math.round(fps)} 幀播放），時間已照拍攝的每秒 ${Math.round(fsR())} 幀換算。`);
+    if (fs < 100 && skill !== 'cRecv' && skill !== 'free') warn.push(`每秒 ${Math.round(fs)} 幀：快速動作最關鍵那一下可能只有一兩幀，時間和速度只能參考。用手機相機的慢動作 120 或 240 拍。如果這支其實是慢動作（例如轉傳過、被轉檔），把「拍攝方式」改成當初拍的 120 或 240。`);
+    if (slowKind() === 'slow') warn.push(`這支影片是慢動作的慢放版本（每秒 ${Math.round(fps)} 幀播放），時間已照拍攝的每秒 ${Math.round(fsR())} 幀換算。`);
+    else if (slowKind() === 'vfr') warn.push(`這支是手機慢動作匯出的影片（正常速度和慢放的段落混在一起），時間已照拍攝的每秒 ${Math.round(fsR())} 幀換算。`);
   }
   return {rows, warn};
 }
@@ -873,7 +878,7 @@ async function trackMarker(seed) {
   mkRaw = new Array(N).fill(null);
   for (let i = i0; i <= i1; i++) {
     if (token !== anaToken) return;
-    await seekTo((i + 0.3) / fps); await nextFrame();
+    await seekTo(frameT(i), 10000); await nextFrame();
     const p1 = mkRaw[i-1], p0 = mkRaw[i-2], h = handsAt(i), tries = [];
     if (p1 && p0) tries.push([2 * p1[0] - p0[0], 2 * p1[1] - p0[1], Math.max(0.06 * vh(), 1.6 * Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.03 * vh())]);
     else if (p1) tries.push([p1[0], p1[1], 0.12 * vh()]);
@@ -913,7 +918,7 @@ function drawScene(fr, ang, idx = -1) {
   const MX = x => mir ? W - x : x;
   ctx.save();
   if (mir) { ctx.translate(W, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(video, 0, 0, W, H);
+  ctx.drawImage(sceneSrc || video, 0, 0, W, H);
   ctx.restore();
   if (roi && !roiDrag) { ctx.save(); ctx.setLineDash([10*s, 6*s]); ctx.strokeStyle = 'rgba(254,127,45,.9)'; ctx.lineWidth = 2*s; ctx.strokeRect(mir ? W - roi.x - roi.w : roi.x, roi.y, roi.w, roi.h); ctx.restore(); }
   if (idx >= 0) { drawGhost(idx, s, MX); drawTrail(idx, s, MX); drawMk(idx, s, MX); }
@@ -1028,9 +1033,17 @@ function drawMeasure(s) {
   ctx.restore();
   if (lab) pill(lab[0], lab[1], lab[2], s, TRAIL);
 }
+/* 第 i 幀在影片時間軸上的位置（跳到這一幀時用幀的中間點，前後都不會跳錯）。有檔案裡的時間表就照表，幀率會變的影片（iPhone 慢動作）也對得上 */
+const frameT = i => { if (!ft) return (i + 0.3) / fps; i = Math.max(0, Math.min(ft.length - 2, i)); return (ft[i] + ft[i + 1]) / 2 + ftOff; };
+function timeToIdx(t) {
+  if (!ft) return Math.floor(t * fps + 1e-3);
+  t -= ftOff; let lo = 0, hi = ft.length - 2;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ft[m] <= t + 1e-4) lo = m; else hi = m - 1; }
+  return lo;
+}
 function frameIndex() {
   if (!proc) return -1;
-  return Math.max(0, Math.min(proc.length - 1, Math.floor(video.currentTime * fps + 1e-3)));
+  return Math.max(0, Math.min(proc.length - 1, timeToIdx(video.currentTime)));
 }
 function tick() {
   requestAnimationFrame(tick);
@@ -1216,7 +1229,7 @@ function renderQuality() {
   const jr = KEY_J.map(j => [j, (pinfo.meas[j] || 0) / Na]).sort((a, b) => a[1] - b[1]), worst = jr[0][1];
   add(worst >= .9 ? 'ok' : worst >= .7 ? 'warn' : 'bad', `主要關節清楚度：最差是${JN[jr[0][0]]} ${Math.round(worst * 100)}%、${JN[jr[1][0]]} ${Math.round(jr[1][1] * 100)}%`, worst >= .9 ? '主要關節幾乎每一幀都看得清楚。' : '這幾個關節常被擋住或看不清楚，相關數據只能參考。');
   const fs = fsR();
-  add(fs >= 120 ? 'ok' : 'warn', `每秒 ${Math.round(fs)} 幀${capMul > 1 ? '（慢放版本已換算）' : ''}`, fs >= 120 ? '快速動作也能抓到細節。' : '揮棒、投球、傳球建議用手機相機的慢動作 120 或 240 拍。');
+  add(fs >= 120 ? 'ok' : 'warn', `每秒 ${Math.round(fs)} 幀${slowKind() ? '（慢動作已換算）' : ''}`, fs >= 120 ? '快速動作也能抓到細節。' : '揮棒、投球、傳球建議用手機相機的慢動作 120 或 240 拍。這支如果其實是慢動作，把「拍攝方式」改成當初拍的 120 或 240。');
   if (anaStats) {
     const L = anaStats.luma;
     if (Number.isFinite(L)) add(L >= 70 ? 'ok' : L >= 45 ? 'warn' : 'bad', `畫面亮度 ${Math.round(L)}／255`, L >= 70 ? '亮度足夠。' : '畫面偏暗，手機會自動拉長快門，動作容易糊。找光線好的地方或開燈。');
@@ -1229,16 +1242,16 @@ function renderQuality() {
 }
 
 // ================= 播放控制 =================
-async function seekTo(t) {
-  t = Math.max(0, Math.min(t, (video.duration || 0) - 0.001));
+async function seekTo(t, ms = 3000) {
+  t = Math.max(0, Math.min(t, (video.duration || 0) - 1e-4));
   if (Math.abs(video.currentTime - t) < 1e-6 && video.readyState >= 2) return;
-  video.currentTime = t; await once(video, 'seeked', 3000);
+  video.currentTime = t; await once(video, 'seeked', ms);
 }
 async function seekFrame(i) {
   if (!proc || analyzing) return;
   i = Math.max(0, Math.min(proc.length - 1, i));
   wantIdx = i; video.pause(); setPlayBtn();
-  await seekTo((i + 0.3) / fps);
+  await seekTo(frameT(i));
   if (wantIdx === i) {
     wantIdx = null;
     curIdx = frameIndex(); lastDrawKey = video.currentTime + '|' + curIdx + '|' + optVer;
@@ -1276,40 +1289,254 @@ function setFileUI(on) {
 }
 
 // ================= 影片幀數 =================
-/* 直接讀影片檔（MP4／MOV）裡的時間表：每秒幾幀、總共幾幀 */
+/* 直接讀影片檔（MP4／MOV）裡的表：
+   每一幀的時間（iPhone 慢動作匯出的影片，正常速度和慢放的段落幀距不一樣，照表才跳得準）、
+   拍攝時每秒幾幀（Android 慢動作寫在 com.android.capture.fps）、編碼、直拍的旋轉方向、
+   每一幀在檔案裡的位置（給 WebCodecs 逐幀解碼）。讀不懂就回傳 null，改用舊方法 */
 async function mp4Info(file) {
   const rd = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
-  const str = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-  let off = 0, moov = null;
-  for (let guard = 0; off < file.size && guard < 200; guard++) {
+  const s4 = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  let off = 0, M = null;
+  for (let guard = 0; off + 8 <= file.size && guard < 500; guard++) {
     const h = await rd(off, 16); if (h.byteLength < 8) break;
-    let size = h.getUint32(0); const type = str(h, 4);
+    let size = h.getUint32(0); const type = s4(h, 4);
     if (size === 1) size = Number(h.getBigUint64(8)); else if (size === 0) size = file.size - off;
     if (size < 8) break;
-    if (type === 'moov') { moov = await rd(off, Math.min(size, 64e6)); break; }
+    if (type === 'moov') { M = await rd(off, Math.min(size, 64e6)); break; }
     off += size;
   }
-  if (!moov) return null;
-  const tracks = [];
-  const walk = (dv, s, e, ctx2) => {
-    let o = s;
+  if (!M || M.byteLength < 16) return null;
+  const L = M.byteLength, u8 = o => M.getUint8(o), u16 = o => M.getUint16(o), u32 = o => M.getUint32(o), i32 = o => M.getInt32(o);
+  const u64 = o => Number(M.getBigUint64(o)), i64 = o => Number(M.getBigInt64(o));
+  const kids = (s, e) => {
+    const out = []; let o = s; e = Math.min(e, L);
     while (o + 8 <= e) {
-      let size = dv.getUint32(o); const type = str(dv, o + 4), hd = size === 1 ? 16 : 8;
-      if (size === 1) size = Number(dv.getBigUint64(o + 8)); if (size < 8 || o + size > e) break;
-      const p = o + hd;
-      if (type === 'trak') { const t = {}; tracks.push(t); walk(dv, p, o + size, t); }
-      else if (['mdia', 'minf', 'stbl'].includes(type)) walk(dv, p, o + size, ctx2);
-      else if (type === 'hdlr' && ctx2 && !ctx2.h) ctx2.h = str(dv, p + 8);  // MOV 的 minf 裡還有一個 hdlr（alis），只認 mdia 底下第一個
-      else if (type === 'mdhd' && ctx2) ctx2.ts = dv.getUint8(p) === 1 ? dv.getUint32(p + 20) : dv.getUint32(p + 12);
-      else if (type === 'stts' && ctx2) { const n = dv.getUint32(p + 4), en = []; for (let i = 0; i < n && p + 16 + i * 8 <= o + size; i++) en.push([dv.getUint32(p + 8 + i * 8), dv.getUint32(p + 12 + i * 8)]); ctx2.stts = en; }
-      o += size;
+      let size = u32(o), hd = 8; const t = s4(M, o + 4);
+      if (size === 1) { if (o + 16 > e) break; size = u64(o + 8); hd = 16; } else if (size === 0) size = e - o;
+      if (size < hd || o + size > e) break;
+      out.push({t, s: o + hd, e: o + size}); o += size;
+    }
+    return out;
+  };
+  const get = (list, t) => list.find(b => b.t === t) || null;
+  const path = (b, ...ts) => { for (const t of ts) { if (!b) return null; b = get(kids(b.s, b.e), t); } return b; };
+  const root = {s: u32(0) === 1 ? 16 : 8, e: L}, top = kids(root.s, root.e);
+  const mvhd = get(top, 'mvhd'), mvts = mvhd ? (u8(mvhd.s) === 1 ? u32(mvhd.s + 20) : u32(mvhd.s + 12)) : 0;
+
+  // QuickTime／ISO 的 meta：keys 存名字，ilst 存值（Android 把拍攝幀數寫在這裡）
+  const meta = {};
+  const readMeta = mb => {
+    if (!mb) return;
+    let s = mb.s; if (s4(M, s + 4) !== 'hdlr' && s + 12 <= mb.e && s4(M, s + 8) === 'hdlr') s += 4;
+    const ks = kids(s, mb.e), keys = get(ks, 'keys'), ilst = get(ks, 'ilst');
+    if (!keys || !ilst) return;
+    const names = []; let o = keys.s + 8;
+    for (let k = 0, c = u32(keys.s + 4); k < c && o + 8 <= keys.e; k++) { const z = u32(o); if (z < 8 || o + z > keys.e) break; let nm = ''; for (let j = o + 8; j < o + z; j++) nm += String.fromCharCode(u8(j)); names.push(nm); o += z; }
+    for (const it of kids(ilst.s, ilst.e)) {
+      const nm = names[u32(it.s - 4) - 1], d = get(kids(it.s, it.e), 'data'); if (!nm || !d || d.e - d.s < 8) continue;
+      const ty = u32(d.s) & 0xffffff, vo = d.s + 8, vl = d.e - vo;
+      let v = null;
+      if (ty === 23 && vl === 4) v = M.getFloat32(vo); else if (ty === 24 && vl === 8) v = M.getFloat64(vo);
+      else if ((ty === 21 || ty === 22) && vl === 4) v = ty === 21 ? i32(vo) : u32(vo);
+      else if (ty === 1) { let s = ''; for (let j = vo; j < d.e; j++) s += String.fromCharCode(u8(j)); v = s; }
+      if (v != null) meta[nm] = v;
     }
   };
-  walk(moov, 8, moov.byteLength, null);
-  const v = tracks.find(t => t.h === 'vide' && t.ts && t.stts && t.stts.length);
-  if (!v) return null;
-  const frames = v.stts.reduce((s, e) => s + e[0], 0), main = v.stts.reduce((a, e) => e[0] > a[0] ? e : a);
-  return {fps: v.ts / main[1], frames};
+  readMeta(get(top, 'meta')); { const ud = get(top, 'udta'); if (ud) readMeta(path(ud, 'meta')); }
+
+  for (const tk of top.filter(b => b.t === 'trak')) {
+    const hd = path(tk, 'mdia', 'hdlr'); if (!hd || s4(M, hd.s + 8) !== 'vide') continue;
+    const md = path(tk, 'mdia', 'mdhd'), stbl = path(tk, 'mdia', 'minf', 'stbl'); if (!md || !stbl) continue;
+    const ts = u8(md.s) === 1 ? u32(md.s + 20) : u32(md.s + 12); if (!ts) continue;
+    const sk = kids(stbl.s, stbl.e), box = t => get(sk, t);
+    const stts = box('stts'); if (!stts) continue;
+    const ne = u32(stts.s + 4); if (stts.s + 8 + ne * 8 > stts.e) continue;
+    let n = 0; for (let k = 0; k < ne; k++) n += u32(stts.s + 8 + k * 8);
+    if (n < 2 || n > 500000) continue;  // 0 幀：分段式 MP4（瀏覽器錄的），讓舊方法處理
+    // 解碼時間 → 顯示時間（加 ctts）→ 影片時間軸（扣掉 edit list 的起點；沒有 edit list 時瀏覽器照檔案裡的時間）
+    const pts = new Float64Array(n); let lastD = 0;
+    { let t = 0, i = 0; for (let k = 0; k < ne; k++) { const c = u32(stts.s + 8 + k * 8), d = u32(stts.s + 12 + k * 8); for (let j = 0; j < c && i < n; j++) { pts[i++] = t; t += d; } if (c) lastD = d; } }
+    const ct = box('ctts');
+    if (ct) { const c = u32(ct.s + 4); if (ct.s + 8 + c * 8 <= ct.e) { let i = 0; for (let k = 0; k < c && i < n; k++) { const cnt = u32(ct.s + 8 + k * 8), o = i32(ct.s + 12 + k * 8); for (let j = 0; j < cnt && i < n; j++) pts[i++] += o; } } }
+    let mt = 0, delay = 0;
+    const el = path(tk, 'edts', 'elst');
+    if (el) { const v1 = u8(el.s) === 1, c = u32(el.s + 4), w = v1 ? 20 : 12;
+      for (let k = 0; k < c && el.s + 8 + (k + 1) * w <= el.e; k++) { const o = el.s + 8 + k * w, sd = v1 ? u64(o) : u32(o), m = v1 ? i64(o + 8) : i32(o + 4);
+        if (m < 0) { if (mvts) delay += sd / mvts; continue; }  // 開頭空白的一段
+        mt = m; break; } }
+    const pt = new Float64Array(n); for (let i = 0; i < n; i++) pt[i] = delay + (pts[i] - mt) / ts;
+    // 照顯示時間排序；edit list 剪掉的開頭幀不算
+    const ord = Array.from({length: n}, (_, i) => i).sort((a, b) => pt[a] - pt[b]);
+    const half = lastD / ts / 2, vis = ord.filter(i => pt[i] > -half);
+    const N = vis.length; if (N < 2) continue;
+    const fts = new Float64Array(N + 1); for (let k = 0; k < N; k++) fts[k] = pt[vis[k]];
+    fts[N] = fts[N - 1] + (lastD / ts || (fts[N - 1] - fts[0]) / (N - 1));
+    // 幀距：主要的那一群算播放幀數；如果同時有「很短」和「很長」兩群（iPhone 慢動作匯出：正常段 1/240 秒、慢放段 1/30 秒），短的那群就是拍攝幀數
+    const dd = new Float64Array(N); for (let k = 0; k < N; k++) dd[k] = fts[k + 1] - fts[k];
+    const srt = Array.from(dd).filter(x => x > 0).sort((a, b) => a - b); if (srt.length < 2) continue;
+    // 先抓中位數附近、再以那群的平均收緊一次（時間單位除不盡時幀距會 2、3、2、3 交錯，平均才準）
+    const med = srt[srt.length >> 1], m0 = srt.filter(x => x > med / 1.7 && x < med * 1.7), a0 = m0.reduce((s, x) => s + x, 0) / m0.length;
+    const main = srt.filter(x => x > a0 / 1.45 && x < a0 * 1.45);
+    const fps = Math.round(main.length / main.reduce((s, x) => s + x, 0) * 100) / 100;
+    let capFps = 0, capHow = '';
+    const lo5 = srt[Math.floor(srt.length * 0.05)], hi95 = srt[Math.floor(srt.length * 0.95)];
+    if (hi95 / lo5 > 3) {
+      const g = Math.sqrt(lo5 * hi95), fast = srt.filter(x => x < g), slow = srt.filter(x => x >= g);
+      const mf = fast.reduce((s, x) => s + x, 0) / (fast.length || 1), ms = slow.reduce((s, x) => s + x, 0) / (slow.length || 1);
+      if (fast.length >= 8 && slow.length >= 8 && ms / mf > 3 && 1 / mf >= 90) { capFps = 1 / mf; capHow = 'vfr'; }
+    }
+    const mc = parseFloat(meta['com.android.capture.fps']);
+    if (!capFps && mc > fps * 1.2 && mc <= 2000) { capFps = mc; capHow = 'meta'; }
+    if (capFps) { const std = [60, 90, 100, 120, 180, 200, 240, 300, 360, 400, 480, 500, 720, 960, 1000].find(x => Math.abs(x - capFps) / x < 0.04); capFps = std || Math.round(capFps * 10) / 10; }
+    // 直拍的影片：檔案裡是橫的，靠 tkhd 的矩陣轉回來
+    const th = get(kids(tk.s, tk.e), 'tkhd'); let rot = 0;
+    if (th) { const mo = th.s + 4 + (u8(th.s) === 1 ? 32 : 20) + 16; if (mo + 20 <= th.e) rot = ((Math.round(Math.atan2(i32(mo + 4), i32(mo)) / (Math.PI / 2)) * 90) % 360 + 360) % 360; }
+    const info = {N, ft: fts, fps, capFps, capHow, rot, type: '', codec: '', desc: null, cw: 0, ch: 0, wc: null};
+    // 編碼設定（avcC／hvcC）
+    const sd = box('stsd');
+    if (sd && u32(sd.s + 4) >= 1) {
+      const es = sd.s + 8, esz = u32(es); info.type = s4(M, es + 4); info.cw = u16(es + 32); info.ch = u16(es + 34);
+      const ty = info.type, hx = (v, w = 2) => v.toString(16).toUpperCase().padStart(w, '0');
+      for (const b of kids(es + 86, Math.min(sd.e, es + esz))) {
+        const c = new Uint8Array(M.buffer, M.byteOffset + b.s, b.e - b.s).slice();
+        if (b.t === 'avcC' && c.length > 6 && /^avc[13]$/.test(ty)) { info.desc = c; info.codec = `${ty}.${hx(c[1])}${hx(c[2])}${hx(c[3])}`; }
+        if (b.t === 'hvcC' && c.length > 22) {
+          let fl = (c[2] << 24 | c[3] << 16 | c[4] << 8 | c[5]) >>> 0, rv = 0;
+          for (let k = 0; k < 32; k++) { rv = ((rv << 1) | (fl & 1)) >>> 0; fl >>>= 1; }
+          const cons = Array.from(c.slice(6, 12)); while (cons.length && !cons[cons.length - 1]) cons.pop();
+          info.desc = c; info.codec = `${/^(hev1|dvhe)$/.test(ty) ? 'hev1' : 'hvc1'}.${['', 'A', 'B', 'C'][c[1] >> 6]}${c[1] & 31}.${rv.toString(16).toUpperCase()}.${c[1] & 32 ? 'H' : 'L'}${c[12]}${cons.map(x => '.' + hx(x, 1)).join('')}`;
+        }
+      }
+    }
+    // 每一幀在檔案裡的位置（stsz、stsc、stco／co64、stss）
+    try {
+      const sz = box('stsz'), sc = box('stsc'), co = box('stco') || box('co64'), ss = box('stss');
+      if (!info.codec || !sz || !sc || !co) throw 0;
+      const fixed = u32(sz.s + 4); if (u32(sz.s + 8) < n || (!fixed && sz.s + 12 + n * 4 > sz.e)) throw 0;
+      const size = new Uint32Array(n); for (let i = 0; i < n; i++) size[i] = fixed || u32(sz.s + 12 + i * 4);
+      const c64 = co.t === 'co64', nc = u32(co.s + 4); if (co.s + 8 + nc * (c64 ? 8 : 4) > co.e) throw 0;
+      const nsc = u32(sc.s + 4); if (!nsc || sc.s + 8 + nsc * 12 > sc.e) throw 0;
+      const offs = new Float64Array(n); let si = 0;
+      for (let e = 0; e < nsc && si < n; e++) {
+        const fc = u32(sc.s + 8 + e * 12), spc = u32(sc.s + 12 + e * 12), last = e + 1 < nsc ? u32(sc.s + 8 + (e + 1) * 12) - 1 : nc;
+        for (let ch = fc; ch <= last && si < n; ch++) { if (ch < 1 || ch > nc) throw 0; let o = c64 ? u64(co.s + 8 + (ch - 1) * 8) : u32(co.s + 8 + (ch - 1) * 4); for (let k = 0; k < spc && si < n; k++) { offs[si] = o; o += size[si]; si++; } }
+      }
+      if (si < n || offs[n - 1] + size[n - 1] > file.size) throw 0;
+      const sync = new Uint8Array(n);
+      if (ss) { const c = u32(ss.s + 4); if (ss.s + 8 + c * 4 > ss.e) throw 0; for (let k = 0; k < c; k++) { const x = u32(ss.s + 8 + k * 4) - 1; if (x >= 0 && x < n) sync[x] = 1; } } else sync.fill(1);
+      if (!sync[0]) sync[0] = 1;
+      // 每一幀給解碼器一個獨一無二的時間戳（微秒），解出來就知道是第幾幀；時間單位除不盡造成同一個時間的幀往後挪 1 微秒
+      const us = new Float64Array(n), dec = new Int32Array(N), tsIdx = new Map();
+      let prev = -Infinity; for (const i of ord) { us[i] = Math.max(Math.round(pt[i] * 1e6), prev + 1); prev = us[i]; }
+      for (let k = 0; k < N; k++) { dec[k] = vis[k]; tsIdx.set(us[vis[k]], k); }
+      if (tsIdx.size === N) info.wc = {off: offs, size, sync, us, dec, tsIdx};
+    } catch (e) {}
+    return info;
+  }
+  return null;
+}
+/* 瀏覽器能不能用 WebCodecs 解這支影片（Chrome、Edge、Safari 16.4 以上大多可以） */
+async function wcSupport(v) {
+  if (!v || !v.wc || !v.codec || typeof VideoDecoder !== 'function' || typeof EncodedVideoChunk !== 'function') return null;
+  const cfg = {codec: v.codec, codedWidth: v.cw, codedHeight: v.ch, description: v.desc};
+  try { const s = await VideoDecoder.isConfigSupported(cfg); return s && s.supported ? cfg : null; } catch (e) { return null; }
+}
+/* 把解碼出來的一幀畫到 fcv，轉成影片顯示的方向（直拍要轉 90°） */
+function drawVF(f) {
+  const W = fcv.width, H = fcv.height, r = vinfo ? vinfo.rot : 0, sw = r % 180 ? H : W, sh = r % 180 ? W : H;
+  fctx.save(); fctx.translate(W / 2, H / 2); if (r) fctx.rotate(r * Math.PI / 180);
+  fctx.drawImage(f, -sw / 2, -sh / 2, sw, sh); fctx.restore();
+}
+/* 用 WebCodecs 從檔案依序解碼第 from～to 幀，每 step 幀畫到 fcv 交給 cb。
+   不用一幀一幀跳轉影片：快很多（慢動作影片幀數多，差最多），而且拿到的一定是那一幀。
+   回傳交出去幾幀；不支援、解到一半壞掉就丟錯，由呼叫的地方改回跳轉 */
+async function wcFrames(from, to, step, token, cb) {
+  const w = vinfo.wc, file = srcFile;
+  let ds = Infinity, de = -1;
+  for (let i = from; i <= Math.min(to, from + 40); i++) ds = Math.min(ds, w.dec[i]);
+  for (let i = Math.max(from, to - 40); i <= to; i++) de = Math.max(de, w.dec[i]);
+  while (ds > 0 && !w.sync[ds]) ds--;
+  const q = []; let err = null, wake = null, got = 0, lastOut = performance.now();
+  const ping = () => { if (wake) { const f = wake; wake = null; f(); } };
+  const nap = () => new Promise(r => { wake = r; setTimeout(r, 40); });
+  const dec = new VideoDecoder({output: f => { q.push(f); lastOut = performance.now(); ping(); }, error: e => { err = e || new Error('decode error'); ping(); }});
+  dec.configure(wcCfg);
+  let buf = null, bo = 0;
+  const data = async d => {
+    const o = w.off[d], n = w.size[d];
+    if (!buf || o < bo || o + n > bo + buf.length) { bo = o; buf = new Uint8Array(await file.slice(o, Math.min(file.size, Math.max(o + n, o + 8e6))).arrayBuffer()); }
+    return buf.subarray(o - bo, o - bo + n);
+  };
+  const drain = async () => {
+    while (q.length) {
+      const f = q.shift(), i = w.tsIdx.get(f.timestamp), use = i != null && i >= from && i <= to && (i - from) % step === 0 && token === anaToken;
+      if (use) { try { drawVF(f); } finally { f.close(); } got++; await cb(i, fcv); } else f.close();
+    }
+  };
+  try {
+    for (let d = ds; d <= de && token === anaToken; d++) {
+      await drain();
+      while (dec.decodeQueueSize > 3 && !err && token === anaToken) {
+        await nap(); await drain();
+        if (performance.now() - lastOut > 15000) throw new Error('解碼卡住');
+      }
+      if (err) throw err;
+      dec.decode(new EncodedVideoChunk({type: w.sync[d] ? 'key' : 'delta', timestamp: w.us[d], data: await data(d)}));
+    }
+    if (token === anaToken && !err) {
+      let flushing = true; const fl = dec.flush().finally(() => { flushing = false; ping(); });
+      fl.catch(() => {});
+      while (flushing && !err && token === anaToken) { await nap(); await drain(); if (performance.now() - lastOut > 15000) throw new Error('解碼卡住'); }
+      if (token === anaToken && !err) { await fl; await drain(); }
+    }
+    if (err) throw err;
+  } finally {
+    while (q.length) try { q.shift().close(); } catch (e) {}
+    try { dec.close(); } catch (e) {}
+  }
+  return got;
+}
+/* WebCodecs 解出來的一幀跟影片播放的同一幀比一次（方向、有沒有真的畫出來），對不上就不要用 WebCodecs */
+async function wcCheck() {
+  if (!wcCfg || !ft) return;
+  const k = Math.min(ft.length - 2, Math.floor((ft.length - 1) / 3)), tok = anaToken, n = 32 * 18;
+  const lum = d => { const a = new Float64Array(n); for (let j = 0; j < n; j++) a[j] = d[j*4+3] ? .299 * d[j*4] + .587 * d[j*4+1] + .114 * d[j*4+2] : NaN; return a; };
+  let A = null, ok = false;
+  try {
+    fctx.clearRect(0, 0, fcv.width, fcv.height);
+    await wcFrames(k, k, 1, tok, async () => { tctx.clearRect(0, 0, 32, 18); tctx.drawImage(fcv, 0, 0, 32, 18); A = lum(tctx.getImageData(0, 0, 32, 18).data); });
+    if (A && tok === anaToken) {
+      await seekTo(frameT(k), 10000); await nextFrame();
+      tctx.drawImage(video, 0, 0, 32, 18); const B = lum(tctx.getImageData(0, 0, 32, 18).data);
+      const ma = A.reduce((s, x) => s + x, 0) / n, mb = B.reduce((s, x) => s + x, 0) / n;
+      let sab = 0, saa = 0, sbb = 0; for (let j = 0; j < n; j++) { const x = A[j] - ma, y = B[j] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+      const sa = Math.sqrt(saa / n), sb = Math.sqrt(sbb / n), r = sab / Math.sqrt(saa * sbb);
+      ok = Number.isFinite(ma) && (sa < 4 && sb < 4 ? Math.abs(ma - mb) < 40 : r > 0.8);  // 幾乎單色的畫面看不出方向，只比亮度
+      if (!ok) console.warn('WebCodecs 解出的畫面跟影片對不上，改用跳轉', {r, ma, mb});
+    }
+  } catch (e) { console.warn('WebCodecs 不能用，改用跳轉', e); }
+  if (!ok && tok === anaToken) wcCfg = null;
+}
+/* 確認瀏覽器的影片時間跟檔案裡每一幀的時間對得上（B 幀延遲、edit list 各瀏覽器處理不一樣）：
+   跳到第 3 幀，看瀏覽器實際顯示的是哪一個時間的畫面，對不上就找出差多少 */
+async function calibrate() {
+  ftOff = 0;
+  if (!ft || ft.length < 8 || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+  const k = 3, t = frameT(k);
+  if (Math.abs(video.currentTime - t) < 1e-6) await seekTo(frameT(0));
+  await nextFrame(); await sleep(50);
+  const m = await new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    video.requestVideoFrameCallback((now, md) => fin(md.mediaTime));
+    seekTo(t, 3000).then(() => setTimeout(() => fin(null), 500));
+  });
+  if (m == null || !Number.isFinite(m)) return;
+  const tol = Math.min(ft[k + 1] - ft[k], ft[k] - ft[k - 1]) * 0.4;
+  if (Math.abs(m - ft[k]) < tol) return;
+  for (const o of [-ft[0], ft[0]]) {  // 第一幀當 0 秒，或反過來
+    const j = timeToIdx(t - o);
+    if (Math.abs(ft[j] + o - m) < tol) { ftOff = o; if (vinfo) vinfo.off = o; console.info('影片時間軸偏移', o); return; }
+  }
 }
 async function estimateFps() {
   if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return null;
@@ -1331,9 +1558,19 @@ async function estimateFps() {
     setTimeout(finish, 2200);
   });
 }
+/* 拍攝方式：自動 → 用檔案裡讀到的拍攝幀數；手動選 120／240… → 照選的 */
 function updCap() {
-  const c = +$('capMode').value;
-  capMul = c && c > fps * 1.2 ? c / fps : 1;
+  const m = $('capMode').value, c = m === 'auto' ? (vinfo && vinfo.capFps) || 0 : +m;
+  capMul = c && (c > fps * 1.2 || (m === 'auto' && vinfo.capHow === 'vfr')) ? c / fps : 1;
+}
+/* 'vfr'：手機慢動作匯出（正常速度和慢放混在一起）；'slow'：整支慢放；'' ：照影片時間 */
+const slowKind = () => vinfo && vinfo.capHow === 'vfr' && $('capMode').value === 'auto' ? 'vfr' : capMul > 1.2 ? 'slow' : '';
+function srcText() {
+  const pf = Math.round(fps), cf = Math.round(fsR()), k = slowKind();
+  const s = k === 'vfr' ? `慢動作，拍攝每秒 ${cf} 幀，自動判斷；時間照拍攝速度換算`
+    : k === 'slow' ? `慢動作，拍攝每秒 ${cf} 幀，${$('capMode').value === 'auto' ? '自動判斷' : '手動設定'}；影片每秒 ${pf} 幀播放，時間照拍攝速度換算`
+    : `每秒 ${pf} 幀${pf >= 100 ? '，高速拍攝' : ''}`;
+  return `${srcName}（${s}）`;
 }
 
 // ================= 逐幀分析 =================
@@ -1345,26 +1582,51 @@ async function analyze() {
   let lm; try { lm = await getLm(model); } catch (e) { if (token === anaToken) { analyzing = false; $('busy').style.display = 'none'; } return; }
   if (token !== anaToken) return;
   fps = Math.max(1, Math.min(1000, +$('fps').value || 30)); updCap();
-  const dur = video.duration || 0, N = Math.max(1, srcFrames && Math.abs(srcFrames / fps - dur) < 0.5 ? srcFrames : Math.floor(dur * fps + 1e-6));
+  // 有檔案裡的時間表就照表（每一幀都對得到）；手動改了每秒幀數就改用平均分配
+  ft = vinfo && Math.abs(fps - vinfo.fps) < 0.01 ? vinfo.ft : null; ftOff = ft ? vinfo.off || 0 : 0;
+  const dur = video.duration || 0, N = ft ? ft.length - 1 : Math.max(1, Math.floor(dur * fps + 1e-6));
   $('seek').max = N - 1;
   const out = new Array(N).fill(null);
   proc = null; rawFrames = null; angs = null; angsRaw = null; pinfo = null; mk = null; mkRaw = null; setFileUI(true); drawChart(); renderQuality(); renderSkill();
   crp = roi ? effRoi(roi) : null;
   if (crp) { crop.width = crp.cw; crop.height = crp.ch; }
-  const fs = fsR(), prep = () => { if (!crp) return video; cctx.fillStyle = '#000'; cctx.fillRect(0, 0, crp.cw, crp.ch); cctx.drawImage(video, crp.x, crp.y, crp.w, crp.h, 0, 0, crp.cw, crp.ch); return crop; };
+  // 送進模型的畫面：框選範圍就裁切；4K 先縮到長邊 1920，模型用不到那麼大，手機也比較不會當掉
+  const fs = fsR(), prep = src => {
+    const k = src === video ? 1 : fk;
+    if (crp) { cctx.fillStyle = '#000'; cctx.fillRect(0, 0, crp.cw, crp.ch); cctx.drawImage(src, crp.x * k, crp.y * k, crp.w * k, crp.h * k, 0, 0, crp.cw, crp.ch); return crop; }
+    if (src === video && fk < 1) { fctx.drawImage(video, 0, 0, fcv.width, fcv.height); return fcv; }
+    return src;
+  };
+  // 依序拿到第 from～to 幀（每 step 幀一次）：能用 WebCodecs 就從檔案直接解碼，不行或解到一半壞掉，改回一幀一幀跳轉
+  let useWC = !!(wcCfg && ft && srcFile);
+  const frames = async (from, to, step, cb, restart) => {
+    if (useWC) {
+      const want = Math.floor((to - from) / step) + 1; let why = '';
+      try { const got = await wcFrames(from, to, step, token, cb); if (token !== anaToken || got >= want * 0.9) return; why = `只解出 ${got}／${want} 幀`; }
+      catch (e) { why = (e && e.message) || String(e); }
+      if (token !== anaToken) return;
+      useWC = false; console.warn('WebCodecs 解碼不完整，改用跳轉：', why); restart();
+    }
+    for (let i = from; i <= to; i += step) {
+      if (token !== anaToken) return;
+      await seekTo(frameT(i), 10000); await nextFrame();
+      if (token !== anaToken) return;
+      await cb(i, video);
+    }
+  };
   // 影片超過 400 幀（多半是慢動作）：先用 lite 跳著掃一遍，只精準分析動作最激烈的那幾秒
   let ws = 0, we = N - 1;
   const [pre, post] = SKILLS[skill].win;
   if (!fullOnce && N > 400 && (pre + post) * fs < N * 0.85) {
     const lite = await getLm('lite'); if (token !== anaToken) return;
     const step = Math.max(1, Math.ceil(N / 160)), sm = [];
-    for (let i = 0; i < N; i += step) {
-      if (token !== anaToken) return;
-      await seekTo(Math.min((i + 0.3) / fps, dur - 0.001)); await nextFrame();
-      let r = null; lastTs += Math.max(1, step / fs * 1000); try { r = lite.detectForVideo(prep(), lastTs); } catch (e) {}
+    $('busyTxt').textContent = '先找出動作在哪一段…';
+    await frames(0, N - 1, step, async (i, src) => {
+      let r = null; lastTs += Math.max(1, step / fs * 1000); try { r = lite.detectForVideo(prep(src), lastTs); } catch (e) {}
       sm.push({i, f: pickPerson(r, null)});
-      $('busyBar').style.width = (i / N * 100).toFixed(1) + '%'; $('busyTxt').textContent = '先找出動作在哪一段…';
-    }
+      $('busyBar').style.width = (i / N * 100).toFixed(1) + '%';
+    }, () => { sm.length = 0; });
+    if (token !== anaToken) return;
     // 依專項看哪個部位動最快：打擊看雙手、投球／傳球／守備看投球手、捕手接球看手套手、其他看全身
     const pl = player(), tw = pl.thr === 'L' ? 15 : 16, gl = pl.thr === 'L' ? 16 : 15;
     const sig = skill === 'bat' ? [15, 16] : skill === 'cRecv' ? [gl] : skill === 'free' ? KEY_J : [tw];
@@ -1375,30 +1637,32 @@ async function analyze() {
     if (pk >= 0) { const c = sm[pk].i; ws = Math.max(0, c - Math.round(pre * fs)); we = Math.min(N - 1, c + Math.round(post * fs)); }
   }
   fullOnce = false; partial = ws > 0 || we < N - 1 ? [ws, we] : null;
-  const base = lastTs + 1000, t0 = performance.now();
+  let base = lastTs + 1000, t0 = performance.now(), cnt = 0;
   let prevHip = null, prevTh = null, dup = 0, lumaS = 0, lumaN = 0;
   for (let i = 0; i < N; i++) out[i] = {p: null, w: null};
-  for (let i = ws; i <= we; i++) {
-    if (token !== anaToken) return;
-    const t = Math.min((i + 0.3) / fps, dur - 0.001);
-    await seekTo(t); await nextFrame();
-    if (token !== anaToken) return;
-    const src = prep();
-    let r = null; lastTs = base + i / fs * 1000; try { r = lm.detectForVideo(src, lastTs); } catch (e) {}
+  await frames(ws, we, 1, async (i, src) => {
+    let r = null; lastTs = Math.max(lastTs + 1, base + i / fs * 1000); try { r = lm.detectForVideo(prep(src), lastTs); } catch (e) {}
     const f = pickPerson(r, prevHip); if (f.p) prevHip = hipC(f.p);
     out[i] = f;
     try {
-      tctx.drawImage(video, 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data;
+      tctx.drawImage(src, 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data;
       let L = 0, same = !!prevTh; for (let k = 0; k < d.length; k += 4) { L += .299*d[k] + .587*d[k+1] + .114*d[k+2]; if (same && d[k] !== prevTh[k]) same = false; }
       if (same) dup++; prevTh = d; if (i % 5 === 0) { lumaS += L / (d.length / 4); lumaN++; }
     } catch (e) {}
-    drawScene(f, calcAngles(f));
-    if ((i - ws) % 3 === 0 || i === we) {
-      const k = i - ws + 1, n = we - ws + 1, el = (performance.now() - t0) / 1000;
-      $('busyBar').style.width = (k / n * 100).toFixed(1) + '%';
-      $('busyTxt').textContent = `逐幀分析中（${model}）${k}／${n} 幀，約剩 ${Math.ceil(el / k * (n - k))} 秒`;
+    sceneSrc = src; drawScene(f, calcAngles(f)); sceneSrc = null;
+    cnt++;
+    if (cnt % 3 === 0 || i === we) {
+      const n = we - ws + 1, el = (performance.now() - t0) / 1000;
+      $('busyBar').style.width = (cnt / n * 100).toFixed(1) + '%';
+      $('busyTxt').textContent = `逐幀分析中（${model}）${cnt}／${n} 幀，約剩 ${Math.ceil(el / cnt * (n - cnt))} 秒`;
     }
-  }
+    if (src !== video && cnt % 4 === 0) await nextFrame();  // 讓畫面有機會更新
+  }, () => {  // 改用跳轉，從頭再來
+    base = lastTs + 1000 - ws / fs * 1000; t0 = performance.now(); cnt = 0;
+    prevHip = null; prevTh = null; dup = 0; lumaS = 0; lumaN = 0;
+    for (let i = 0; i < N; i++) out[i] = {p: null, w: null};
+  });
+  if (token !== anaToken) return;
   rawFrames = out; anaStats = {dup, luma: lumaN ? lumaS / lumaN : NaN};
   analyzing = false; $('busy').style.display = 'none';
   loadEvents(); reprocess();
@@ -1415,29 +1679,69 @@ $('btnFull').onclick = () => { fullOnce = true; analyze(); };
 $('skHint').addEventListener('click', e => { if (e.target.id === 'lnkFull') { e.preventDefault(); fullOnce = true; analyze(); } });
 
 // ================= 來源 =================
-let srcFrames = 0, fullOnce = false, partial = null, camFps = 0;
+let fullOnce = false, partial = null, camFps = 0, loadTok = 0;
+const EMPTY_HTML = $('empty').innerHTML;
+/* 等影片讀到基本資料；格式不支援時瀏覽器會丟 error，不要傻等 */
+const waitMeta = ms => new Promise(r => {
+  let done = false; const fin = ok => { if (done) return; done = true; video.removeEventListener('loadedmetadata', yes); video.removeEventListener('error', no); r(ok); };
+  const yes = () => fin(true), no = () => fin(false);
+  if (video.readyState >= 1) return r(true);
+  video.addEventListener('loadedmetadata', yes); video.addEventListener('error', no); setTimeout(() => fin(video.readyState >= 1), ms);
+});
+/* 影片打不開時，說清楚為什麼、要怎麼辦 */
+function loadFail(info) {
+  mode = null; setFileUI(false); $('seek').max = 0;
+  const hevc = info && /^(hvc1|hev1|dvh1|dvhe)$/.test(info.type);
+  const msg = hevc
+    ? '這支影片是 HEVC（H.265）格式，也就是 iPhone 預設的「高效率」格式，這個瀏覽器解不開。<br>改用 iPhone／iPad 的 Safari，或電腦上最新版的 Chrome、Edge、Safari 開這個網頁再載入；也可以在 iPhone「設定 → 相機 → 格式」改成「最相容」再拍。'
+    : '這支影片打不開：這個瀏覽器不支援它的格式，或檔案沒有傳完整。<br>請用手機相機直接拍的 MP4／MOV 原始檔再試一次（LINE 傳過的影片會被壓縮）。';
+  setStatus('影片打不開');
+  $('srcName').innerHTML = `<b>${esc(srcName)}</b>：${msg}`; $('srcName').classList.add('err');
+  $('empty').innerHTML = msg; $('empty').style.display = '';
+  ctx.fillStyle = '#111820'; ctx.fillRect(0, 0, cv.width, cv.height);
+}
 async function loadSrc(url, name, file) {
   stopCamera();
+  const lt = ++loadTok;
   anaToken++; analyzing = false; proc = null; rawFrames = null; angs = null; angsRaw = null; pinfo = null; mk = null; mkRaw = null; curIdx = -2; events = []; roi = null; measure = []; scalePts = [];
+  $('busy').style.display = 'none';
   $('btnRoiClr').disabled = true; $('btnMeasureClr').disabled = true; renderEvents(); renderQuality(); renderSkill();
-  srcName = name; srcFile = file || null; partial = null; $('btnFull').style.display = 'none'; $('srcName').textContent = name; $('empty').style.display = 'none';
+  srcName = name; srcFile = file || null; partial = null; $('btnFull').style.display = 'none'; $('srcName').textContent = name; $('srcName').classList.remove('err');
+  $('empty').innerHTML = EMPTY_HTML; $('empty').style.display = 'none';
+  vinfo = null; ft = null; ftOff = 0; wcCfg = null;
   if (window.innerWidth <= 900) document.querySelector('.stage').scrollIntoView({behavior: 'smooth', block: 'start'});
+  setStatus('讀取影片…');
+  // 先讀檔案裡的表（很快）：每一幀的時間、是不是慢動作、編碼
+  let info = null; if (file) { try { info = await mp4Info(file); } catch (e) { console.warn('讀不懂影片檔的表', e); } }
+  if (lt !== loadTok) return;
   video.srcObject = null; video.muted = true; video.src = url; video.load();
-  await once(video, 'loadedmetadata', 8000);
-  if (!isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
-  await seekTo(0);
-  if (video.readyState < 2) await once(video, 'loadeddata', 4000);
+  let ok = await waitMeta(15000);
+  if (lt !== loadTok) return;
+  if (ok && !isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
+  if (ok) { await seekTo(0); if (video.readyState < 2) await once(video, 'loadeddata', 6000); }
+  if (lt !== loadTok) return;
+  // 有聲音但畫面解不開時（例如 HEVC），瀏覽器不一定報錯，只是寬高是 0
+  if (!ok || video.error || !video.videoWidth || !video.videoHeight) { loadFail(info); return; }
   mode = 'file';
   $('btnRec').disabled = true; $('btnFlip').disabled = true; $('btnStop').disabled = true;
   setFileUI(true);
   setStatus('讀取影片幀數…');
-  let info = null; if (file) { try { info = await mp4Info(file); } catch (e) {} }
-  srcFrames = info && info.frames ? info.frames : 0;
-  const f = info && info.fps > 5 && info.fps < 1000 ? Math.round(info.fps * 100) / 100 : rawBlob && camFps ? camFps : await estimateFps();
+  // 表跟影片長度差太多就不信它（檔案不完整之類）
+  if (info && info.ft && Math.abs(info.ft[info.N] - video.duration) < Math.max(1, video.duration * 0.15)) vinfo = info;
+  fk = Math.min(1, 1920 / Math.max(vw(), vh())); fcv.width = Math.max(1, Math.round(vw() * fk)); fcv.height = Math.max(1, Math.round(vh() * fk));
+  wcCfg = await wcSupport(vinfo);
+  if (lt !== loadTok) return;
+  const f = vinfo && vinfo.fps > 1 && vinfo.fps < 2000 ? vinfo.fps : rawBlob && camFps ? camFps : await estimateFps();
+  if (lt !== loadTok) return;
   if (f) $('fps').value = f;
   fps = +$('fps').value || 30; updCap();
-  $('srcName').textContent = `${name}（每秒 ${Math.round(fps)} 幀${capMul > 1 ? `，慢放版本，照拍攝 ${Math.round(fsR())} 幀換算` : ''}）`;
-  await seekTo(0); repaint();
+  ft = vinfo && Math.abs(fps - vinfo.fps) < 0.01 ? vinfo.ft : null;
+  await calibrate();
+  if (lt !== loadTok) return;
+  await wcCheck();
+  if (lt !== loadTok) return;
+  $('srcName').textContent = srcText();
+  await seekTo(frameT(0)); repaint();
   if (model === 'none') { $('seek').max = Math.floor((video.duration || 0) * 100); setStatus('影片已載入（不分析）'); return; }
   await analyze();
 }
@@ -1449,8 +1753,9 @@ $('file').addEventListener('change', async e => {
 });
 async function startCamera() {
   stopCamera();
-  anaToken++; analyzing = false; proc = null; rawFrames = null; angs = null; mk = null; $('busy').style.display = 'none'; renderQuality(); renderSkill();
-  $('capMode').value = '0';
+  anaToken++; loadTok++; analyzing = false; proc = null; rawFrames = null; angs = null; mk = null; $('busy').style.display = 'none'; renderQuality(); renderSkill();
+  vinfo = null; ft = null; ftOff = 0; wcCfg = null; $('srcName').classList.remove('err'); $('empty').innerHTML = EMPTY_HTML;
+  $('capMode').value = 'auto';
   try {
     stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 60}}, audio: false});
   } catch (e) { setStatus('無法使用攝影機：' + e.message); return; }
@@ -1508,7 +1813,7 @@ $('btnExport').onclick = async () => {
   const chunks = []; mr.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
   const stopped = new Promise(r => mr.onstop = r);
   exporting = true; $('btnExport').disabled = true; $('btnExport').textContent = '匯出中…（播完自動下載）';
-  video.pause(); await seekTo(0.3 / fps); redraw(); await nextFrame();
+  video.pause(); await seekTo(frameT(0)); redraw(); await nextFrame();
   mr.start(200);
   video.playbackRate = +$('speed').value;
   await video.play().catch(() => {});
@@ -1701,11 +2006,11 @@ $('chkRaw').addEventListener('change', drawChart);
 $('angSeg').addEventListener('change', e => { angMode = e.target.value; recalcAngs(); renderEvents(); renderSkill(); curIdx = -2; repaint(); drawChart(); });
 $('fcMode').addEventListener('change', () => { $('fcCustomWrap').style.display = $('fcMode').value === 'custom' ? '' : 'none'; reprocess(); repaint(); });
 for (const id of ['fcCustom','gapSec','optSwap','optSpike']) $(id).addEventListener('change', () => { reprocess(); repaint(); });
-$('capMode').addEventListener('change', () => { updCap(); if (srcName && mode === 'file') $('srcName').textContent = `${srcName}（每秒 ${Math.round(fps)} 幀${capMul > 1 ? `，慢放版本，照拍攝 ${Math.round(fsR())} 幀換算` : ''}）`; if (rawFrames) { reprocess(); updateFrameUI(); } });
+$('capMode').addEventListener('change', () => { updCap(); if (srcName && mode === 'file') $('srcName').textContent = srcText(); if (rawFrames) { reprocess(); updateFrameUI(); } });
 function applySkill(first) {
   const sk = SKILLS[skill];
   if (!first) { $('fcMode').value = sk.fc; $('fcCustomWrap').style.display = 'none'; labelKeys = new Set(sk.labels); renderLabelOpts(); }
-  $('how').innerHTML = `<b>${sk.n}怎麼拍</b>：${sk.view}<br><b>每個專項都一樣</b>：用腳架固定、手機放水平、不要用數位變焦，選手盡量佔畫面高度一半以上。光線要亮，暗的地方快門會變慢，動作會糊。快速動作用手機相機的「慢動作」拍，再按「載入影片」，並把「拍攝方式」選成一樣的 120 或 240。`;
+  $('how').innerHTML = `<b>${sk.n}怎麼拍</b>：${sk.view}<br><b>每個專項都一樣</b>：用腳架固定、手機放水平、不要用數位變焦，選手盡量佔畫面高度一半以上。光線要亮，暗的地方快門會變慢，動作會糊。快速動作用手機相機的「慢動作」拍（iPhone、Android 都可以），再按「載入影片」；「拍攝方式」留「自動判斷」就好，判斷不對再手動改成當初拍的 120 或 240。傳影片請用 AirDrop、雲端相簿或原始檔，LINE 會壓縮、降低幀數。`;
   if (rawFrames) reprocess(); else renderSkill();
 }
 document.querySelector(`input[name=skill][value=${skill}]`).checked = true;
@@ -1730,7 +2035,7 @@ renderScale(); renderRecs(); renderEvents(); applySkill(true);
 if (window.innerWidth > 900) $('dView').open = true;
 ctx.fillStyle = '#111820'; ctx.fillRect(0, 0, cv.width, cv.height);
 fillTable(null, -1); drawChart(); requestAnimationFrame(tick);
-setTimeout(() => getLm('lite').catch(() => {}), 1200);
+setTimeout(() => getLm('lite', true).catch(() => {}), 1200);
 </script>
 </body>
 </html>
