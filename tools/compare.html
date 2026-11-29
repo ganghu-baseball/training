@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>港湖動作疊圖比對</title>
+<style>
+:root{--bg:#0b0f19;--panel:rgba(18,24,38,.78);--border:rgba(254,127,45,.28);--accent:#FE7F2D;--a:#00ff66;--b:#ff007f;--ink:#e2e8f0;--mut:#8892b0}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;text-align:center;color:var(--ink);font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;background-color:var(--bg);
+ background-image:radial-gradient(circle at 50% 10%,rgba(254,127,45,.06) 0%,transparent 60%),linear-gradient(to right,rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.02) 1px,transparent 1px);
+ background-size:100% 100%,30px 30px,30px 30px;min-height:100vh}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+h1{margin:0 0 6px;font-weight:900;letter-spacing:1.5px;color:var(--accent);text-shadow:0 0 15px rgba(254,127,45,.35);font-size:26px}
+.sub{font-size:13px;color:var(--mut);margin-bottom:20px;letter-spacing:1px}
+.dash{background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--border);border-radius:12px;padding:20px;margin:0 auto 20px;max-width:1240px;box-shadow:0 8px 32px rgba(0,0,0,.37);display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;align-items:center}
+.box{display:flex;flex-direction:column;gap:10px;align-items:flex-start;border-left:3px solid var(--accent);padding-left:12px;text-align:left}
+.box label{font-size:13px;color:var(--mut)}
+.banner{grid-column:1/-1;background:rgba(254,127,45,.05);border:1px dashed var(--accent);padding:10px 15px;border-radius:6px;font-size:12.5px;text-align:left;line-height:1.6}
+.banner a{color:var(--accent);font-weight:700;text-decoration:none}
+input[type=file]{font-size:12.5px;color:var(--ink);background:rgba(0,0,0,.4);border:1px solid var(--border);padding:8px;border-radius:6px;width:100%;cursor:pointer}
+input[type=file]::file-selector-button{background:rgba(254,127,45,.12);border:1px solid var(--accent);color:var(--accent);padding:4px 10px;border-radius:4px;cursor:pointer;margin-right:8px}
+.fname{font-size:12px;color:var(--mut)}
+.ctl{display:flex;align-items:center;gap:15px;width:100%;justify-content:space-between;flex-wrap:wrap}
+#playBtn{font-weight:700;padding:10px 26px;cursor:pointer;font-size:14px;border-radius:6px;border:1px solid var(--a);background:rgba(0,255,102,.1);color:var(--a);letter-spacing:1px;font-family:inherit}
+#playBtn:disabled{border-color:#444;color:#555;background:transparent;cursor:not-allowed}
+.sl{display:flex;align-items:center;gap:10px;flex:1;min-width:200px}
+.sl label{font-size:13px;color:var(--mut);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--accent)}
+#speedVal{color:var(--accent);min-width:42px}
+.badge{background:rgba(254,127,45,.06);border:1px solid var(--border);padding:6px 12px;border-radius:6px;font-size:13px;color:var(--accent)}
+.hint{font-size:12px;color:var(--mut);grid-column:1/-1;text-align:left;border-top:1px dashed rgba(255,255,255,.1);padding-top:10px;line-height:1.6}
+.err{display:none;grid-column:1/-1;background:rgba(255,0,127,.1);border:1px solid var(--b);color:var(--b);padding:8px 12px;border-radius:6px;font-size:12.5px;text-align:left}
+.wrapc{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+.cw{background:var(--panel);backdrop-filter:blur(10px);padding:15px;border-radius:12px;border:1px solid var(--border)}
+.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;font-weight:700;letter-spacing:1px}
+.ta{color:var(--a)}.tb{color:var(--b)}.to{color:var(--accent)}
+canvas{background:#030508;border:1px solid rgba(255,255,255,.08);border-radius:6px;width:360px;height:520px;cursor:move;display:block;touch-action:none}
+@media(max-width:420px){canvas{width:calc(100vw - 72px);height:calc((100vw - 72px) * 1.444)}}
+.fit{font-size:12px;padding:3px 10px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--mut);cursor:pointer;font-family:inherit}
+footer{margin-top:18px;font-size:12.5px;color:var(--mut)}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+ <h1>港湖特訓班 // 動作疊圖比對</h1>
+ <div class="sub mono">POSE COMPARISON · MOTION PATTERN OVERLAY</div>
+
+ <div class="dash">
+  <div class="banner">ℹ 請放 <a href="mocap.html">港湖動作擷取</a>（或 MXMocap）匯出的關鍵點 CSV。檔案只在你的瀏覽器裡讀取，不會上傳到任何伺服器。</div>
+  <div class="box"><label class="mono">[ A：選手（ATHLETE） ]</label><input type="file" id="fileA" accept=".csv,text/csv"><span class="fname" id="nameA"></span></div>
+  <div class="box"><label class="mono">[ B：對照／示範（TARGET） ]</label><input type="file" id="fileB" accept=".csv,text/csv"><span class="fname" id="nameB"></span></div>
+  <div id="err" class="err"></div>
+  <div class="box" style="grid-column:1/-1">
+   <div class="ctl">
+    <button id="playBtn" disabled>▶ 等待兩個檔案</button>
+    <div class="sl"><label class="mono">播放速度</label><input type="range" id="speedRange" min="0.1" max="3" step="0.1" value="1"><span id="speedVal" class="mono">1.0x</span></div>
+    <div class="sl"><label class="mono">影格</label><input type="range" id="frameRange" min="0" max="0" value="0" step="1"></div>
+    <div class="badge mono" id="frameCounter">FRAME: 0 / 0</div>
+   </div>
+   <div class="hint">// 用滑鼠滾輪（或雙指）縮放畫面，拖曳可以移動。疊圖那一格：直接拖曳動的是 A（綠），按住 Shift 拖曳或滾輪動的是 B（粉紅）；手機上點「切換 A／B」再拖。兩個檔案從第 0 格一起播放，長度不同時短的會重複播。</div>
+  </div>
+ </div>
+
+ <div class="wrapc">
+  <div class="cw"><div class="ch"><span>畫面 A</span><span class="ta">● 選手 A</span><button class="fit" data-fit="canvasA">置中</button></div><canvas id="canvasA"></canvas></div>
+  <div class="cw"><div class="ch"><span>畫面 B</span><span class="tb">● 對照 B</span><button class="fit" data-fit="canvasB">置中</button></div><canvas id="canvasB"></canvas></div>
+  <div class="cw"><div class="ch"><span>疊圖</span><span class="to">A vs B</span><button class="fit" id="ovSide">切換 A／B</button><button class="fit" data-fit="canvasOverlay">置中</button></div><canvas id="canvasOverlay"></canvas></div>
+ </div>
+ <footer>想看速度、加速度曲線，用 <a href="player.html">骨架播放器</a>；錄新的影片用 <a href="mocap.html">動作擷取</a>。<a href="index.html">回工具列表</a></footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const CW = 360, CH = 520;
+let dataA = [], dataB = [], frame = 0, playing = false, speed = 1, last = 0, ovB = false;
+const view = {canvasA: {s: 0.5, x: 50, y: -100}, canvasB: {s: 0.5, x: 50, y: -100}, overlayA: {s: 0.5, x: 50, y: -100}, overlayB: {s: 0.5, x: 100, y: -100}};
+const cvs = {canvasA: $('canvasA'), canvasB: $('canvasB'), canvasOverlay: $('canvasOverlay')};
+const ctx = {}; for (const k in cvs) { cvs[k].width = CW; cvs[k].height = CH; ctx[k] = cvs[k].getContext('2d'); }
+const LINKS = [['left_shoulder','right_shoulder'],['left_shoulder','left_elbow'],['left_elbow','left_wrist'],['right_shoulder','right_elbow'],['right_elbow','right_wrist'],
+  ['left_shoulder','left_hip'],['right_shoulder','right_hip'],['left_hip','right_hip'],['left_hip','left_knee'],['left_knee','left_ankle'],['left_ankle','left_heel'],['left_heel','left_foot_index'],
+  ['right_hip','right_knee'],['right_knee','right_ankle'],['right_ankle','right_heel'],['right_heel','right_foot_index'],['nose','left_eye'],['left_eye','left_ear'],['nose','right_eye'],['right_eye','right_ear']];
+
+// ---------- 讀 CSV（欄位名稱轉小寫，數字欄位轉成數字） ----------
+function parse(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r\n|\n|\r/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const head = lines[0].split(',').map(h => h.trim().replace(/^"(.*)"$/, '$1').toLowerCase());
+  if (!head.some(h => h.endsWith('_x'))) throw new Error('找不到以 _x 結尾的關鍵點欄位');
+  return lines.slice(1).map(l => { const c = l.split(','), o = {}; head.forEach((h, i) => { const v = c[i] == null ? '' : c[i].trim(); o[h] = v === '' ? NaN : Number(v); }); return o; });
+}
+function handleFile(e, which) {
+  const f = e.target.files[0], err = $('err'); if (!f) return;
+  f.text().then(t => {
+    let d; try { d = parse(t); } catch (x) { err.style.display = 'block'; err.textContent = `⚠ 讀不到「${f.name}」：${x.message}`; return; }
+    if (!d.length) { err.style.display = 'block'; err.textContent = `⚠ 檔案「${f.name}」是空的或讀不到。`; return; }
+    err.style.display = 'none';
+    if (which === 'A') { dataA = d; $('nameA').textContent = `${f.name}（${d.length} 格）`; fitTo('canvasA', d); fitTo('overlayA', d); }
+    else { dataB = d; $('nameB').textContent = `${f.name}（${d.length} 格）`; fitTo('canvasB', d); fitTo('overlayB', d); }
+    if (dataA.length && dataB.length) { const b = $('playBtn'); b.disabled = false; b.textContent = '▶ 開始比對'; }
+    $('frameRange').max = Math.max(dataA.length, dataB.length) - 1;
+  });
+}
+$('fileA').onchange = e => handleFile(e, 'A');
+$('fileB').onchange = e => handleFile(e, 'B');
+
+// ---------- 自動置中：依整段動作的範圍算縮放 ----------
+function fitTo(key, d) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const step = Math.max(1, Math.floor(d.length / 200));
+  for (let i = 0; i < d.length; i += step) for (const k in d[i]) if (k.endsWith('_x')) { const x = d[i][k], y = d[i][k.slice(0, -2) + '_y']; if (Number.isFinite(x) && Number.isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+  if (!Number.isFinite(x0)) return;
+  const s = Math.min(CW / (x1 - x0 || 1), CH / (y1 - y0 || 1)) * 0.85;
+  view[key] = {s, x: CW / 2 - (x0 + x1) / 2 * s, y: CH / 2 - (y0 + y1) / 2 * s};
+}
+document.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => {
+  const k = b.dataset.fit;
+  if (k === 'canvasA' && dataA.length) fitTo('canvasA', dataA);
+  if (k === 'canvasB' && dataB.length) fitTo('canvasB', dataB);
+  if (k === 'canvasOverlay') { if (dataA.length) fitTo('overlayA', dataA); if (dataB.length) fitTo('overlayB', dataB); }
+});
+$('ovSide').onclick = () => { ovB = !ovB; $('ovSide').textContent = ovB ? '正在動 B（粉紅）' : '切換 A／B'; $('ovSide').style.color = ovB ? 'var(--b)' : ''; };
+
+// ---------- 縮放、拖曳（滑鼠和觸控都可以） ----------
+const target = (id, shift) => id === 'canvasOverlay' ? ((shift || ovB) ? view.overlayB : view.overlayA) : view[id];
+for (const id in cvs) {
+  const c = cvs[id], pts = new Map(); let drag = null, pinch = null;
+  const toCanvas = (cx, cy) => { const r = c.getBoundingClientRect(); return [(cx - r.left) * CW / r.width, (cy - r.top) * CH / r.height]; };
+  const zoomAt = (st, f, px, py) => { st.x = px - (px - st.x) * f; st.y = py - (py - st.y) * f; st.s *= f; };
+  c.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = toCanvas(e.clientX, e.clientY); zoomAt(target(id, e.shiftKey), e.deltaY > 0 ? 0.95 : 1.05, px, py); }, {passive: false});
+  c.addEventListener('pointerdown', e => {
+    c.setPointerCapture(e.pointerId); pts.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    const st = target(id, e.shiftKey);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {st, d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: st.s, x: st.x, y: st.y, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; drag = null; }
+    else { const [px, py] = pts.get(e.pointerId); drag = {st, ox: px - st.x, oy: py - st.y}; }
+  });
+  c.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], f = Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d; const st = pinch.st; st.s = pinch.s; st.x = pinch.x; st.y = pinch.y; zoomAt(st, f, pinch.m[0], pinch.m[1]); return; }
+    if (drag) { const [px, py] = pts.get(e.pointerId); drag.st.x = px - drag.ox; drag.st.y = py - drag.oy; }
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+}
+
+$('speedRange').oninput = e => { speed = parseFloat(e.target.value); $('speedVal').textContent = speed.toFixed(1) + 'x'; };
+$('frameRange').oninput = e => { frame = +e.target.value; };
+$('playBtn').onclick = function () {
+  playing = !playing;
+  this.textContent = playing ? '⏸ 暫停' : '▶ 繼續播放';
+  const c = playing ? 'var(--b)' : 'var(--a)';
+  this.style.borderColor = c; this.style.color = c; this.style.background = playing ? 'rgba(255,0,127,.1)' : 'rgba(0,255,102,.1)';
+};
+
+// ---------- 畫骨架 ----------
+function draw(g, d, color, st, glow) {
+  if (!d) return;
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.5; g.lineCap = 'round';
+  g.shadowBlur = glow ? 10 : 0; g.shadowColor = color;
+  for (const [a, b] of LINKS) {
+    const x1 = d[a + '_x'] * st.s + st.x, y1 = d[a + '_y'] * st.s + st.y, x2 = d[b + '_x'] * st.s + st.x, y2 = d[b + '_y'] * st.s + st.y;
+    if ([x1, y1, x2, y2].every(Number.isFinite)) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+  }
+  for (const k in d) if (k.endsWith('_x')) { const n = k.slice(0, -2), x = d[n + '_x'] * st.s + st.x, y = d[n + '_y'] * st.s + st.y; if (Number.isFinite(x) && Number.isFinite(y)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill(); } }
+  g.shadowBlur = 0;
+}
+function animate(ts) {
+  const n = Math.max(dataA.length, dataB.length);
+  if (playing && dataA.length && dataB.length && ts - last > 33 / speed) { frame = (frame + 1) % n; last = ts; }
+  for (const k in ctx) ctx[k].clearRect(0, 0, CW, CH);
+  const fA = dataA.length ? dataA[frame % dataA.length] : null, fB = dataB.length ? dataB[frame % dataB.length] : null;
+  if (fA) draw(ctx.canvasA, fA, '#00ff66', view.canvasA, true);
+  if (fB) draw(ctx.canvasB, fB, '#ff007f', view.canvasB, true);
+  if (fB) draw(ctx.canvasOverlay, fB, '#ff007f', view.overlayB, false);
+  if (fA) draw(ctx.canvasOverlay, fA, '#00ff66', view.overlayA, true);
+  if (n) { $('frameCounter').textContent = `FRAME: ${frame} / ${n - 1}`; if (playing) $('frameRange').value = frame; }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

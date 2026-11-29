@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>港湖骨架播放器</title>
+<style>
+:root{--a:#2F5DA8;--a-soft:#9DB7E0;--b:#D9611A;--b-soft:#F2B48C;--ink:#1F2933;--mut:#66707A;--line:#E3E6EA;--bg:#F5F6F8;--card:#fff;--navy:#233D4D;--or:#FE7F2D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:18px}
+.top h1{margin:0 0 4px;font-size:26px;letter-spacing:.3px}
+.top h1 b{color:var(--or)}
+.lede{margin:0 0 14px;color:var(--mut);max-width:760px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.bar label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.lab{color:var(--mut);font-size:13.5px}
+select,input[type=number]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.switch{position:relative;width:38px;height:22px;display:inline-block}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#CBD2D9;border-radius:22px;transition:.15s}
+.switch span::before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked+span{background:var(--navy)}
+.switch input:checked+span::before{transform:translateX(16px)}
+.legend-note{margin-left:auto;display:flex;gap:14px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
+.legend-note i{display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:980px){.pair{grid-template-columns:1fr}}
+.viewer{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;border-top:3px solid var(--c)}
+.viewer[data-key=A]{--c:var(--a);--cs:var(--a-soft)}.viewer[data-key=B]{--c:var(--b);--cs:var(--b-soft)}
+.vhead{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.badge{width:30px;height:30px;border-radius:8px;background:var(--c);color:#fff;font-weight:700;display:grid;place-items:center;flex:none}
+.vtitle{flex:1;min-width:140px}
+.fname{font-weight:700;word-break:break-all}
+.meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.meta span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--mut)}
+.meta span.d{color:var(--c);border-color:var(--c);font-weight:700}
+.vactions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vactions label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.vactions .fps{width:70px}
+.hidden{display:none!important}
+.tbtn{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+.tbtn:hover{border-color:var(--c)}
+.tbtn.primary{background:var(--c);border-color:var(--c);color:#fff;font-weight:700}
+.stage{position:relative;height:440px;background:#FAFBFC;outline:none;touch-action:none;cursor:grab}
+@media(max-width:600px){.stage{height:360px}}
+.stage canvas{width:100%;height:100%;display:block}
+.hud{position:absolute;left:12px;top:10px;font-size:12.5px;color:var(--mut);display:flex;gap:12px;pointer-events:none;font-variant-numeric:tabular-nums}
+.hud b{color:var(--ink)}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:6px;color:var(--mut)}
+.empty strong{color:var(--ink);font-size:16px}
+.empty p{margin:0 0 6px;font-size:13.5px}
+.empty .err{color:#A8271A;font-size:13.5px;max-width:420px}
+.stage.drag{outline:2px dashed var(--c);outline-offset:-8px}
+.transport{padding:10px 14px 12px;border-top:1px solid var(--line)}
+.trow{display:flex;align-items:center;gap:8px}
+.ibtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.ibtn svg{width:14px;height:14px;fill:var(--ink)}
+.ibtn.play{background:var(--c);border-color:var(--c);width:40px;height:40px}
+.ibtn.play svg{fill:#fff}
+.ibtn .i-pause{display:none}.viewer.playing .ibtn .i-pause{display:block}.viewer.playing .ibtn .i-play{display:none}
+.seek{flex:1;accent-color:var(--c);min-width:60px}
+.tlabel{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tlabel b{color:var(--ink)}
+.tools{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px;align-items:center}
+.grp{display:flex;align-items:center;gap:6px}
+.glabel{font-size:12.5px;color:var(--mut);margin-right:2px}
+.sbtn{width:28px;height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:16px;line-height:1}
+.speed{min-width:36px;text-align:center;font-size:13.5px;font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;border:0;border-right:1px solid var(--line);background:#fff;padding:5px 10px;cursor:pointer;color:var(--ink)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.seg button:disabled{color:#B8BFC6;cursor:default}
+.hint{margin:8px 0 0;font-size:12.5px;color:var(--mut)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.phead h2{margin:0;font-size:18px}
+.pctl{display:flex;gap:8px;flex-wrap:wrap}
+.chartbox{position:relative;height:280px;margin-top:10px}
+.chartbox canvas{width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+.note{font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.lower{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;margin-top:14px}
+@media(max-width:900px){.lower{grid-template-columns:1fr}}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink)}
+th.ca{color:var(--a)}th.cb{color:var(--b)}
+tr.sep td{border-bottom:2px solid var(--line)}
+.explain h3{margin:0 0 6px;font-size:15px}
+.explain p{margin:0 0 8px;font-size:13.5px;color:#3E4C59}
+footer{margin-top:16px;font-size:12.5px;color:var(--mut)}
+footer a{color:var(--or)}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header class="top">
+  <h1><b>港湖特訓班</b> 骨架播放器 Pose Player</h1>
+  <p class="lede">放兩個 MediaPipe 關鍵點 CSV，並排播放、一格一格比對，看清楚濾波和處理前後差多少。檔案是 2D 還是 3D、哪一軸朝上，都會自動判斷。</p>
+ </header>
+ <div class="bar">
+  <label><span class="switch"><input type="checkbox" id="sync" checked><span></span></span>同步兩個視窗的播放</label>
+  <label><span class="lab">關鍵點</span><select id="joint"><option>（尚未載入）</option></select></label>
+  <label><span class="lab">軌跡</span><select id="trail"><option value="0">不顯示</option><option value="0.5">0.5 秒</option><option value="1" selected>1 秒</option><option value="2">2 秒</option><option value="4">4 秒</option></select></label>
+  <label><span class="switch"><input type="checkbox" id="follow"><span></span></span>鏡頭跟隨骨盆</label>
+  <div class="legend-note"><span><i style="background:linear-gradient(90deg,var(--a) 50%,var(--b) 50%)"></i>較鮮明的線是身體左側</span><span><i style="background:linear-gradient(90deg,var(--a-soft) 50%,var(--b-soft) 50%)"></i>較淡的線是右側</span></div>
+ </div>
+ <div class="pair" id="pair"></div>
+
+ <section class="panel">
+  <div class="phead">
+   <h2>關鍵點訊號比較</h2>
+   <div class="pctl">
+    <div class="seg" id="metric"><button data-v="pos">位置</button><button data-v="vel" aria-pressed="true">速度</button><button data-v="acc">加速度</button></div>
+    <div class="seg" id="comp"><button data-v="0">水平</button><button data-v="1">垂直</button><button data-v="2">深度</button><button data-v="3" aria-pressed="true">合成</button></div>
+    <div class="seg" id="win"><button data-v="0" aria-pressed="true">全部</button><button data-v="10">10 秒</button><button data-v="3">3 秒</button></div>
+   </div>
+  </div>
+  <div class="chartbox"><canvas id="chart"></canvas></div>
+  <p class="note">點或拖曳圖表可以跳到那個時間。數值都除以各自的身體尺度 BH，所以像素和公尺的檔案可以直接疊在一起比。</p>
+  <div class="lower">
+   <div class="tablewrap"><table><thead><tr><th id="stathead">平滑度指標</th><th class="ca">A</th><th class="cb">B</th><th>B ÷ A</th></tr></thead><tbody id="stats"></tbody></table></div>
+   <div class="explain">
+    <h3>這些數字怎麼看</h3>
+    <p><b>BH（身體尺度）</b>：每一格所有關鍵點上下範圍的中位數，大約是頭到腳的高度。座標都除以 BH，不同單位的檔案就能用同一把尺比較。</p>
+    <p><b>加速度 RMS</b> 對抖動最敏感：偵測時每格的小晃動，微分兩次後會被放大很多。濾波過的檔案這個數字通常小很多；B ÷ A 遠小於 1，代表 B 平滑很多。</p>
+    <p>兩個檔案的取樣率不一樣時，微分出來的數字也會受影響，比較時請一起看取樣率。</p>
+   </div>
+  </div>
+ </section>
+ <footer>CSV 可以用 <a href="mocap.html">港湖動作擷取</a> 錄出來，也讀得懂 Colab 匯出的 3D 檔（欄位以 _x、_y、_z 結尾）。<a href="index.html">回工具列表</a></footer>
+</div>
+
+<template id="vtpl">
+ <section class="viewer" data-key="{K}">
+  <header class="vhead">
+   <span class="badge">{K}</span>
+   <div class="vtitle"><div class="fname">尚未載入檔案</div><div class="meta"></div></div>
+   <div class="vactions">
+    <label class="fpsbox hidden">取樣率 <input type="number" class="fps" min="1" max="2000" step="1" value="30"> Hz</label>
+    <label class="upbox hidden">垂直軸 <select class="up"></select></label>
+    <button class="tbtn pick">選擇檔案</button>
+    <input type="file" class="file" accept=".csv,text/csv" hidden>
+   </div>
+  </header>
+  <div class="stage" tabindex="0" aria-label="{K} 骨架播放畫面">
+   <canvas></canvas>
+   <div class="hud hidden"><span>影格 <b class="hframe">0</b> / <span class="hn">0</span></span><span><b class="htime">0.000</b> s</span></div>
+   <div class="empty"><strong>把 CSV 拖曳到這裡</strong><p>欄位名稱以 _x、_y 結尾就讀得到，有 _z 會自動切換成 3D。</p><button class="tbtn primary pick2">選擇 CSV 檔</button><div class="err"></div></div>
+  </div>
+  <div class="transport">
+   <div class="trow">
+    <button class="ibtn play" aria-label="播放或暫停"><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/></svg></button>
+    <button class="ibtn prev" aria-label="上一格"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+    <button class="ibtn next" aria-label="下一格"><svg viewBox="0 0 16 16"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button>
+    <input type="range" class="seek" min="0" max="1" step="0.0005" value="0" aria-label="播放位置">
+    <span class="tlabel"><b class="tcur">0.00</b> / <span class="tdur">0.00</span> s</span>
+   </div>
+   <div class="tools">
+    <div class="grp"><span class="glabel">速度</span><button class="sbtn slower" aria-label="減速">−</button><span class="speed">1×</span><button class="sbtn faster" aria-label="加速">+</button></div>
+    <div class="grp"><span class="glabel">縮放</span><button class="sbtn zout" aria-label="縮小">−</button><button class="sbtn zin" aria-label="放大">+</button><button class="tbtn fit">置中</button></div>
+    <div class="grp only3d hidden"><span class="glabel">視角</span><div class="seg views"><button data-view="iso" aria-pressed="true">斜視</button><button data-view="front">正面</button><button data-view="side">側面</button><button data-view="top">俯視</button></div></div>
+    <div class="grp only3d hidden"><span class="glabel">拖曳</span><div class="seg modes"><button data-mode="rotate" aria-pressed="true">旋轉</button><button data-mode="pan">平移</button></div></div>
+   </div>
+   <p class="hint"></p>
+  </div>
+ </section>
+</template>
+
+<script>
+'use strict';
+// ================= 基本資料 =================
+const ZH = {nose:'鼻子',left_eye_inner:'左眼內側',left_eye:'左眼',left_eye_outer:'左眼外側',right_eye_inner:'右眼內側',right_eye:'右眼',right_eye_outer:'右眼外側',left_ear:'左耳',right_ear:'右耳',mouth_left:'嘴巴左側',mouth_right:'嘴巴右側',
+  left_shoulder:'左肩',right_shoulder:'右肩',left_elbow:'左手肘',right_elbow:'右手肘',left_wrist:'左手腕',right_wrist:'右手腕',left_pinky:'左小指',right_pinky:'右小指',left_index:'左食指',right_index:'右食指',left_thumb:'左拇指',right_thumb:'右拇指',
+  left_hip:'左髖',right_hip:'右髖',left_knee:'左膝',right_knee:'右膝',left_ankle:'左腳踝',right_ankle:'右腳踝',left_heel:'左腳跟',right_heel:'右腳跟',left_foot_index:'左腳尖',right_foot_index:'右腳尖',neck:'脖子',head:'頭',head_top:'頭頂',pelvis:'骨盆'};
+const CONN = [['nose','left_eye_inner'],['left_eye_inner','left_eye'],['left_eye','left_eye_outer'],['left_eye_outer','left_ear'],['nose','right_eye_inner'],['right_eye_inner','right_eye'],['right_eye','right_eye_outer'],['right_eye_outer','right_ear'],['mouth_left','mouth_right'],
+  ['left_shoulder','right_shoulder'],['left_shoulder','left_elbow'],['left_elbow','left_wrist'],['left_wrist','left_pinky'],['left_wrist','left_index'],['left_wrist','left_thumb'],['left_pinky','left_index'],
+  ['right_shoulder','right_elbow'],['right_elbow','right_wrist'],['right_wrist','right_pinky'],['right_wrist','right_index'],['right_wrist','right_thumb'],['right_pinky','right_index'],
+  ['left_shoulder','left_hip'],['right_shoulder','right_hip'],['left_hip','right_hip'],['left_hip','left_knee'],['left_knee','left_ankle'],['left_ankle','left_heel'],['left_heel','left_foot_index'],['left_ankle','left_foot_index'],
+  ['right_hip','right_knee'],['right_knee','right_ankle'],['right_ankle','right_heel'],['right_heel','right_foot_index'],['right_ankle','right_foot_index']];
+const HEAD = ['nose','left_eye','right_eye','left_ear','right_ear','head','head_top','neck'], FEET = ['left_ankle','right_ankle','left_heel','right_heel','left_foot_index','right_foot_index'];
+const BODY = ['left_shoulder','right_shoulder','left_elbow','right_elbow','left_wrist','right_wrist','left_hip','right_hip','left_knee','right_knee','left_ankle','right_ankle'];
+const AX = ['x','y','z'], D2R = Math.PI / 180;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const side = n => /left/.test(n) ? 'L' : /right/.test(n) ? 'R' : 'C';
+function zh(n) { return ZH[n] || ''; }
+function normName(s) {
+  s = s.trim().toLowerCase().replace(/^"|"$/g, '').replace(/[\s.\-]+/g, '_');
+  if (/^l_/.test(s)) s = 'left_' + s.slice(2); if (/^r_/.test(s)) s = 'right_' + s.slice(2);
+  return ({left_mouth: 'mouth_left', right_mouth: 'mouth_right', left_toe: 'left_foot_index', right_toe: 'right_foot_index', left_foot: 'left_foot_index', right_foot: 'right_foot_index'})[s] || s;
+}
+const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
+const pct = (a, p) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : NaN; };
+function nice(x) { if (!(x > 0)) return 1; const e = 10 ** Math.floor(Math.log10(x)), f = x / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; }
+function fmt(v, d) { if (!Number.isFinite(v)) return '—'; const a = Math.abs(v); if (d == null) d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : a >= 0.1 ? 3 : 4; return v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); }
+
+// ================= 讀 CSV =================
+function parseCSV(text, name) {
+  text = text.replace(/^﻿/, '');
+  const lines = text.split(/\r\n|\n|\r/).filter(l => l.trim());
+  if (lines.length < 3) throw new Error('檔案裡的資料少於 2 列，沒辦法播放。');
+  const delim = lines[0].includes(',') ? ',' : lines[0].includes(';') ? ';' : '\t';
+  const head = lines[0].split(delim).map(s => s.trim().replace(/^"(.*)"$/, '$1'));
+  let tCol = -1, tName = '';
+  const jm = new Map(), order = [];
+  head.forEach((h, i) => {
+    const low = h.toLowerCase();
+    if (tCol < 0 && /^(time|t|time_?s|sec|secs|seconds|timestamp_?s|時間_?秒)$/.test(low)) { tCol = i; tName = 's'; return; }
+    if (tCol < 0 && /^(time_?ms|t_?ms|timestamp|timestamp_?ms|ms|millis|milliseconds)$/.test(low)) { tCol = i; tName = 'ms'; return; }
+    const m = low.match(/^(.+?)[_.\s-]([xyz])$/);
+    if (m) { const b = normName(m[1]); if (!jm.has(b)) { jm.set(b, {}); order.push(b); } jm.get(b)[m[2]] = i; }
+  });
+  const joints = order.filter(b => jm.get(b).x != null && jm.get(b).y != null);
+  if (joints.length < 2) throw new Error('找不到關鍵點座標欄位。欄位名稱要以 _x、_y（3D 再加 _z）結尾，例如 nose_x。');
+  const dims = joints.filter(b => jm.get(b).z != null).length >= joints.length / 2 ? 3 : 2;
+  const rows = lines.slice(1).map(l => l.split(delim)), N = rows.length, J = joints.length;
+  const num = v => { if (v == null) return NaN; v = v.trim().replace(/^"(.*)"$/, '$1'); if (v === '') return NaN; const x = Number(v); return Number.isFinite(x) ? x : NaN; };
+  const raw = new Float64Array(N * J * 3);
+  for (let i = 0; i < N; i++) for (let j = 0; j < J; j++) { const o = jm.get(joints[j]), k = (i * J + j) * 3; raw[k] = num(rows[i][o.x]); raw[k+1] = num(rows[i][o.y]); raw[k+2] = dims === 3 && o.z != null ? num(rows[i][o.z]) : 0; }
+  const ds = {name, joints, J, N, dims, raw, jidx: new Map(joints.map((n, i) => [n, i])), timeAssumed: true, cache: new Map()};
+  if (tCol >= 0) {
+    const t = new Float64Array(N); let bad = 0;
+    for (let i = 0; i < N; i++) { t[i] = num(rows[i][tCol]); if (!Number.isFinite(t[i])) bad++; }
+    const d = []; for (let i = 1; i < N; i++) d.push(t[i] - t[i-1]);
+    const md = median(d), neg = d.filter(x => x < 0).length;
+    if (bad < N * 0.02 && md > 0 && neg < N * 0.02) {
+      let sc = tName === 'ms' ? 0.001 : 1; if (sc === 1 && md > 5) sc = 0.001;
+      for (let i = 0; i < N; i++) { if (!Number.isFinite(t[i])) t[i] = i ? t[i-1] + md : 0; t[i] *= sc; }
+      const t0 = t[0]; for (let i = 0; i < N; i++) t[i] -= t0;
+      ds.t = t; ds.fps = t[N-1] > 0 ? (N - 1) / t[N-1] : 30; ds.timeAssumed = false;
+    }
+  }
+  if (ds.timeAssumed) setFps(ds, 30);
+  ds.duration = ds.t[N-1];
+  // 單位推測
+  let mx = 0; for (let k = 0; k < raw.length; k++) if (Number.isFinite(raw[k])) mx = Math.max(mx, Math.abs(raw[k]));
+  ds.unit = mx <= 1.5 && dims === 2 ? '正規化' : dims === 2 ? 'px' : mx > 100 ? 'mm' : mx <= 5 ? 'm' : '單位';
+  return ds;
+}
+function setFps(ds, fps) { ds.fps = fps; ds.t = new Float64Array(ds.N); for (let i = 0; i < ds.N; i++) ds.t[i] = i / fps; ds.duration = ds.t[ds.N-1]; ds.cache = new Map(); }
+function meanOf(ds, names) {
+  const ids = names.map(n => ds.jidx.get(n)).filter(v => v != null); if (!ids.length) return null;
+  const s = [0, 0, 0], c = [0, 0, 0];
+  for (let i = 0; i < ds.N; i++) for (const j of ids) for (let a = 0; a < 3; a++) { const v = ds.raw[(i * ds.J + j) * 3 + a]; if (Number.isFinite(v)) { s[a] += v; c[a]++; } }
+  return s.map((v, a) => c[a] ? v / c[a] : NaN);
+}
+function detectUp(ds) {
+  let hi = meanOf(ds, HEAD), lo = meanOf(ds, FEET);
+  if (!hi || !lo) { hi = meanOf(ds, ['left_shoulder','right_shoulder']); lo = meanOf(ds, ['left_hip','right_hip']); }
+  if (hi && lo) { let best = -1, ax = 1, sg = 1; for (const a of (ds.dims === 3 ? [0, 1, 2] : [0, 1])) { const d = hi[a] - lo[a]; if (Number.isFinite(d) && Math.abs(d) > best) { best = Math.abs(d); ax = a; sg = d >= 0 ? 1 : -1; } } if (best > 0) return {axis: ax, sign: sg}; }
+  return ds.dims === 2 ? {axis: 1, sign: -1} : {axis: 1, sign: 1};
+}
+const upText = u => (u.sign > 0 ? '+' : '−') + AX[u.axis];
+function prepare(ds, spec) {
+  const {N, J, raw, dims} = ds;
+  ds.autoUp = ds.autoUp || detectUp(ds);
+  const up = spec === 'auto' || !spec ? ds.autoUp : {axis: AX.indexOf(spec[1]), sign: spec[0] === '-' ? -1 : 1};
+  ds.up = up;
+  // 換成「X 水平、Y 朝上、Z 深度」
+  const eY = [0, 0, 0]; eY[up.axis] = up.sign;
+  const eX = [0, 0, 0]; let eZ = [0, 0, 0];
+  if (dims === 3) { eX[[0, 1, 2].find(a => a !== up.axis)] = 1; eZ = [eX[1]*eY[2]-eX[2]*eY[1], eX[2]*eY[0]-eX[0]*eY[2], eX[0]*eY[1]-eX[1]*eY[0]]; }
+  else eX[up.axis === 0 ? 1 : 0] = 1;
+  const lab = e => { const a = e.findIndex(v => v !== 0); return a < 0 ? '' : (e[a] > 0 ? '+' : '−') + AX[a]; };
+  ds.axisLabels = [lab(eX), lab(eY), lab(eZ)];
+  const P = new Float64Array(N * J * 3), minY = [], ext = [], mxs = [], mzs = [];
+  for (let i = 0; i < N; i++) {
+    let lo = Infinity, hi = -Infinity, sx = 0, sz = 0, c = 0;
+    for (let j = 0; j < J; j++) {
+      const k = (i * J + j) * 3, x = raw[k], y = raw[k+1], z = raw[k+2];
+      const X = x*eX[0] + y*eX[1] + z*eX[2], Y = x*eY[0] + y*eY[1] + z*eY[2], Z = dims === 3 ? x*eZ[0] + y*eZ[1] + z*eZ[2] : 0;
+      P[k] = X; P[k+1] = Y; P[k+2] = Z;
+      if (Number.isFinite(X) && Number.isFinite(Y)) { lo = Math.min(lo, Y); hi = Math.max(hi, Y); sx += X; if (Number.isFinite(Z)) sz += Z; c++; }
+    }
+    minY.push(c ? lo : NaN); ext.push(c ? hi - lo : NaN); mxs.push(c ? sx / c : NaN); mzs.push(c ? sz / c : NaN);
+  }
+  const floor = pct(minY, 0.02), cx = median(mxs), cz = median(mzs);
+  for (let k = 0; k < P.length; k += 3) { P[k] -= cx; P[k+1] -= floor; P[k+2] -= cz; }
+  ds.P = P; ds.scale = median(ext) || 1; ds.cache = new Map();
+  const lh = ds.jidx.get('left_hip'), rh = ds.jidx.get('right_hip');
+  ds.hipIds = lh != null && rh != null ? [lh, rh] : null;
+  const acc = [0, 0, 0]; let c = 0;
+  for (let i = 0; i < N; i++) { const h = hipAt(ds, i); if (h) { acc[0] += h[0]; acc[1] += h[1]; acc[2] += h[2]; c++; } }
+  ds.meanHip = c ? acc.map(v => v / c) : [0, ds.scale / 2, 0];
+  ds.bones = CONN.map(([a, b]) => [ds.jidx.get(a), ds.jidx.get(b), side(a) === side(b) ? side(a) : 'C']).filter(x => x[0] != null && x[1] != null);
+  ds.bodyIds = BODY.map(n => ds.jidx.get(n)).filter(v => v != null); if (!ds.bodyIds.length) ds.bodyIds = ds.joints.map((n, i) => i);
+}
+function hipAt(ds, i) {
+  if (!ds.hipIds) return null; const P = ds.P, J = ds.J, a = (i * J + ds.hipIds[0]) * 3, b = (i * J + ds.hipIds[1]) * 3;
+  const h = [(P[a] + P[b]) / 2, (P[a+1] + P[b+1]) / 2, (P[a+2] + P[b+2]) / 2];
+  return h.every(Number.isFinite) || (ds.dims === 2 && Number.isFinite(h[0]) && Number.isFinite(h[1])) ? h : null;
+}
+const frameAt = (ds, t) => { const T = ds.t; let lo = 0, hi = ds.N - 1; if (t <= T[0]) return 0; if (t >= T[hi]) return hi; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m; } return lo; };
+// 位置、速度、加速度（除以 BH）
+function signal(ds, j, metric, comp) {
+  if (j == null || (comp === 2 && ds.dims === 2)) return null;
+  const key = metric + comp + '|' + j; if (ds.cache.has(key)) return ds.cache.get(key);
+  const {N, J, P, t} = ds, s = ds.scale, comps = comp === 3 ? (ds.dims === 3 ? [0, 1, 2] : [0, 1]) : [comp];
+  const pos = (i, c) => P[(i * J + j) * 3 + c] / s, out = new Float64Array(N).fill(NaN);
+  for (let i = 0; i < N; i++) {
+    if (metric === 'pos') { out[i] = pos(i, comp === 3 ? 1 : comp); continue; }
+    let acc = 0, ok = true;
+    for (const c of comps) {
+      let v;
+      if (metric === 'vel') { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1), dt = t[b] - t[a]; v = dt > 0 ? (pos(b, c) - pos(a, c)) / dt : NaN; }
+      else if (i === 0 || i === N - 1) v = NaN;
+      else { const d1 = t[i] - t[i-1], d2 = t[i+1] - t[i]; v = d1 > 0 && d2 > 0 ? 2 * ((pos(i+1, c) - pos(i, c)) / d2 - (pos(i, c) - pos(i-1, c)) / d1) / (d1 + d2) : NaN; }
+      if (!Number.isFinite(v)) { ok = false; break; }
+      if (comp === 3) acc += v * v; else acc = v;
+    }
+    out[i] = ok ? (comp === 3 ? Math.sqrt(acc) : acc) : NaN;
+  }
+  ds.cache.set(key, out); return out;
+}
+const rms = a => { if (!a) return NaN; let s = 0, c = 0; for (const v of a) if (Number.isFinite(v)) { s += v * v; c++; } return c ? Math.sqrt(s / c) : NaN; };
+
+// ================= 全域狀態 =================
+const state = {sync: true, focus: 'right_wrist', trail: 1, follow: false, metric: 'vel', comp: 3, win: 0};
+const COL = {A: ['#2F5DA8', '#9DB7E0'], B: ['#D9611A', '#F2B48C']};
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
+
+// ================= 播放視窗 =================
+class Viewer {
+  constructor(key) {
+    this.key = key; this.ds = null; this.t = 0; this.playing = false; this.speedI = 3;
+    this.zoom = 1; this.pan = [0, 0]; this.yaw = 0; this.pitch = 0; this.mode = 'rotate'; this.base = 1;
+    const html = $('#vtpl').innerHTML.replace(/\{K\}/g, key);
+    const box = document.createElement('div'); box.innerHTML = html; this.root = box.firstElementChild; $('#pair').appendChild(this.root);
+    this.cv = $('canvas', this.root); this.g = this.cv.getContext('2d'); this.stage = $('.stage', this.root);
+    this.wire();
+    new ResizeObserver(() => this.render()).observe(this.stage);
+  }
+  wire() {
+    const R = this.root, file = $('.file', R);
+    for (const b of [$('.pick', R), $('.pick2', R)]) b.onclick = () => file.click();
+    file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) this.loadFile(f); };
+    const st = this.stage;
+    st.addEventListener('dragover', e => { e.preventDefault(); st.classList.add('drag'); });
+    st.addEventListener('dragleave', () => st.classList.remove('drag'));
+    st.addEventListener('drop', e => { e.preventDefault(); st.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) this.loadFile(f); });
+    $('.play', R).onclick = () => togglePlay(this);
+    $('.prev', R).onclick = () => this.step(-1);
+    $('.next', R).onclick = () => this.step(1);
+    $('.seek', R).oninput = e => { if (this.ds) setTime(this, +e.target.value * this.ds.duration, true); };
+    $('.slower', R).onclick = () => { this.speedI = Math.max(0, this.speedI - 1); this.showSpeed(); };
+    $('.faster', R).onclick = () => { this.speedI = Math.min(SPEEDS.length - 1, this.speedI + 1); this.showSpeed(); };
+    $('.zin', R).onclick = () => { this.zoom *= 1.25; this.render(); };
+    $('.zout', R).onclick = () => { this.zoom /= 1.25; this.render(); };
+    $('.fit', R).onclick = () => this.fit();
+    $$('.views button', R).forEach(b => b.onclick = () => { this.setView(b.dataset.view); });
+    $$('.modes button', R).forEach(b => b.onclick = () => { this.mode = b.dataset.mode; $$('.modes button', R).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('.fps', R).onchange = e => { if (!this.ds) return; setFps(this.ds, clamp(+e.target.value || 30, 1, 2000)); this.updateMeta(); this.setT(Math.min(this.t, this.ds.duration)); onDataChanged(); };
+    $('.up', R).onchange = e => { if (!this.ds) return; prepare(this.ds, e.target.value); this.updateMeta(); this.fit(); onDataChanged(); };
+    // 拖曳、縮放（滑鼠、觸控）
+    const pts = new Map(); let last = null, pinch = null;
+    st.addEventListener('contextmenu', e => e.preventDefault());
+    st.addEventListener('pointerdown', e => { st.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = {x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2}; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: this.zoom}; } st.style.cursor = 'grabbing'; });
+    st.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; this.zoom = clamp(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, 0.05, 50); this.render(); return; }
+      if (!last) return; const dx = e.clientX - last.x, dy = e.clientY - last.y; last.x = e.clientX; last.y = e.clientY;
+      if (this.ds && this.ds.dims === 3 && this.mode === 'rotate' && !last.pan) { this.yaw += dx * 0.008; this.pitch = clamp(this.pitch + dy * 0.008, -89 * D2R, 89 * D2R); $$('.views button', this.root).forEach(x => x.setAttribute('aria-pressed', false)); }
+      else { this.pan[0] += dx; this.pan[1] += dy; }
+      this.render();
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { last = null; st.style.cursor = ''; } };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    st.addEventListener('wheel', e => {
+      e.preventDefault(); const r = st.getBoundingClientRect(), f = Math.exp(-e.deltaY * 0.0015);
+      const mx = e.clientX - r.left - r.width / 2 - this.pan[0], my = e.clientY - r.top - r.height / 2 - this.pan[1];
+      this.pan[0] -= mx * (f - 1); this.pan[1] -= my * (f - 1); this.zoom = clamp(this.zoom * f, 0.05, 50); this.render();
+    }, {passive: false});
+    st.addEventListener('dblclick', () => this.fit());
+    st.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); togglePlay(this); } else if (e.key === 'ArrowLeft') { e.preventDefault(); this.step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); this.step(1); } });
+  }
+  async loadFile(f) {
+    const err = $('.err', this.root); err.textContent = '';
+    try {
+      const ds = parseCSV(await f.text(), f.name); prepare(ds, 'auto');
+      this.ds = ds; this.t = 0; this.playing = false; this.root.classList.remove('playing');
+      $('.empty', this.root).classList.add('hidden'); $('.hud', this.root).classList.remove('hidden');
+      const is3 = ds.dims === 3;
+      $$('.only3d', this.root).forEach(x => x.classList.toggle('hidden', !is3));
+      $('.hint', this.root).textContent = is3 ? '拖曳旋轉視角，按住 Shift 或右鍵拖曳可以平移，滾輪或雙指縮放，雙擊重新置中。' : '拖曳平移，滾輪或雙指縮放，雙擊重新置中。';
+      const up = $('.up', this.root);
+      up.innerHTML = `<option value="auto">自動（${upText(ds.autoUp)}）</option>` + (is3 ? ['+x', '-x', '+y', '-y', '+z', '-z'] : ['+x', '-x', '+y', '-y']).map(o => `<option value="${o}">${o.replace('-', '−')}</option>`).join('');
+      $('.upbox', this.root).classList.remove('hidden');
+      $('.fpsbox', this.root).classList.toggle('hidden', !ds.timeAssumed); $('.fps', this.root).value = Math.round(ds.fps);
+      const camLike = ds.unit === 'px' || ds.unit === '正規化';
+      this.setView(is3 && !camLike ? 'iso' : 'front', true);
+      this.updateMeta(); this.fit();
+      if (state.sync) { const o = other(this); if (o && o.ds) this.setT(Math.min(o.t, ds.duration)); }
+      onDataChanged();
+    } catch (e) { err.textContent = e.message; if (!this.ds) $('.empty', this.root).classList.remove('hidden'); }
+  }
+  updateMeta() {
+    const ds = this.ds, R = this.root;
+    $('.fname', R).textContent = ds.name;
+    $('.meta', R).innerHTML = `<span class="d">${ds.dims}D</span><span>${ds.J} 個關鍵點</span><span>${ds.N.toLocaleString('en-US')} 影格</span><span>${fmt(ds.fps, 1)} Hz${ds.timeAssumed ? '（假設）' : ''}</span><span>單位推測：${ds.unit}</span>`;
+    $('.hn', R).textContent = ds.N; $('.tdur', R).textContent = ds.duration.toFixed(2);
+  }
+  setView(v, quiet) {
+    const V = {iso: [25, 15], front: [0, 0], side: [90, 0], top: [0, 89]}[v];
+    this.yaw = V[0] * D2R; this.pitch = V[1] * D2R;
+    $$('.views button', this.root).forEach(x => x.setAttribute('aria-pressed', x.dataset.view === v));
+    if (!quiet) this.fit();
+  }
+  showSpeed() { const s = SPEEDS[this.speedI]; $('.speed', this.root).textContent = s + '×'; if (state.sync) { const o = other(this); if (o) { o.speedI = this.speedI; $('.speed', o.root).textContent = s + '×'; } } }
+  rot() { return {cy: Math.cos(this.yaw), sy: Math.sin(this.yaw), cp: Math.cos(this.pitch), sp: Math.sin(this.pitch)}; }
+  proj(x, y, z, T, R) { const dx = x - T[0], dy = y - T[1], dz = (z || 0) - T[2]; const x1 = dx * R.cy - dz * R.sy, z1 = dx * R.sy + dz * R.cy; return [x1, dy * R.cp - z1 * R.sp, dy * R.sp + z1 * R.cp]; }
+  target(i) { const ds = this.ds; if (state.follow) { const h = hipAt(ds, i); if (h) return [h[0], h[1], ds.dims === 3 ? h[2] : 0]; } return ds.meanHip; }
+  fit() {
+    const ds = this.ds; if (!ds) return;
+    const R = this.rot(), T = ds.meanHip; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    const step = Math.max(1, Math.floor(ds.N / 240));
+    for (let i = 0; i < ds.N; i += step) {
+      const Ti = state.follow ? this.target(i) : T;
+      for (let j = 0; j < ds.J; j++) { const k = (i * ds.J + j) * 3, q = this.proj(ds.P[k], ds.P[k+1], ds.P[k+2], Ti, R); if (!Number.isFinite(q[0]) || !Number.isFinite(q[1])) continue; u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); }
+    }
+    if (!Number.isFinite(u0)) return;
+    const w = this.stage.clientWidth, h = this.stage.clientHeight;
+    this.base = Math.min(w / Math.max(u1 - u0, ds.scale * 0.3), h / Math.max(v1 - v0, ds.scale * 0.3)) * 0.82;
+    this.zoom = 1; this.pan = [-(u0 + u1) / 2 * this.base, (v0 + v1) / 2 * this.base];
+    this.render();
+  }
+  frame() { return this.ds ? frameAt(this.ds, this.t) : 0; }
+  setT(t) { if (!this.ds) return; this.t = clamp(t, 0, this.ds.duration); this.render(); }
+  step(d) { if (!this.ds) return; const i = clamp(this.frame() + d, 0, this.ds.N - 1); pauseAll(); setTime(this, this.ds.t[i], true); }
+  render() {
+    const cv = this.cv, g = this.g, dpr = window.devicePixelRatio || 1, W = this.stage.clientWidth, H = this.stage.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const ds = this.ds; if (!ds) return;
+    const i = this.frame(), R = this.rot(), T = this.target(i), k = this.base * this.zoom, cx = W / 2 + this.pan[0], cy = H / 2 + this.pan[1];
+    const S = (x, y, z) => { const q = this.proj(x, y, z, T, R); return [cx + q[0] * k, cy - q[1] * k, q[2]]; };
+    const [c1, c2] = COL[this.key], is3 = ds.dims === 3;
+    // 格線
+    const gs = nice(ds.scale / 4);
+    g.lineWidth = 1; g.strokeStyle = '#E6E9ED';
+    if (is3) {
+      const bb = 2.2 * ds.scale, x0 = Math.floor((T[0] - bb) / gs) * gs, z0 = Math.floor((T[2] - bb) / gs) * gs;
+      for (let x = x0; x <= T[0] + bb; x += gs) { const a = S(x, 0, z0), b = S(x, 0, T[2] + bb); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+      for (let z = z0; z <= T[2] + bb; z += gs) { const a = S(x0, 0, z), b = S(T[0] + bb, 0, z); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    } else {
+      const o = S(0, 0, 0), step = gs * k;
+      if (step > 6) { for (let x = o[0] % step; x < W; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = o[1] % step; y < H; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } }
+      g.strokeStyle = '#C9CED4'; g.beginPath(); g.moveTo(0, o[1]); g.lineTo(W, o[1]); g.stroke();
+    }
+    const P = ds.P, J = ds.J, at = (fi, j) => { const q = (fi * J + j) * 3; return Number.isFinite(P[q]) && Number.isFinite(P[q+1]) ? S(P[q], P[q+1], P[q+2]) : null; };
+    // 軌跡
+    const fj = ds.jidx.get(state.focus);
+    if (fj != null && state.trail > 0) {
+      const i0 = frameAt(ds, Math.max(0, this.t - state.trail)); let prev = null;
+      g.lineWidth = 2; g.lineCap = 'round';
+      for (let fi = i0; fi <= i; fi++) { const p = at(fi, fj); if (p && prev) { g.strokeStyle = this.key === 'A' ? `rgba(47,93,168,${(0.15 + 0.85 * (fi - i0) / Math.max(1, i - i0)).toFixed(2)})` : `rgba(217,97,26,${(0.15 + 0.85 * (fi - i0) / Math.max(1, i - i0)).toFixed(2)})`; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(p[0], p[1]); g.stroke(); } prev = p; }
+    }
+    // 骨架（3D 時遠的先畫）
+    const segs = ds.bones.map(([a, b, s]) => { const p = at(i, a), q = at(i, b); return p && q ? {p, q, s, d: (p[2] + q[2]) / 2} : null; }).filter(Boolean);
+    if (is3) segs.sort((u, v) => u.d - v.d);
+    g.lineCap = 'round';
+    for (const {p, q, s} of segs) { g.strokeStyle = s === 'L' ? c1 : s === 'R' ? c2 : c1; g.lineWidth = s === 'R' ? 3 : 3.4; g.globalAlpha = s === 'C' ? 0.7 : 1; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+    g.globalAlpha = 1;
+    for (let j = 0; j < J; j++) { const p = at(i, j); if (!p) continue; g.beginPath(); g.arc(p[0], p[1], 3, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = side(ds.joints[j]) === 'R' ? c2 : c1; g.stroke(); }
+    if (fj != null) { const p = at(i, fj); if (p) { g.beginPath(); g.arc(p[0], p[1], 7, 0, 7); g.lineWidth = 2.5; g.strokeStyle = c1; g.stroke(); g.beginPath(); g.arc(p[0], p[1], 3.5, 0, 7); g.fillStyle = c1; g.fill(); } }
+    // 比例尺
+    const L = nice(ds.scale * 0.25), Lp = L * k;
+    if (Lp > 10 && Lp < W * 0.6) { g.strokeStyle = '#3E4C59'; g.fillStyle = '#3E4C59'; g.lineWidth = 1.5; const x1 = W - 16, x0 = x1 - Lp, y = H - 18; g.beginPath(); g.moveTo(x0, y - 4); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 4); g.stroke(); g.font = '12px -apple-system,sans-serif'; g.textAlign = 'center'; g.fillText(`${fmt(L, L < 1 ? 2 : 0)} ${ds.unit === '單位' || ds.unit === '正規化' ? '' : ds.unit}`, (x0 + x1) / 2, y - 7); }
+    // 座標軸小圖示（原始軸名稱）
+    const ox = 30, oy = H - 22, len = 22; g.font = '11px -apple-system,sans-serif'; g.lineWidth = 1.2;
+    const axes = is3 ? [[1, 0, 0, ds.axisLabels[0]], [0, 1, 0, ds.axisLabels[1]], [0, 0, 1, ds.axisLabels[2]]] : [[1, 0, 0, ds.axisLabels[0]], [0, 1, 0, ds.axisLabels[1]]];
+    for (const [x, y, z, lb] of axes) { const q = this.proj(x, y, z, [0, 0, 0], R); g.strokeStyle = '#7B8794'; g.fillStyle = '#52606D'; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + q[0] * len, oy - q[1] * len); g.stroke(); g.textAlign = 'center'; g.fillText(lb, ox + q[0] * (len + 9), oy - q[1] * (len + 9) + 4); }
+    // 時間
+    $('.hframe', this.root).textContent = i + 1; $('.htime', this.root).textContent = ds.t[i].toFixed(3);
+    $('.tcur', this.root).textContent = this.t.toFixed(2); $('.seek', this.root).value = ds.duration ? this.t / ds.duration : 0;
+  }
+}
+const viewers = [new Viewer('A'), new Viewer('B')];
+const other = v => viewers.find(x => x !== v);
+function setTime(v, t, fromUser) {
+  v.setT(t);
+  if (state.sync) { const o = other(v); if (o.ds) o.setT(Math.min(t, o.ds.duration)); }
+  drawChart();
+}
+function pauseAll() { for (const v of viewers) { v.playing = false; v.root.classList.remove('playing'); } }
+function togglePlay(v) {
+  if (!v.ds) return;
+  const go = !v.playing;
+  const list = state.sync ? viewers.filter(x => x.ds) : [v];
+  if (go && v.t >= v.ds.duration - 1e-6) for (const x of list) x.setT(0);
+  for (const x of list) { x.playing = go; x.root.classList.toggle('playing', go); }
+  lastNow = performance.now();
+}
+let lastNow = performance.now(), chartDirty = 0;
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
+  const playing = viewers.filter(v => v.playing && v.ds);
+  if (playing.length) {
+    if (state.sync) {
+      const lead = playing.reduce((a, b) => b.ds.duration > a.ds.duration ? b : a), maxD = Math.max(...viewers.filter(v => v.ds).map(v => v.ds.duration));
+      let t = lead.t + dt * SPEEDS[lead.speedI]; if (t > maxD) t = 0;
+      for (const v of viewers) if (v.ds) v.setT(Math.min(t, v.ds.duration));
+      lead.t = t;
+    } else for (const v of playing) { let t = v.t + dt * SPEEDS[v.speedI]; if (t > v.ds.duration) t = 0; v.setT(t); }
+    if (++chartDirty % 3 === 0) drawChart();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 全域控制 =================
+$('#sync').onchange = e => { state.sync = e.target.checked; if (state.sync) { const [a, b] = viewers; if (a.ds && b.ds) b.setT(Math.min(a.t, b.ds.duration)); const p = viewers.some(v => v.playing); for (const v of viewers) if (v.ds) { v.playing = p; v.root.classList.toggle('playing', p); } } };
+$('#joint').onchange = e => { state.focus = e.target.value; for (const v of viewers) v.render(); onDataChanged(true); };
+$('#trail').onchange = e => { state.trail = +e.target.value; for (const v of viewers) v.render(); };
+$('#follow').onchange = e => { state.follow = e.target.checked; for (const v of viewers) v.fit(); };
+function segWire(id, key, conv) { $$('#' + id + ' button').forEach(b => b.onclick = () => { if (b.disabled) return; state[key] = conv(b.dataset.v); $$('#' + id + ' button').forEach(x => x.setAttribute('aria-pressed', x === b)); fixComp(); drawChart(); updateStats(); }); }
+segWire('metric', 'metric', v => v); segWire('comp', 'comp', v => +v); segWire('win', 'win', v => +v);
+function fixComp() {
+  const has3 = viewers.some(v => v.ds && v.ds.dims === 3), b2 = $('#comp button[data-v="2"]'), b3 = $('#comp button[data-v="3"]');
+  b2.disabled = !has3; b3.disabled = state.metric === 'pos';
+  if ((state.comp === 2 && !has3) || (state.comp === 3 && state.metric === 'pos')) { state.comp = 1; $$('#comp button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === '1')); }
+}
+function refreshJoints() {
+  const names = []; for (const v of viewers) if (v.ds) for (const n of v.ds.joints) if (!names.includes(n)) names.push(n);
+  if (!names.length) return;
+  if (!names.includes(state.focus)) state.focus = names.includes('right_wrist') ? 'right_wrist' : names[0];
+  $('#joint').innerHTML = names.map(n => `<option value="${n}"${n === state.focus ? ' selected' : ''}>${zh(n) ? zh(n) + '　' : ''}${n}</option>`).join('');
+}
+function onDataChanged(keepJoints) { if (!keepJoints) refreshJoints(); fixComp(); drawChart(); updateStats(); }
+
+// ================= 訊號圖 =================
+const chart = $('#chart'), cg = chart.getContext('2d');
+let chartX = null;
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1, W = chart.clientWidth, H = chart.clientHeight;
+  if (chart.width !== Math.round(W * dpr) || chart.height !== Math.round(H * dpr)) { chart.width = Math.round(W * dpr); chart.height = Math.round(H * dpr); }
+  cg.setTransform(dpr, 0, 0, dpr, 0, 0); cg.clearRect(0, 0, W, H);
+  const L = 46, Rr = 14, T = 30, B = 26, pw = W - L - Rr, ph = H - T - B;
+  const loaded = viewers.filter(v => v.ds);
+  cg.font = '12px -apple-system,"PingFang TC",sans-serif';
+  if (!loaded.length) { cg.fillStyle = '#9AA5B1'; cg.textAlign = 'center'; cg.fillText('載入 CSV 後會出現關鍵點的訊號曲線', W / 2, H / 2); chartX = null; return; }
+  const ser = loaded.map(v => ({v, s: signal(v.ds, v.ds.jidx.get(state.focus), state.metric, state.comp)})).filter(x => x.s);
+  const cur = loaded[0].t, maxD = Math.max(...loaded.map(v => v.ds.duration));
+  let t0 = 0, t1 = maxD; if (state.win > 0 && maxD > state.win) { t0 = clamp(cur - state.win / 2, 0, maxD - state.win); t1 = t0 + state.win; }
+  let mn = Infinity, mx = -Infinity;
+  for (const {v, s} of ser) for (let i = 0; i < s.length; i++) { const t = v.ds.t[i]; if (t < t0 || t > t1 || !Number.isFinite(s[i])) continue; mn = Math.min(mn, s[i]); mx = Math.max(mx, s[i]); }
+  if (!Number.isFinite(mn)) { mn = 0; mx = 1; }
+  if (state.metric !== 'pos' && state.comp === 3) mn = 0;
+  if (mx - mn < 1e-9) { mx += 0.5; mn -= 0.5; }
+  const pad = (mx - mn) * 0.06; mn -= state.metric !== 'pos' && state.comp === 3 ? 0 : pad; mx += pad;
+  const xs = t => L + (t - t0) / (t1 - t0 || 1) * pw, ys = v => T + (1 - (v - mn) / (mx - mn)) * ph;
+  chartX = {t0, t1, L, pw};
+  const st = nice((mx - mn) / 5); cg.textAlign = 'right'; cg.textBaseline = 'middle'; cg.lineWidth = 1;
+  for (let v = Math.ceil(mn / st) * st; v <= mx + 1e-9; v += st) { const y = Math.round(ys(v)) + .5; cg.strokeStyle = '#EEF0F3'; cg.beginPath(); cg.moveTo(L, y); cg.lineTo(L + pw, y); cg.stroke(); cg.fillStyle = '#7B8794'; cg.fillText(fmt(v, st < 0.01 ? 3 : st < 0.1 ? 2 : st < 1 ? 1 : 0), L - 6, y); }
+  const tt = nice((t1 - t0) / 8); cg.textAlign = 'center'; cg.textBaseline = 'top';
+  for (let t = Math.ceil(t0 / tt) * tt; t <= t1 + 1e-9; t += tt) { cg.fillStyle = '#7B8794'; cg.fillText(fmt(t, tt < 0.1 ? 2 : 1) + ' s', xs(t), T + ph + 7); }
+  cg.strokeStyle = '#3E4C59'; cg.beginPath(); cg.moveTo(L, T + ph + .5); cg.lineTo(L + pw, T + ph + .5); cg.stroke();
+  cg.save(); cg.beginPath(); cg.rect(L, T - 2, pw, ph + 4); cg.clip();
+  for (const {v, s} of ser) {
+    const c = COL[v.key][0]; cg.strokeStyle = c; cg.fillStyle = c; cg.lineWidth = 1.3; cg.beginPath(); let pen = false;
+    const dense = s.filter((x, i) => v.ds.t[i] >= t0 && v.ds.t[i] <= t1).length < pw / 3;
+    for (let i = 0; i < s.length; i++) { const t = v.ds.t[i]; if (t < t0 - 0.05 || t > t1 + 0.05 || !Number.isFinite(s[i])) { pen = false; continue; } const x = xs(t), y = ys(s[i]); pen ? cg.lineTo(x, y) : cg.moveTo(x, y); pen = true; }
+    cg.stroke();
+    if (dense) for (let i = 0; i < s.length; i++) { const t = v.ds.t[i]; if (t < t0 || t > t1 || !Number.isFinite(s[i])) continue; cg.beginPath(); cg.arc(xs(t), ys(s[i]), 1.8, 0, 7); cg.fill(); }
+  }
+  for (const v of loaded) { const x = Math.round(xs(v.t)) + .5; cg.strokeStyle = COL[v.key][0]; cg.setLineDash([4, 4]); cg.beginPath(); cg.moveTo(x, T); cg.lineTo(x, T + ph); cg.stroke(); cg.setLineDash([]); }
+  cg.restore();
+  const mName = {pos: '位置', vel: '速度', acc: '加速度'}[state.metric], cName = ['水平', '垂直', '深度', '合成'][state.comp], unit = {pos: 'BH', vel: 'BH/s', acc: 'BH/s²'}[state.metric];
+  cg.textAlign = 'left'; cg.textBaseline = 'alphabetic'; cg.fillStyle = '#1F2933'; cg.font = '600 13px -apple-system,"PingFang TC",sans-serif';
+  let lx = L; const lt = `${zh(state.focus) || state.focus}　${mName}（${cName}，${unit}）`; cg.fillText(lt, lx, 18); lx += cg.measureText(lt).width + 18;
+  cg.font = '12.5px -apple-system,"PingFang TC",sans-serif';
+  for (const v of loaded) { cg.fillStyle = COL[v.key][0]; cg.fillRect(lx, 12, 16, 3); cg.fillStyle = '#3E4C59'; const s = `${v.key}  ${v.ds.name}`; cg.fillText(s, lx + 22, 18); lx += cg.measureText(s).width + 40; }
+}
+let chartDrag = false;
+const chartSeek = e => { if (!chartX) return; const r = chart.getBoundingClientRect(), t = chartX.t0 + clamp((e.clientX - r.left - chartX.L) / chartX.pw, 0, 1) * (chartX.t1 - chartX.t0); pauseAll(); for (const v of viewers) if (v.ds) v.setT(Math.min(t, v.ds.duration)); drawChart(); };
+chart.addEventListener('pointerdown', e => { chartDrag = true; chart.setPointerCapture(e.pointerId); chartSeek(e); });
+chart.addEventListener('pointermove', e => { if (chartDrag) chartSeek(e); });
+chart.addEventListener('pointerup', () => { chartDrag = false; });
+window.addEventListener('resize', () => drawChart());
+
+// ================= 平滑度表 =================
+function updateStats() {
+  const [A, B] = viewers.map(v => v.ds), comp = state.comp, cn = ['水平', '垂直', '深度', '合成'][comp];
+  $('#stathead').textContent = `平滑度指標（${cn}分量）`;
+  const val = (ds, f) => ds ? f(ds) : '—', ratio = (a, b) => Number.isFinite(a) && Number.isFinite(b) && a > 0 ? fmt(b / a, 2) : '—';
+  const fj = ds => ds ? ds.jidx.get(state.focus) : null, jn = zh(state.focus) || state.focus;
+  const r = (ds, m) => ds ? rms(signal(ds, fj(ds), m, comp)) : NaN;
+  const body = ds => { if (!ds || (comp === 2 && ds.dims === 2)) return NaN; const a = ds.bodyIds.map(j => rms(signal(ds, j, 'acc', comp))).filter(Number.isFinite); return a.length ? a.reduce((p, q) => p + q, 0) / a.length : NaN; };
+  const vA = r(A, 'vel'), vB = r(B, 'vel'), aA = r(A, 'acc'), aB = r(B, 'acc'), bA = body(A), bB = body(B);
+  const rows = [
+    ['資料型態', val(A, d => d.dims + 'D'), val(B, d => d.dims + 'D'), ''],
+    ['影格數', val(A, d => d.N.toLocaleString('en-US')), val(B, d => d.N.toLocaleString('en-US')), ''],
+    ['時長', val(A, d => fmt(d.duration, 2) + ' s'), val(B, d => fmt(d.duration, 2) + ' s'), ''],
+    ['取樣率', val(A, d => fmt(d.fps, 1) + ' Hz'), val(B, d => fmt(d.fps, 1) + ' Hz'), ''],
+    ['身體尺度 BH', val(A, d => fmt(d.scale) + ' ' + (d.unit === '單位' ? '' : d.unit)), val(B, d => fmt(d.scale) + ' ' + (d.unit === '單位' ? '' : d.unit)), ''],
+    ['垂直軸', val(A, d => upText(d.up)), val(B, d => upText(d.up)), '', 'sep'],
+    [`${jn}：速度 RMS`, A ? fmt(vA) + ' BH/s' : '—', B ? fmt(vB) + ' BH/s' : '—', ratio(vA, vB)],
+    [`${jn}：加速度 RMS`, A ? fmt(aA) + ' BH/s²' : '—', B ? fmt(aB) + ' BH/s²' : '—', ratio(aA, aB)],
+    ['全身關鍵點：加速度 RMS 平均', A ? fmt(bA) + ' BH/s²' : '—', B ? fmt(bB) + ' BH/s²' : '—', ratio(bA, bB)]
+  ];
+  $('#stats').innerHTML = rows.map(x => `<tr class="${x[4] || ''}"><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td><td>${x[3]}</td></tr>`).join('');
+}
+fixComp(); updateStats(); drawChart();
+</script>
+</body>
+</html>
