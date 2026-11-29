@@ -15,26 +15,28 @@ header h1 b{color:var(--accent)}
 header h1 small{font-weight:500;color:var(--muted);font-size:13px;margin-left:6px}
 header .status{font-size:13px;color:var(--muted);text-align:right}
 main{display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px}
-main,.panel,.media-wrap{min-width:0;min-height:0}
+main,.panel{min-width:0;min-height:0}
 @media(max-width:900px){
  header{position:sticky;top:0;z-index:10;background:#0e1530;padding:12px 14px}
  header h1{font-size:16px;white-space:nowrap}
  header h1 small{display:none}
- header .status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+ header .status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%}
  main{grid-template-columns:1fr;padding:10px;gap:10px}
- .media-wrap{max-height:62dvh}
  .panel{padding:12px}
+ .mediaPanel{order:-1}
 }
 .panel{background:linear-gradient(180deg,#121a32 0%,#0f1730 100%);border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:0 8px 28px rgba(0,0,0,.35)}
 .seg+.seg{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
 .seg .hint{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
 .seg label{margin-right:10px;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
-.seg input[type=number]{width:80px;background:#0e1530;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font:inherit;font-size:14px}
+input[type=number],select{background:#0e1530;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font:inherit;font-size:14px}
+input[type=number]{width:80px}
 .btnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:6px}
 button,.file-btn{appearance:none;border:1px solid var(--border);background:#172246;color:var(--fg);padding:9px 13px;font-size:14px;border-radius:10px;cursor:pointer;transition:transform .04s ease,filter .15s ease;font-family:inherit}
 button:hover,.file-btn:hover{filter:brightness(1.15)}
 button:active{transform:translateY(1px)}
-button:disabled{opacity:.45;cursor:default;filter:none}
+button:disabled{opacity:.4;cursor:default;filter:none}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 button.good{background:#163a2c;border-color:#2b6b50;color:#bff3da}
 button.warn{background:#3a2616;border-color:#6b4a2b;color:#ffd9b0}
@@ -42,11 +44,23 @@ button.rec-on{background:#b3261e;border-color:#b3261e;color:#fff}
 .file-btn input{display:none}
 .hintline{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.6}
 .meter{height:6px;background:#0e1530;border:1px solid var(--border);border-radius:4px;overflow:hidden;margin-top:10px}
-.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--good),var(--accent))}
-.media-wrap{position:relative;width:100%;height:calc(100vh - 150px);min-height:300px;border-radius:12px;overflow:hidden;background:#05070f;display:flex;align-items:center;justify-content:center}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--good),var(--accent));transition:width .15s}
+.media-wrap{position:relative;width:100%;height:calc(100vh - 220px);min-height:280px;border-radius:12px;overflow:hidden;background:#05070f;display:flex;align-items:center;justify-content:center}
+@media(max-width:900px){.media-wrap{height:auto;aspect-ratio:9/12;max-height:64dvh}}
 .media-wrap canvas{max-width:100%;max-height:100%;display:block}
 .media-wrap video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.empty{position:absolute;color:var(--muted);font-size:14px;text-align:center;line-height:1.8;pointer-events:none}
+.empty{position:absolute;color:var(--muted);font-size:14px;text-align:center;line-height:1.8;pointer-events:none;padding:16px}
+.busy{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(5,7,15,.85);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13.5px;display:none}
+.busy .bar{height:6px;background:#1b2648;border-radius:3px;margin-top:6px;overflow:hidden}
+.busy .bar i{display:block;height:100%;width:0;background:var(--accent)}
+.busy button{float:right;padding:3px 10px;font-size:12.5px;margin-top:-3px}
+.player{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.player input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.player .t{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:92px}
+.outbox{display:none;margin-top:10px;border:1px solid #2b6b50;background:rgba(67,211,144,.08);border-radius:12px;padding:10px 12px}
+.outbox.on{display:block}
+.outbox b{color:#bff3da}
+.outbox .btnrow{margin-top:8px}
 footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 20px 16px;color:var(--muted);font-size:13px;flex-wrap:wrap}
 .pill{border:1px solid var(--border);border-radius:999px;padding:4px 12px;background:#121a32}
 .mono{font-family:ui-monospace,Menlo,monospace}
@@ -75,19 +89,23 @@ a{color:var(--accent)}
   <div class="seg">
    <span class="hint">模型</span>
    <div id="modelRow">
-    <label><input type="radio" name="model" value="lite" checked> lite</label>
-    <label><input type="radio" name="model" value="full"> full</label>
+    <label><input type="radio" name="model" value="lite"> lite</label>
+    <label><input type="radio" name="model" value="full" checked> full</label>
     <label><input type="radio" name="model" value="heavy"> HEAVY</label>
     <label><input type="radio" name="model" value="none"> 不使用</label>
    </div>
-   <div class="hintline">lite 最快、heavy 最準。選「不使用」是<b>純錄影模式</b>：不載入模型、不分析、不輸出 CSV。</div>
+   <div class="hintline">lite 最快、HEAVY 最準。影片檔建議用 HEAVY；手機分析太慢就用 full。選「不使用」是純錄影：不分析、不輸出 CSV。</div>
   </div>
 
   <div class="seg">
-   <span class="hint">逐幀鎖定（影片檔專用）</span>
-   <label><input id="chkFrameLock" type="checkbox"> 逐幀鎖定</label>
-   <label>FPS 提示 <input id="fpsHint" type="number" value="30" min="1" max="240"></label>
-   <div class="hintline">打開後一幀一幀跳著分析，不會因為電腦來不及而漏幀，但比較慢；攝影機模式不支援。</div>
+   <span class="hint">影片檔分析</span>
+   <label><input id="chkFrame" type="checkbox" checked> 逐幀分析（每一幀都算，建議）</label>
+   <div class="row">
+    <label>每秒幀數 <input id="fpsBox" type="number" value="30" min="1" max="240" step="any"></label>
+    <label>平滑 <select id="smooth"><option value="0">關閉（原始）</option><option value="12">輕</option><option value="8" selected>中</option><option value="5">重</option></select></label>
+    <button id="btnReAna" disabled>重新分析</button>
+   </div>
+   <div class="hintline">逐幀分析：先一幀一幀算完骨架再播放，不會因為手機算不及而漏幀、跟丟人。每秒幀數會自動讀影片檔。<br>平滑：修正左右手腳認反、去掉突然跳走的點、補短暫被擋住的空缺，再用零延遲濾波讓線條穩定；動作很快（揮棒、投球）用「輕」，慢的動作用「中」或「重」。改平滑不用重新分析。</div>
   </div>
 
   <div class="seg">
@@ -99,92 +117,116 @@ a{color:var(--accent)}
   </div>
 
   <div class="seg">
-   <span class="hint">錄製</span>
+   <span class="hint">錄製與下載</span>
    <div class="btnrow">
     <button id="btnRecStart" class="good" disabled>開始錄製</button>
     <button id="btnRecStop" class="warn" disabled>停止錄製</button>
-    <button id="btnExportCSV" disabled>重新下載 CSV</button>
    </div>
-   <div id="recInfo" class="hintline">尚未錄製</div>
+   <div id="recInfo" class="hintline">影片檔：分析完會自動從頭播一次並錄下來；想再錄一次，按「開始錄製」就會從頭再播。攝影機：按開始、停止。</div>
    <div class="meter"><i id="meter"></i></div>
-   <div class="hintline">錄製會把畫面（含骨架）存成影片，同時把每一幀 33 個關鍵點的像素座標存成 CSV；停止時兩個檔案會一起下載。載入影片檔時會自動開始錄製，播完自動停止。<br>CSV 可以拿到 <a href="player.html">骨架播放器</a> 和 <a href="compare.html">動作疊圖比對</a> 使用。</div>
+   <div class="outbox" id="outbox">
+    <b>✓ 檔案好了</b><span class="hintline" id="outInfo" style="display:block;margin-top:2px"></span>
+    <div class="btnrow">
+     <button id="dlVideo" class="primary">下載影片</button>
+     <button id="dlCSV" class="primary">下載 CSV</button>
+     <button id="btnShare" style="display:none">分享／存到手機</button>
+     <button id="btnRawAna" style="display:none">精準分析剛錄的原始影片</button>
+    </div>
+    <div class="hintline">iPhone：按「分享／存到手機」可以存到相簿、檔案或傳 LINE。CSV 可以拿到 <a href="player.html">骨架播放器</a>、<a href="compare.html">動作疊圖比對</a> 用。</div>
+   </div>
   </div>
  </section>
 
- <section class="panel">
+ <section class="panel mediaPanel">
   <div class="media-wrap">
    <video id="video" playsinline muted></video>
    <canvas id="stage"></canvas>
    <div class="empty" id="empty">按「使用攝影機」或「載入影片檔」開始</div>
+   <div class="busy" id="busy"><button id="btnCancel">取消</button><span id="busyTxt">分析中</span><div class="bar"><i id="busyBar"></i></div></div>
+  </div>
+  <div class="player">
+   <button id="btnPlay" disabled>▶ 播放</button>
+   <button id="btnRestart" disabled>⟲ 從頭播放</button>
+   <input type="range" id="seek" min="0" max="1000" value="0" disabled>
+   <span class="t" id="tlabel">0.00 / 0.00 s</span>
+   <label class="hintline" style="margin:0">速度 <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select></label>
   </div>
  </section>
 </main>
 <footer>
- <div class="pill">模式：<span id="modeLabel" class="mono">none / lite</span></div>
- <div>提示：按 <span class="kbd">R</span> 開始／停止錄製　·　<a href="index.html">港湖動作分析工具</a></div>
+ <div class="pill">模式：<span id="modeLabel" class="mono">none / full</span></div>
+ <div>提示：按 <span class="kbd">R</span> 開始／停止錄製，空白鍵播放／暫停　·　<a href="index.html">港湖動作分析工具</a></div>
 </footer>
 
 <script type="module">
-import {PoseLandmarker, FilesetResolver, DrawingUtils} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13";
+import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13";
 
 const $ = id => document.getElementById(id);
-const statusEl = $('status'), video = $('video'), canvas = $('stage'), ctx = canvas.getContext('2d');
+const video = $('video'), canvas = $('stage'), ctx = canvas.getContext('2d');
 const MODEL_URLS = {
   lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
   full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
   heavy: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
 };
 const LM_NAMES = ['nose','left_eye_inner','left_eye','left_eye_outer','right_eye_inner','right_eye','right_eye_outer','left_ear','right_ear','left_mouth','right_mouth','left_shoulder','right_shoulder','left_elbow','right_elbow','left_wrist','right_wrist','left_pinky','right_pinky','left_index','right_index','left_thumb','right_thumb','left_hip','right_hip','left_knee','right_knee','left_ankle','right_ankle','left_heel','right_heel','left_foot_index','right_foot_index'];
+const CONN = PoseLandmarker.POSE_CONNECTIONS;
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let fileset = null, landmarker = null, loading = null;
-let model = 'lite', numPoses = 1, mode = null, facing = 'environment', stream = null;
-let loopToken = 0, lastTs = 0, frameLock = false;
-let recorder = null, chunks = [], recMime = '', isRecording = false, poseLog = [], srcBase = 'video';
+let fileset = null, landmarker = null, lmKey = '', loading = null;
+let model = 'full', numPoses = 1, mode = null, facing = 'environment', stream = null, camFps = 0;
+let loopToken = 0, lastTs = 0, anaToken = 0, analyzing = false;
+let cache = null, srcFrames = 0, srcBase = 'video';
+let recorder = null, rawRecorder = null, curJob = null, isRecording = false, recKind = null, poseLog = [];
+let out = {video: null, vname: '', raw: null, rname: '', csvFrom: null, log: [], st: ''};
 
-const setStatus = s => { statusEl.textContent = s; };
+const setStatus = s => { $('status').textContent = s; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
-const nextTs = t => (lastTs = Math.max(lastTs + 1, t));  // VIDEO 模式的時間戳記一定要越來越大
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
+const nextTs = t => (lastTs = Math.max(lastTs + 1, t));
+const once = (el, ev, ms = 4000) => new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; el.addEventListener(ev, f, {once: true}); setTimeout(f, ms); });
+const median = a => { const b = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
 function pickMime() {
-  for (const m of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
+  for (const m of ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
     if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
-function download(blob, name) {
+function download(blob, name) {  // 網址留著不馬上收回：iPhone 會先跳確認視窗
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000);
 }
-function updateModeLabel() { $('modeLabel').textContent = `${mode || 'none'} / ${model}${frameLock && mode === 'file' ? ' / 逐幀鎖定' : ''}`; }
+function updateModeLabel() { $('modeLabel').textContent = `${mode || 'none'} / ${model}${mode === 'file' && cache ? ' / 逐幀' : ''}${mode === 'file' && cache && +$('smooth').value ? ' / 平滑' : ''}`; }
 
-// ---------- 模型 ----------
-let lmKey = '';
+// ================= 模型 =================
 async function initLandmarker() {
-  if (landmarker && lmKey === model + numPoses) { refreshUI(); return; }   // 同樣設定就沿用，不重新下載
+  if (model === 'none') { if (landmarker) { try { landmarker.close(); } catch (e) {} landmarker = null; lmKey = ''; } setStatus('不使用模型（純錄影模式）'); refreshUI(); return; }
+  if (landmarker && lmKey === model + numPoses) { refreshUI(); return; }
+  if (loading && loading.key === model + numPoses) { await loading.job.catch(() => {}); refreshUI(); return; }
   if (landmarker) { try { landmarker.close(); } catch (e) {} landmarker = null; lmKey = ''; }
-  if (model === 'none') { setStatus('不使用模型（純錄影模式）'); refreshUI(); return; }
-  const job = (async () => {
+  const key = model + numPoses, job = (async () => {
     if (!fileset) { setStatus('下載 WASM…'); fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13/wasm"); }
     setStatus(`載入模型…（${model}）`);
     const opt = d => ({baseOptions: {modelAssetPath: MODEL_URLS[model], delegate: d}, runningMode: 'VIDEO', numPoses,
       minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5, outputSegmentationMasks: false});
     try { return await PoseLandmarker.createFromOptions(fileset, opt('GPU')); } catch (e) { return await PoseLandmarker.createFromOptions(fileset, opt('CPU')); }
   })();
-  loading = job;
-  try { const lm = await job; if (loading === job) { landmarker = lm; lmKey = model + numPoses; setStatus(`模型已載入：${model}`); } else lm.close(); }
+  loading = {key, job};
+  try { const lm = await job; if (loading && loading.job === job) { landmarker = lm; lmKey = key; setStatus(`模型已載入：${model}`); } else lm.close(); }
   catch (e) { setStatus('模型載入失敗：' + e.message); }
-  if (loading === job) loading = null;
+  if (loading && loading.job === job) loading = null;
   refreshUI();
 }
 function refreshUI() {
   const noModel = model === 'none';
-  $('chkLandmarks').disabled = noModel; $('chkConnectors').disabled = noModel; $('numPoses').disabled = noModel;
-  $('chkFrameLock').disabled = noModel; $('fpsHint').disabled = noModel;
-  if (noModel) $('chkFrameLock').checked = false;
-  $('btnExportCSV').disabled = poseLog.length === 0;
+  for (const id of ['chkLandmarks', 'chkConnectors', 'numPoses', 'chkFrame', 'fpsBox', 'smooth']) $(id).disabled = noModel;
+  const file = mode === 'file' && !analyzing;
+  $('btnPlay').disabled = !file; $('btnRestart').disabled = !file; $('seek').disabled = !file;
+  $('btnReAna').disabled = !(mode === 'file' && !noModel && !analyzing);
+  $('btnRecStart').disabled = !mode || analyzing || isRecording; $('btnRecStop').disabled = !isRecording;
+  $('btnPlay').textContent = video.paused ? '▶ 播放' : '❚❚ 暫停';
   updateModeLabel();
 }
 
-// ---------- 畫面 ----------
+// ================= 畫骨架 =================
 function fitCanvas() {
   const W = video.videoWidth, H = video.videoHeight;
   if (W && H && (canvas.width !== W || canvas.height !== H)) { canvas.width = W; canvas.height = H; }
@@ -195,177 +237,333 @@ function drawFrame() {
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 }
-function drawOverlays(result) {
-  if (!result || !result.landmarks || !result.landmarks.length) return;
-  const du = new DrawingUtils(ctx), mir = $('chkMirror').checked, s = Math.max(canvas.width, canvas.height) / 640;
-  for (const lm of result.landmarks) {
-    const pts = mir ? lm.map(p => ({...p, x: 1 - p.x})) : lm;
-    if ($('chkConnectors').checked) du.drawConnectors(pts, PoseLandmarker.POSE_CONNECTIONS, {color: '#FFFFFF', lineWidth: 2 * s});
-    if ($('chkLandmarks').checked) du.drawLandmarks(pts, {color: '#FE7F2D', fillColor: '#FE7F2D', radius: 2 * s, lineWidth: 1});
+// persons: [[{x,y}|null × 33], ...]（0～1 的比例座標）
+function drawPersons(persons) {
+  if (!persons || !persons.length) return;
+  const W = canvas.width, H = canvas.height, mir = $('chkMirror').checked, s = Math.max(W, H) / 640;
+  const X = p => (mir ? 1 - p.x : p.x) * W, Y = p => p.y * H;
+  for (const pts of persons) {
+    if ($('chkConnectors').checked) {
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2 * s; ctx.lineCap = 'round';
+      for (const c of CONN) { const a = pts[c.start], b = pts[c.end]; if (!a || !b) continue; ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); ctx.stroke(); }
+    }
+    if ($('chkLandmarks').checked) {
+      ctx.fillStyle = '#FE7F2D'; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1;
+      for (const p of pts) { if (!p) continue; ctx.beginPath(); ctx.arc(X(p), Y(p), 2.6 * s, 0, 7); ctx.fill(); ctx.stroke(); }
+    }
   }
 }
-function pushCSV(result, tMs) {
-  if (!isRecording || !result || !result.landmarks || !result.landmarks[0]) return;
-  const W = canvas.width, H = canvas.height, mir = $('chkMirror').checked;
-  poseLog.push({t: Math.round(tMs), pts: result.landmarks[0].map(p => (typeof p.x === 'number' && typeof p.y === 'number') ? [mir ? W * (1 - p.x) : W * p.x, H * p.y] : null)});
-}
-function makeCSV() {
-  const head = ['frame', 'timestamp_ms']; for (const n of LM_NAMES) head.push(n + '_x', n + '_y');
-  const lines = [head.join(',')];
-  poseLog.forEach((r, i) => { const a = [i, r.t]; for (const p of r.pts) a.push(p ? Math.round(p[0]) : '', p ? Math.round(p[1]) : ''); lines.push(a.join(',')); });
-  return new Blob([lines.join('\n')], {type: 'text/csv;charset=utf-8'});
-}
+const toPersons = r => r && r.landmarks ? r.landmarks.map(lm => lm.map(p => ({x: p.x, y: p.y, v: p.visibility ?? 1}))) : [];
 function meterTick(now) { $('meter').style.width = (10 + (Math.sin(now / 500) + 1) * 45).toFixed(1) + '%'; }
 
-// ---------- 即時迴圈：邊播邊分析 ----------
+// ================= 平滑（參考 SSA2026 3D Mocap 筆記本 Part 8：去突波、補點、零延遲濾波） =================
+function butter2(fc, fs) { const K = Math.tan(Math.PI * fc / fs), K2 = K * K, s = Math.SQRT2 * K, d = 1 + s + K2, b0 = K2 / d; return {b: [b0, 2 * b0, b0], a: [1, 2 * (K2 - 1) / d, (1 - s + K2) / d]}; }
+function lfilt(x, b, a) { const n = x.length, y = new Float64Array(n); let x1 = x[0], x2 = x[0], y1 = x[0], y2 = x[0]; for (let i = 0; i < n; i++) { const v = b[0]*x[i] + b[1]*x1 + b[2]*x2 - a[1]*y1 - a[2]*y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; } return y; }
+function filtfilt(x, c) { const n = x.length, pl = Math.min(9, n - 1), e = new Float64Array(n + 2 * pl); for (let k = 0; k < pl; k++) e[k] = 2 * x[0] - x[pl - k]; e.set(x, pl); for (let k = 0; k < pl; k++) e[pl + n + k] = 2 * x[n - 1] - x[n - 2 - k]; let y = lfilt(e, c.b, c.a); y.reverse(); y = lfilt(y, c.b, c.a); y.reverse(); return y.slice(pl, pl + n); }
+function runs(ok, n) { const r = []; let i = 0; while (i < n) { if (ok(i)) { let j = i; while (j < n && ok(j)) j++; r.push([i, j]); i = j; } else i++; } return r; }
+function smoothPerson0(raw, W, H, fs, fc) {
+  const N = raw.length, J = 33, X = [], Y = [];
+  for (let j = 0; j < J; j++) { X.push(new Float64Array(N).fill(NaN)); Y.push(new Float64Array(N).fill(NaN)); }
+  for (let i = 0; i < N; i++) { const p = raw[i] && raw[i][0]; if (!p) continue; for (let j = 0; j < J; j++) if (p[j] && p[j].v >= 0.3) { X[j][i] = p[j].x * W; Y[j][i] = p[j].y * H; } }
+  const ok = (j, i) => Number.isFinite(X[j][i]);
+  const tl = []; for (let i = 0; i < N; i++) { const d = Math.hypot((X[11][i] + X[12][i] - X[23][i] - X[24][i]) / 2, (Y[11][i] + Y[12][i] - Y[23][i] - Y[24][i]) / 2); if (d > 0) tl.push(d); }
+  const Lt = median(tl) || H * 0.25, info = {swaps: 0, spikes: 0, filled: 0};
+  // ① 左右手腳被認反：跟前一幀比，對調後明顯比較接近就對調
+  for (const g of [{dec: [[13, 14], [15, 16]], all: [[13, 14], [15, 16], [17, 18], [19, 20], [21, 22]]}, {dec: [[25, 26], [27, 28]], all: [[25, 26], [27, 28], [29, 30], [31, 32]]}]) {
+    let prev = -1;
+    for (let i = 0; i < N; i++) {
+      if (!g.dec.every(([l, r]) => ok(l, i) && ok(r, i))) continue;
+      if (prev >= 0 && i - prev <= 3) {
+        let keep = 0, sw = 0;
+        for (const [l, r] of g.dec) { keep += Math.hypot(X[l][i] - X[l][prev], Y[l][i] - Y[l][prev]) + Math.hypot(X[r][i] - X[r][prev], Y[r][i] - Y[r][prev]); sw += Math.hypot(X[r][i] - X[l][prev], Y[r][i] - Y[l][prev]) + Math.hypot(X[l][i] - X[r][prev], Y[l][i] - Y[r][prev]); }
+        if (sw < 0.6 * keep && keep > 0.25 * Lt * g.dec.length) { for (const [l, r] of g.all) for (const A of [X, Y]) { const t = A[l][i]; A[l][i] = A[r][i]; A[r][i] = t; } info.swaps++; }
+      }
+      prev = i;
+    }
+  }
+  // ② 突然跳走的點：跟前後各 2 幀的中位數差超過軀幹長度 30%
+  for (let j = 0; j < J; j++) {
+    const bad = [];
+    for (let i = 0; i < N; i++) { if (!ok(j, i)) continue; const xs = [], ys = []; for (let k = Math.max(0, i - 2); k <= Math.min(N - 1, i + 2); k++) if (ok(j, k)) { xs.push(X[j][k]); ys.push(Y[j][k]); } if (xs.length >= 3 && Math.hypot(X[j][i] - median(xs), Y[j][i] - median(ys)) > 0.3 * Lt) bad.push(i); }
+    for (const i of bad) { X[j][i] = NaN; Y[j][i] = NaN; } info.spikes += bad.length;
+  }
+  // ③ 補短暫空缺（0.2 秒以內）
+  const mg = Math.max(1, Math.round(0.2 * fs));
+  for (let j = 0; j < J; j++) for (const A of [X, Y]) for (const [s, e] of runs(i => !Number.isFinite(A[j][i]), N)) { if (s === 0 || e === N || e - s > mg) continue; for (let i = s; i < e; i++) A[j][i] = A[j][s-1] + (A[j][e] - A[j][s-1]) * (i - s + 1) / (e - s + 1); if (A === X) info.filled += e - s; }
+  // ④ 零延遲低通濾波（前向＋反向）
+  const f = Math.min(fc, 0.4 * fs), c = butter2(f, fs);
+  for (let j = 0; j < J; j++) for (const A of [X, Y]) { const a = A[j]; for (const [s, e] of runs(i => Number.isFinite(a[i]), N)) if (e - s >= 12) a.set(filtfilt(a.subarray(s, e), c), s); }
+  const res = new Array(N);
+  for (let i = 0; i < N; i++) { const pts = new Array(J); let any = false; for (let j = 0; j < J; j++) { if (Number.isFinite(X[j][i]) && Number.isFinite(Y[j][i])) { pts[j] = {x: X[j][i] / W, y: Y[j][i] / H}; any = true; } else pts[j] = null; } res[i] = any ? pts : null; }
+  info.fc = f;
+  return {res, info};
+}
+function applySmooth() {
+  if (!cache) return;
+  const fc = +$('smooth').value;
+  if (fc > 0) { const r = smoothPerson0(cache.raw, cache.W, cache.H, cache.fps, fc); cache.sm = r.res; cache.info = r.info; }
+  else { cache.sm = cache.raw.map(ps => ps[0] ? ps[0].map(p => p ? {x: p.x, y: p.y} : null) : null); cache.info = null; }
+  updateModeLabel();
+}
+function cachedPersons(i) { if (!cache || i < 0) return []; const ps = cache.raw[i] || []; return [cache.sm[i], ...ps.slice(1)].filter(Boolean); }
+
+// ================= 影片幀數（直接讀 MP4／MOV 的時間表） =================
+async function mp4Info(file) {
+  const rd = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
+  const str = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  let off = 0, moov = null;
+  for (let g = 0; off < file.size && g < 200; g++) {
+    const h = await rd(off, 16); if (h.byteLength < 8) break;
+    let size = h.getUint32(0); const type = str(h, 4);
+    if (size === 1) size = Number(h.getBigUint64(8)); else if (size === 0) size = file.size - off;
+    if (size < 8) break;
+    if (type === 'moov') { moov = await rd(off, Math.min(size, 64e6)); break; }
+    off += size;
+  }
+  if (!moov) return null;
+  const tracks = [];
+  const walk = (dv, s, e, t) => {
+    let o = s;
+    while (o + 8 <= e) {
+      let size = dv.getUint32(o); const type = str(dv, o + 4), hd = size === 1 ? 16 : 8;
+      if (size === 1) size = Number(dv.getBigUint64(o + 8)); if (size < 8 || o + size > e) break;
+      const p = o + hd;
+      if (type === 'trak') { const n = {}; tracks.push(n); walk(dv, p, o + size, n); }
+      else if (['mdia', 'minf', 'stbl'].includes(type)) walk(dv, p, o + size, t);
+      else if (type === 'hdlr' && t && !t.h) t.h = str(dv, p + 8);   // MOV 的 minf 裡還有一個 hdlr，只認第一個
+      else if (type === 'mdhd' && t) t.ts = dv.getUint8(p) === 1 ? dv.getUint32(p + 20) : dv.getUint32(p + 12);
+      else if (type === 'stts' && t) { const n = dv.getUint32(p + 4), en = []; for (let i = 0; i < n && p + 16 + i * 8 <= o + size; i++) en.push([dv.getUint32(p + 8 + i * 8), dv.getUint32(p + 12 + i * 8)]); t.stts = en; }
+      o += size;
+    }
+  };
+  walk(moov, 8, moov.byteLength, null);
+  const v = tracks.find(t => t.h === 'vide' && t.ts && t.stts && t.stts.length);
+  if (!v) return null;
+  const frames = v.stts.reduce((s, e) => s + e[0], 0), main = v.stts.reduce((a, e) => e[0] > a[0] ? e : a);
+  return {fps: v.ts / main[1], frames};
+}
+
+// ================= 即時迴圈（攝影機；或影片檔沒勾逐幀分析） =================
 function startLoopRealtime() {
   const my = ++loopToken;
   const step = now => {
     if (my !== loopToken) return;
-    if (mode === 'file' && (video.paused || video.ended)) return;
-    if (video.readyState < 2) { requestAnimationFrame(step); return; }
-    fitCanvas(); drawFrame();
-    let result = null;
-    if (landmarker) { try { result = landmarker.detectForVideo(video, nextTs(now)); } catch (e) {} }
-    drawOverlays(result); pushCSV(result, now); meterTick(now);
+    if (video.readyState >= 2 && !(mode === 'file' && video.paused)) {
+      fitCanvas(); drawFrame();
+      let r = null; if (landmarker) { try { r = landmarker.detectForVideo(video, nextTs(now)); } catch (e) {} }
+      const ps = toPersons(r); drawPersons(ps);
+      if (isRecording && ps[0]) poseLog.push({t: Math.round(mode === 'file' ? video.currentTime * 1000 : now), p: ps[0]});
+      meterTick(now); if (mode === 'file') updateTime();
+    }
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
-// ---------- 逐幀鎖定：一幀一幀跳著分析 ----------
-async function startLoopFrameLocked() {
+// ================= 播放迴圈（影片檔已逐幀分析：用算好的骨架） =================
+const idxNow = () => cache ? Math.max(0, Math.min(cache.N - 1, Math.floor(video.currentTime * cache.fps + 0.01))) : -1;
+function startLoopCached() {
   const my = ++loopToken;
-  const fps = Math.max(1, Math.min(240, +$('fpsHint').value || 30)), dt = 1 / fps, dur = video.duration || 0;
-  try { video.pause(); } catch (e) {}
-  const base = lastTs + 1000;
-  for (let i = 0; my === loopToken && mode === 'file'; i++) {
-    const t = +(i * dt).toFixed(6); if (t > dur + 1e-4) break;
-    video.currentTime = Math.min(t, Math.max(0, dur - 0.001));
-    await new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; video.addEventListener('seeked', f, {once: true}); setTimeout(f, 3000); });
-    await new Promise(r => requestAnimationFrame(() => r()));
+  const step = now => {
     if (my !== loopToken) return;
-    fitCanvas(); drawFrame();
-    let result = null;
-    if (landmarker) { try { result = landmarker.detectForVideo(video, nextTs(base + t * 1000)); } catch (e) {} }
-    drawOverlays(result); pushCSV(result, t * 1000); meterTick(performance.now());
-    if (i % 5 === 0) setStatus(`逐幀鎖定分析中 ${t.toFixed(2)} / ${dur.toFixed(2)} 秒`);
-  }
-  if (my !== loopToken) return;
-  if (mode === 'file' && isRecording) stopRecording();
-  setStatus('播放結束（逐幀鎖定）');
+    if (video.readyState >= 2) { fitCanvas(); drawFrame(); drawPersons(cachedPersons(idxNow())); updateTime(); if (!video.paused) meterTick(now); }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+let seeking = false;
+function updateTime() {
+  const d = video.duration || 0, t = video.currentTime || 0;
+  $('tlabel').textContent = `${t.toFixed(2)} / ${d.toFixed(2)} s`;
+  if (!seeking) $('seek').value = d ? Math.round(t / d * 1000) : 0;
+  $('btnPlay').textContent = video.paused ? '▶ 播放' : '❚❚ 暫停';
 }
 
-// ---------- 來源 ----------
+// ================= 影片檔：逐幀分析 =================
+async function analyzeFile() {
+  if (isRecording) stopRecording(true);
+  const my = ++anaToken; ++loopToken;
+  cache = null; analyzing = true; refreshUI(); video.pause();
+  await initLandmarker(); if (my !== anaToken) return;
+  if (!landmarker) { analyzing = false; refreshUI(); return; }
+  const fps = Math.max(1, Math.min(240, +$('fpsBox').value || 30)), dur = video.duration || 0;
+  const N = srcFrames && Math.abs(srcFrames / fps - dur) < 0.5 ? srcFrames : Math.max(1, Math.floor(dur * fps + 1e-6));
+  fitCanvas(); const W = canvas.width, H = canvas.height;
+  const raw = new Array(N), base = lastTs + 1000, t0 = performance.now();
+  $('busy').style.display = 'block'; $('busyBar').style.width = '0%';
+  for (let i = 0; i < N; i++) {
+    if (my !== anaToken) return;
+    video.currentTime = Math.min((i + 0.3) / fps, Math.max(0, dur - 0.001)); await once(video, 'seeked', 3000);
+    await Promise.race([new Promise(r => requestAnimationFrame(() => r())), sleep(60)]);
+    if (my !== anaToken) return;
+    fitCanvas(); drawFrame();
+    let r = null; try { r = landmarker.detectForVideo(video, nextTs(base + i / fps * 1000)); } catch (e) {}
+    raw[i] = toPersons(r); drawPersons(raw[i]);
+    if (i % 3 === 0 || i === N - 1) { const el = (performance.now() - t0) / 1000; $('busyBar').style.width = ((i + 1) / N * 100).toFixed(1) + '%'; $('busyTxt').textContent = `逐幀分析中（${model}）${i + 1}／${N} 幀，約剩 ${Math.ceil(el / (i + 1) * (N - i - 1))} 秒`; }
+  }
+  cache = {fps, N, W, H, raw}; applySmooth();
+  analyzing = false; $('busy').style.display = 'none';
+  const got = raw.filter(p => p.length).length;
+  setStatus(`分析完成：${N} 幀，${got} 幀有抓到人${cache.info ? `；修正左右 ${cache.info.swaps}、去除跳點 ${cache.info.spikes}、補點 ${cache.info.filled}` : ''}`);
+  video.currentTime = 0; await once(video, 'seeked', 2000);
+  startLoopCached(); refreshUI();
+  await startFileRecording();   // 跟原版一樣：載入就錄一次（這裡是分析完從頭播一次）
+}
+$('btnCancel').onclick = () => { anaToken++; analyzing = false; $('busy').style.display = 'none'; setStatus('已取消分析'); cache = null; startLoopRealtime(); refreshUI(); };
+$('btnReAna').onclick = () => { if (mode === 'file') analyzeFile(); };
+
+// ================= 來源 =================
 async function enterCamera() {
-  stopAll(false);
+  stopEverything();
   await initLandmarker();
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
-  } catch (e) { setStatus('無法使用攝影機：' + e.message); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 60}}, audio: false}); }
+  catch (e) { setStatus('無法使用攝影機：' + e.message); return; }
+  const st = stream.getVideoTracks()[0].getSettings ? stream.getVideoTracks()[0].getSettings() : {}; camFps = st.frameRate ? Math.round(st.frameRate) : 0;
   video.removeAttribute('src'); video.srcObject = stream; await video.play().catch(() => {});
-  mode = 'camera'; srcBase = 'camera'; $('sourceName').textContent = '攝影機（' + (facing === 'user' ? '前鏡頭' : '後鏡頭') + '）';
-  $('chkMirror').checked = facing === 'user'; $('empty').style.display = 'none';
+  mode = 'camera'; srcBase = 'camera'; cache = null;
+  $('sourceName').textContent = `攝影機（${facing === 'user' ? '前鏡頭' : '後鏡頭'}${camFps ? `，每秒 ${camFps} 幀` : ''}）`;
+  $('chkMirror').checked = facing === 'user'; $('empty').style.display = 'none'; $('btnStopCam').disabled = false; $('btnFlip').disabled = false;
   setStatus(model === 'none' ? '鏡頭啟用中（不使用模型：純錄影）' : `鏡頭啟用中（模型：${model}）`);
-  $('btnRecStart').disabled = false; $('btnRecStop').disabled = true; $('btnStopCam').disabled = false; $('btnFlip').disabled = false;
-  if (window.innerWidth <= 900) document.querySelector('.media-wrap').scrollIntoView({behavior: 'smooth', block: 'center'});
   startLoopRealtime(); refreshUI();
 }
-async function loadFile(file) {
-  stopAll(false);
-  await initLandmarker();
-  srcBase = file.name.replace(/\.[^.]+$/, '');
-  video.srcObject = null; video.src = URL.createObjectURL(file); video.muted = true;
-  await new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; video.addEventListener('loadeddata', f, {once: true}); setTimeout(f, 8000); });
-  mode = 'file'; $('sourceName').textContent = file.name; $('empty').style.display = 'none';
-  frameLock = $('chkFrameLock').checked && model !== 'none';
-  setStatus(model === 'none' ? '純錄影播放中（不使用模型）' : frameLock ? `逐幀鎖定分析中（FPS=${+$('fpsHint').value || 30}，模型：${model}）` : `分析中（模型：${model}）`);
-  $('btnRecStart').disabled = false; $('btnRecStop').disabled = true; $('btnStopCam').disabled = true; $('btnFlip').disabled = true;
-  refreshUI();
+async function loadVideo(blob, name, fallbackFps) {
+  stopEverything();
+  srcBase = name.replace(/\.[^.]+$/, '');
+  video.srcObject = null; video.src = URL.createObjectURL(blob); video.muted = true; video.load();
+  await once(video, 'loadedmetadata', 10000);
+  if (!isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
+  video.currentTime = 0; await once(video, 'seeked', 2000);
+  if (video.readyState < 2) await once(video, 'loadeddata', 5000);
+  if (!video.videoWidth) { setStatus('這支影片打不開，請換 MP4 或在相簿選「最相容」格式'); return; }
+  mode = 'file'; $('empty').style.display = 'none'; $('btnStopCam').disabled = true; $('btnFlip').disabled = true;
+  let info = null; try { info = await mp4Info(blob); } catch (e) {}
+  srcFrames = info && info.frames ? info.frames : 0;
+  const f = info && info.fps > 5 && info.fps < 1000 ? Math.round(info.fps * 100) / 100 : fallbackFps || 30;
+  $('fpsBox').value = f;
+  $('sourceName').textContent = `${name}（每秒 ${Math.round(f)} 幀、${video.duration.toFixed(2)} 秒）`;
+  fitCanvas(); drawFrame(); refreshUI();
   if (window.innerWidth <= 900) document.querySelector('.media-wrap').scrollIntoView({behavior: 'smooth', block: 'center'});
-  fitCanvas();
-  if (model !== 'none') { await sleep(50); startRecording(); }   // 分析模式：載入就自動開始錄製
-  if (frameLock) await startLoopFrameLocked();
-  else {
-    video.addEventListener('ended', () => { if (isRecording) stopRecording(); setStatus('播放結束'); }, {once: true});
-    await video.play().catch(() => {});
-    startLoopRealtime();
-  }
+  if (model !== 'none' && $('chkFrame').checked) await analyzeFile();
+  else { await initLandmarker(); setStatus(model === 'none' ? '純錄影（不使用模型）' : `即時分析中（模型：${model}）`); startLoopRealtime(); refreshUI(); await startFileRecording(); }
 }
-function stopAll(reset) {
-  loopToken++;
-  if (recorder && recorder.state !== 'inactive') recorder.stop();
+function stopEverything() {
+  anaToken++; loopToken++; analyzing = false; $('busy').style.display = 'none';
+  if (isRecording) stopRecording(true);
   if (stream) { for (const t of stream.getTracks()) try { t.stop(); } catch (e) {} stream = null; }
   try { video.pause(); } catch (e) {}
-  video.srcObject = null;
-  if (reset) {
-    video.removeAttribute('src'); video.load();
-    mode = null; poseLog = []; isRecording = false;
-    model = 'lite'; numPoses = 1; frameLock = false;
-    document.querySelector('input[name=model][value=lite]').checked = true;
-    $('chkMirror').checked = false; $('chkLandmarks').checked = true; $('chkConnectors').checked = true;
-    $('numPoses').value = 1; $('chkFrameLock').checked = false; $('fpsHint').value = 30;
-    $('btnRecStart').disabled = true; $('btnRecStop').disabled = true; $('btnStopCam').disabled = true; $('btnFlip').disabled = true;
-    $('sourceName').textContent = '未選擇來源'; $('recInfo').textContent = '尚未錄製'; $('meter').style.width = '0%';
-    ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, canvas.width, canvas.height); $('empty').style.display = '';
-    setStatus('就緒'); initLandmarker();
-  }
+  video.srcObject = null; mode = null; cache = null;
+}
+
+// ================= 錄製 =================
+function startRecording(kind) {
+  if (isRecording || !mode) return;
+  const mime = pickMime();
+  const mk = s => { try { return mime ? new MediaRecorder(s, {mimeType: mime, videoBitsPerSecond: 8e6}) : new MediaRecorder(s); } catch (e) { return new MediaRecorder(s); } };
+  // 每一次錄製用自己的資料，不會跟下一次搞混
+  const job = {chunks: [], raw: [], silent: false, log: []};
+  poseLog = job.log; recKind = kind; curJob = job;
+  recorder = mk(canvas.captureStream(30));
+  recorder.ondataavailable = ev => { if (ev.data && ev.data.size) job.chunks.push(ev.data); };
+  rawRecorder = null;
+  if (kind === 'camera' && stream) { rawRecorder = mk(stream); rawRecorder.ondataavailable = ev => { if (ev.data && ev.data.size) job.raw.push(ev.data); }; }
+  const rec = recorder, raw = rawRecorder;
+  Promise.all([new Promise(r => rec.onstop = r), raw ? new Promise(r => raw.onstop = r) : Promise.resolve()]).then(() => finishRecording(rec, job));
+  rec.start(200); if (raw) raw.start(200);
+  isRecording = true; $('btnRecStart').classList.add('rec-on'); $('outbox').classList.remove('on');
+  $('recInfo').textContent = '錄製中…'; refreshUI();
+}
+function stopRecording(silent) {
+  if (!isRecording) return;
+  isRecording = false; if (curJob) curJob.silent = !!silent;
+  try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (e) {}
+  try { if (rawRecorder && rawRecorder.state !== 'inactive') rawRecorder.stop(); } catch (e) {}
+  $('btnRecStart').classList.remove('rec-on'); refreshUI();
+}
+function finishRecording(rec, job) {
+  if (job.silent) return;
+  const mime = (rec && rec.mimeType) || pickMime() || 'video/webm', type = mime.split(';')[0], ext = type.includes('mp4') ? 'mp4' : 'webm', st = stamp();
+  out.video = job.chunks.length ? new Blob(job.chunks, {type}) : null; out.vname = `${srcBase}_${st}.${ext}`;
+  out.raw = job.raw.length ? new Blob(job.raw, {type}) : null; out.rname = `${srcBase}_${st}_原始.${ext}`;
+  out.csvFrom = cache ? 'cache' : job.log.length ? 'log' : null; out.log = job.log.slice(); out.st = st;
+  const mb = b => b ? (b.size / 1048576).toFixed(1) + ' MB' : '';
+  $('outInfo').textContent = `影片 ${out.video ? ext.toUpperCase() + ' ' + mb(out.video) : '沒有錄到畫面'}${out.csvFrom ? `、CSV ${out.csvFrom === 'cache' ? cache.N : out.log.length} 幀${cache && +$('smooth').value ? '（平滑後）' : ''}` : '（純錄影或沒偵測到人，沒有 CSV）'}`;
+  $('dlVideo').disabled = !out.video; $('dlCSV').disabled = !out.csvFrom;
+  const files = shareFiles(); $('btnShare').style.display = files && navigator.canShare && navigator.canShare({files}) ? '' : 'none';
+  $('btnRawAna').style.display = out.raw && model !== 'none' ? '' : 'none';
+  $('outbox').classList.add('on'); $('recInfo').textContent = '錄好了，用下面的按鈕下載。想再錄一次，按「開始錄製」。';
+  $('outbox').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  if (!IOS && out.video) download(out.video, out.vname);   // 電腦上順便自動下載影片；CSV 用按鈕下載，避免瀏覽器擋第二個檔案
+}
+function makeCSV() {
+  const head = ['frame', 'timestamp_ms']; for (const n of LM_NAMES) head.push(n + '_x', n + '_y');
+  const lines = [head.join(',')], mir = $('chkMirror').checked;
+  const row = (i, t, pts, W, H) => { const a = [i, t]; for (let j = 0; j < 33; j++) { const p = pts && pts[j]; a.push(p ? Math.round((mir ? 1 - p.x : p.x) * W) : '', p ? Math.round(p.y * H) : ''); } return a.join(','); };
+  if (out.csvFrom === 'cache' && cache) for (let i = 0; i < cache.N; i++) lines.push(row(i, Math.round(i / cache.fps * 1000), cache.sm[i], cache.W, cache.H));
+  else out.log.forEach((r, i) => lines.push(row(i, r.t, r.p, canvas.width, canvas.height)));
+  return new Blob([lines.join('\n')], {type: 'text/csv'});
+}
+const csvName = () => `${srcBase}_${out.st}_landmarks.csv`;
+function shareFiles() {
+  const f = [];
+  if (out.video) f.push(new File([out.video], out.vname, {type: out.video.type}));
+  if (out.csvFrom) f.push(new File([makeCSV()], csvName(), {type: 'text/csv'}));
+  return f.length ? f : null;
+}
+$('dlVideo').onclick = () => { if (out.video) download(out.video, out.vname); };
+$('dlCSV').onclick = () => { if (out.csvFrom) download(makeCSV(), csvName()); };
+$('btnShare').onclick = async () => { const files = shareFiles(); try { await navigator.share({files, title: srcBase}); } catch (e) { if (e.name !== 'AbortError') alert('沒辦法分享：' + e.message + '，請改用下載按鈕。'); } };
+$('btnRawAna').onclick = () => { if (out.raw) loadVideo(out.raw, out.rname, camFps || 30); };
+
+// 影片檔錄製：從頭播一次、把畫面錄下來，播完自動停
+async function startFileRecording() {
+  if (mode !== 'file' || isRecording || analyzing) return;
+  video.pause(); video.currentTime = 0; await once(video, 'seeked', 2000);
+  if (!cache) startLoopRealtime();
+  startRecording('file');
+  video.playbackRate = +$('speed').value;
+  await video.play().catch(() => {});
   refreshUI();
 }
+video.addEventListener('ended', () => { if (isRecording && recKind === 'file') stopRecording(); if (mode === 'file') setStatus('播放結束，可以按「從頭播放」或「開始錄製」再錄一次'); refreshUI(); });
+video.addEventListener('pause', refreshUI);
+video.addEventListener('play', () => { if (mode === 'file' && !analyzing) setStatus(isRecording ? '播放並錄製中…' : '播放中'); refreshUI(); });
 
-// ---------- 錄製 ----------
-function startRecording() {
-  if (isRecording) return;
-  const s = canvas.captureStream(30);
-  if (!recMime) recMime = pickMime();
-  try { recorder = recMime ? new MediaRecorder(s, {mimeType: recMime, videoBitsPerSecond: 8e6}) : new MediaRecorder(s); }
-  catch (e) { recorder = new MediaRecorder(s); recMime = recorder.mimeType || ''; }
-  chunks = []; poseLog = []; isRecording = true; $('btnExportCSV').disabled = true;
-  recorder.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
-  recorder.onstop = () => {
-    const mime = recMime || recorder.mimeType || 'video/webm', ext = mime.includes('mp4') ? 'mp4' : 'webm', st = stamp();
-    download(new Blob(chunks, {type: mime}), `${srcBase}_${st}.${ext}`);
-    if (poseLog.length) { download(makeCSV(), `${srcBase}_${st}_landmarks.csv`); $('btnExportCSV').disabled = false; $('recInfo').textContent = `已儲存影片（${ext.toUpperCase()}）與 CSV（${poseLog.length} 幀）。`; }
-    else { $('btnExportCSV').disabled = true; $('recInfo').textContent = `已儲存影片（${ext.toUpperCase()}）。純錄影模式或沒偵測到人時不產生 CSV。`; }
-    $('btnRecStart').disabled = !mode; $('btnRecStop').disabled = true; $('btnRecStart').classList.remove('rec-on'); isRecording = false;
-  };
-  recorder.start(200);
-  $('btnRecStart').disabled = true; $('btnRecStop').disabled = false; $('btnRecStart').classList.add('rec-on');
-  $('recInfo').textContent = `錄製中…（格式：${recMime || recorder.mimeType || '自動'}）`;
+// ================= 播放控制 =================
+async function togglePlay() {
+  if (mode !== 'file' || analyzing) return;
+  if (video.paused) { if (video.ended || video.currentTime >= video.duration - 0.01) { video.currentTime = 0; await once(video, 'seeked', 2000); } video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); }
+  else { video.pause(); if (isRecording && recKind === 'file') stopRecording(); }
+  refreshUI();
 }
-function stopRecording() {
-  if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (e) {} }
-  isRecording = false;
-}
+$('btnPlay').onclick = togglePlay;
+$('btnRestart').onclick = async () => { if (mode !== 'file' || analyzing) return; if (isRecording) stopRecording(); video.currentTime = 0; await once(video, 'seeked', 2000); video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); refreshUI(); };
+$('seek').addEventListener('input', () => { if (mode !== 'file' || analyzing) return; seeking = true; if (isRecording) stopRecording(); video.pause(); video.currentTime = +$('seek').value / 1000 * (video.duration || 0); });
+$('seek').addEventListener('change', () => { seeking = false; });
+$('speed').addEventListener('change', () => { video.playbackRate = +$('speed').value; });
 
-// ---------- 事件 ----------
+// ================= 事件 =================
 $('btnCam').onclick = () => enterCamera();
-$('btnStopCam').onclick = () => stopAll(true);
+$('btnStopCam').onclick = () => { stopEverything(); ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, canvas.width, canvas.height); $('empty').style.display = ''; $('sourceName').textContent = '未選擇來源'; setStatus('就緒'); refreshUI(); };
 $('btnFlip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; enterCamera(); };
-$('filePick').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await loadFile(f); });
+$('filePick').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await loadVideo(f, f.name); });
 $('modelRow').addEventListener('change', async e => {
   if (e.target.name !== 'model') return;
-  model = e.target.value; numPoses = Math.max(1, Math.min(4, parseInt($('numPoses').value || '1', 10)));
-  await initLandmarker();
-  setStatus(model === 'none' ? '已切換為純錄影（不使用模型）' : `模型已切換：${model}`);
+  model = e.target.value; await initLandmarker();
+  if (mode === 'file' && model !== 'none' && $('chkFrame').checked) analyzeFile();
 });
-$('numPoses').addEventListener('change', async () => { numPoses = Math.max(1, Math.min(4, parseInt($('numPoses').value || '1', 10))); if (model !== 'none') await initLandmarker(); });
-$('chkFrameLock').addEventListener('change', async () => {
-  frameLock = $('chkFrameLock').checked; updateModeLabel();
-  if (mode !== 'file') return;
-  loopToken++;
-  if (frameLock) { setStatus(`逐幀鎖定分析中（FPS=${+$('fpsHint').value || 30}，模型：${model}）`); await startLoopFrameLocked(); }
-  else { setStatus(`分析中（模型：${model}）`); await video.play().catch(() => {}); startLoopRealtime(); }
-});
-$('btnRecStart').onclick = startRecording;
-$('btnRecStop').onclick = stopRecording;
-$('btnExportCSV').onclick = () => { if (!poseLog.length) { alert('目前沒有可以下載的 CSV（純錄影或沒偵測到人）。'); return; } download(makeCSV(), `${srcBase}_${stamp()}_landmarks.csv`); };
+$('numPoses').addEventListener('change', async () => { numPoses = Math.max(1, Math.min(4, parseInt($('numPoses').value || '1', 10))); if (model !== 'none') { await initLandmarker(); if (mode === 'file' && cache) analyzeFile(); } });
+$('smooth').addEventListener('change', () => { applySmooth(); if (cache && cache.info) setStatus(`平滑已更新：修正左右 ${cache.info.swaps}、去除跳點 ${cache.info.spikes}、補點 ${cache.info.filled}`); else if (cache) setStatus('顯示原始骨架（沒有平滑）'); });
+$('chkFrame').addEventListener('change', () => { if (mode === 'file') { if ($('chkFrame').checked && model !== 'none') analyzeFile(); else { cache = null; startLoopRealtime(); refreshUI(); } } });
+$('btnRecStart').onclick = () => { if (mode === 'file') startFileRecording(); else startRecording('camera'); };
+$('btnRecStop').onclick = () => { stopRecording(); if (mode === 'file') video.pause(); };
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input[type=number]')) return;
-  if (e.key.toLowerCase() === 'r') { if (!$('btnRecStart').disabled) startRecording(); else if (!$('btnRecStop').disabled) stopRecording(); }
+  if (e.target.matches('input[type=number],select')) return;
+  if (e.key.toLowerCase() === 'r') { if (isRecording) $('btnRecStop').click(); else if (!$('btnRecStart').disabled) $('btnRecStart').click(); }
+  else if (e.key === ' ' && mode === 'file') { e.preventDefault(); togglePlay(); }
 });
 
-recMime = pickMime(); refreshUI();
+refreshUI();
 canvas.width = 1280; canvas.height = 720; ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, 1280, 720);
+setTimeout(() => initLandmarker(), 800);
 </script>
 </body>
 </html>
