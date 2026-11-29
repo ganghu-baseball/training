@@ -43,6 +43,7 @@ button.warn{background:#3a2616;border-color:#6b4a2b;color:#ffd9b0}
 button.rec-on{background:#b3261e;border-color:#b3261e;color:#fff}
 .file-btn input{display:none}
 .hintline{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.6}
+.hintline.err{color:#ff9b9b}
 .meter{height:6px;background:#0e1530;border:1px solid var(--border);border-radius:4px;overflow:hidden;margin-top:10px}
 .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--good),var(--accent));transition:width .15s}
 .media-wrap{position:relative;width:100%;height:calc(100vh - 220px);min-height:280px;border-radius:12px;overflow:hidden;background:#05070f;display:flex;align-items:center;justify-content:center}
@@ -101,11 +102,12 @@ a{color:var(--accent)}
    <span class="hint">影片檔分析</span>
    <label><input id="chkFrame" type="checkbox" checked> 逐幀分析（每一幀都算，建議）</label>
    <div class="row">
-    <label>每秒幀數 <input id="fpsBox" type="number" value="30" min="1" max="240" step="any"></label>
+    <label>每秒幀數 <input id="fpsBox" type="number" value="30" min="1" max="2000" step="any"></label>
+    <label>拍攝方式 <select id="capMode"><option value="auto" selected>自動判斷</option><option value="0">一般速度</option><option value="120">慢動作 120</option><option value="240">慢動作 240</option><option value="480">慢動作 480</option><option value="960">慢動作 960</option></select></label>
     <label>平滑 <select id="smooth"><option value="0">關閉（原始）</option><option value="12">輕</option><option value="8" selected>中</option><option value="5">重</option></select></label>
     <button id="btnReAna" disabled>重新分析</button>
    </div>
-   <div class="hintline">逐幀分析：先一幀一幀算完骨架再播放，不會因為手機算不及而漏幀、跟丟人。每秒幀數會自動讀影片檔。<br>平滑：修正左右手腳認反、去掉突然跳走的點、補短暫被擋住的空缺，再用零延遲濾波讓線條穩定；動作很快（揮棒、投球）用「輕」，慢的動作用「中」或「重」。改平滑不用重新分析。</div>
+   <div class="hintline">逐幀分析：先一幀一幀算完骨架再播放，不會因為手機算不及而漏幀、跟丟人。每秒幀數會自動讀影片檔；手機慢動作（iPhone、Android）會自動判斷，CSV 的時間照拍攝當下換算。<br>平滑：修正左右手腳認反、去掉突然跳走的點、補短暫被擋住的空缺，再用零延遲濾波讓線條穩定；動作很快（揮棒、投球）用「輕」，慢的動作用「中」或「重」。改平滑不用重新分析。</div>
   </div>
 
   <div class="seg">
@@ -122,17 +124,18 @@ a{color:var(--accent)}
     <button id="btnRecStart" class="good" disabled>開始錄製</button>
     <button id="btnRecStop" class="warn" disabled>停止錄製</button>
    </div>
-   <div id="recInfo" class="hintline">影片檔：分析完會自動從頭播一次並錄下來；想再錄一次，按「開始錄製」就會從頭再播。攝影機：按開始、停止。</div>
+   <div id="recInfo" class="hintline">影片檔：分析完會直接做好骨架影片和 CSV（不用等它播完）。攝影機：按開始、停止。</div>
    <div class="meter"><i id="meter"></i></div>
    <div class="outbox" id="outbox">
     <b>✓ 檔案好了</b><span class="hintline" id="outInfo" style="display:block;margin-top:2px"></span>
     <div class="btnrow">
      <button id="dlVideo" class="primary">下載影片</button>
      <button id="dlCSV" class="primary">下載 CSV</button>
-     <button id="btnShare" style="display:none">分享／存到手機</button>
+     <button id="dlRaw" style="display:none">下載原始影片</button>
+     <button id="btnShare" style="display:none">影片和 CSV 一起分享</button>
      <button id="btnRawAna" style="display:none">精準分析剛錄的原始影片</button>
     </div>
-    <div class="hintline">iPhone：按「分享／存到手機」可以存到相簿、檔案或傳 LINE。CSV 可以拿到 <a href="player.html">骨架播放器</a>、<a href="compare.html">動作疊圖比對</a> 用。</div>
+    <div class="hintline">iPhone：按「下載影片」會跳出分享選單，選「儲存影片」就存到相簿，也可以存到檔案或傳 LINE。「下載原始影片」是沒有畫骨架的鏡頭原始畫面。CSV 可以拿到 <a href="player.html">骨架播放器</a>、<a href="compare.html">動作疊圖比對</a> 用。</div>
    </div>
   </div>
  </section>
@@ -160,6 +163,7 @@ a{color:var(--accent)}
 
 <script type="module">
 import {PoseLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13";
+import {mp4Info, wcSupport, decodeFrames, drawRotated, pickEncoder, mp4Encoder, saveBlob, IOS} from "../assets/vframes.js?v=20261130";
 
 const $ = id => document.getElementById(id);
 const video = $('video'), canvas = $('stage'), ctx = canvas.getContext('2d');
@@ -170,58 +174,64 @@ const MODEL_URLS = {
 };
 const LM_NAMES = ['nose','left_eye_inner','left_eye','left_eye_outer','right_eye_inner','right_eye','right_eye_outer','left_ear','right_ear','left_mouth','right_mouth','left_shoulder','right_shoulder','left_elbow','right_elbow','left_wrist','right_wrist','left_pinky','right_pinky','left_index','right_index','left_thumb','right_thumb','left_hip','right_hip','left_knee','right_knee','left_ankle','right_ankle','left_heel','right_heel','left_foot_index','right_foot_index'];
 const CONN = PoseLandmarker.POSE_CONNECTIONS;
-const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const HAS_RVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 
 let fileset = null, landmarker = null, lmKey = '', loading = null;
 let model = 'full', numPoses = 1, mode = null, facing = 'environment', stream = null, camFps = 0;
-let loopToken = 0, lastTs = 0, anaToken = 0, analyzing = false;
-let cache = null, srcFrames = 0, srcBase = 'video';
+let loopToken = 0, lastTs = 0, anaToken = 0, analyzing = false, loadTok = 0;
+let cache = null, srcBase = 'video', curFile = null;
 let recorder = null, rawRecorder = null, curJob = null, isRecording = false, recKind = null, poseLog = [];
 let out = {video: null, vname: '', raw: null, rname: '', csvFrom: null, log: [], st: ''};
+// 影片檔的表（每一幀的時間、慢動作）、WebCodecs 解碼設定
+let vinfo = null, ft = null, ftOff = 0, wcCfg = null, fk = 1, building = false;
+const fcv = document.createElement('canvas'), fctx = fcv.getContext('2d');           // 解碼出來的一幀（照顯示方向，長邊最多 1920）
+const ecv = document.createElement('canvas'), ectx = ecv.getContext('2d');           // 匯出影片用
+const thumb = document.createElement('canvas'), tctx = thumb.getContext('2d', {willReadFrequently: true}); thumb.width = 32; thumb.height = 18;
 
 const setStatus = s => { $('status').textContent = s; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; };
 const nextTs = t => (lastTs = Math.max(lastTs + 1, t));
 const once = (el, ev, ms = 4000) => new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; el.addEventListener(ev, f, {once: true}); setTimeout(f, ms); });
+const nextFrame = () => Promise.race([new Promise(r => requestAnimationFrame(() => r())), sleep(80)]);
 const median = a => { const b = Array.from(a).filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function pickMime() {
   for (const m of ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
     if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
-function download(blob, name) {  // 網址留著不馬上收回：iPhone 會先跳確認視窗
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000);
-}
+/* iPhone 跳分享選單（可以「儲存影片」到相簿、存到檔案、傳 LINE）；其他裝置直接下載，網址 10 分鐘後才收回（大檔案才不會下載到一半失敗） */
+const download = (blob, name) => saveBlob(blob, name);
 function updateModeLabel() { $('modeLabel').textContent = `${mode || 'none'} / ${model}${mode === 'file' && cache ? ' / 逐幀' : ''}${mode === 'file' && cache && +$('smooth').value ? ' / 平滑' : ''}`; }
 
 // ================= 模型 =================
-async function initLandmarker() {
+async function initLandmarker(quiet = false) {  // quiet：開網頁時背景先載，不要蓋掉畫面上的狀態
   if (model === 'none') { if (landmarker) { try { landmarker.close(); } catch (e) {} landmarker = null; lmKey = ''; } setStatus('不使用模型（純錄影模式）'); refreshUI(); return; }
   if (landmarker && lmKey === model + numPoses) { refreshUI(); return; }
   if (loading && loading.key === model + numPoses) { await loading.job.catch(() => {}); refreshUI(); return; }
   if (landmarker) { try { landmarker.close(); } catch (e) {} landmarker = null; lmKey = ''; }
   const key = model + numPoses, job = (async () => {
-    if (!fileset) { setStatus('下載 WASM…'); fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13/wasm"); }
-    setStatus(`載入模型…（${model}）`);
+    if (!fileset) { if (!quiet) setStatus('下載 WASM…'); fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.13/wasm"); }
+    if (!quiet) setStatus(`載入模型…（${model}）`);
     const opt = d => ({baseOptions: {modelAssetPath: MODEL_URLS[model], delegate: d}, runningMode: 'VIDEO', numPoses,
       minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5, outputSegmentationMasks: false});
     try { return await PoseLandmarker.createFromOptions(fileset, opt('GPU')); } catch (e) { return await PoseLandmarker.createFromOptions(fileset, opt('CPU')); }
   })();
   loading = {key, job};
-  try { const lm = await job; if (loading && loading.job === job) { landmarker = lm; lmKey = key; setStatus(`模型已載入：${model}`); } else lm.close(); }
+  try { const lm = await job; if (loading && loading.job === job) { landmarker = lm; lmKey = key; if (!quiet && !analyzing && !building) setStatus(`模型已載入：${model}`); } else lm.close(); }
   catch (e) { setStatus('模型載入失敗：' + e.message); }
   if (loading && loading.job === job) loading = null;
   refreshUI();
 }
 function refreshUI() {
-  const noModel = model === 'none';
-  for (const id of ['chkLandmarks', 'chkConnectors', 'numPoses', 'chkFrame', 'fpsBox', 'smooth']) $(id).disabled = noModel;
-  const file = mode === 'file' && !analyzing;
+  const noModel = model === 'none', busy = analyzing || building;
+  for (const id of ['chkLandmarks', 'chkConnectors', 'numPoses', 'chkFrame', 'fpsBox', 'smooth', 'capMode']) $(id).disabled = noModel;
+  const file = mode === 'file' && !busy;
   $('btnPlay').disabled = !file; $('btnRestart').disabled = !file; $('seek').disabled = !file;
-  $('btnReAna').disabled = !(mode === 'file' && !noModel && !analyzing);
-  $('btnRecStart').disabled = !mode || analyzing || isRecording; $('btnRecStop').disabled = !isRecording;
+  $('btnReAna').disabled = !(mode === 'file' && !noModel && !busy);
+  $('btnRecStart').disabled = !mode || busy || isRecording; $('btnRecStop').disabled = !isRecording;
+  $('btnRecStart').textContent = mode === 'file' && cache ? '重做骨架影片' : '開始錄製';
   $('btnPlay').textContent = video.paused ? '▶ 播放' : '❚❚ 暫停';
   updateModeLabel();
 }
@@ -231,10 +241,10 @@ function fitCanvas() {
   const W = video.videoWidth, H = video.videoHeight;
   if (W && H && (canvas.width !== W || canvas.height !== H)) { canvas.width = W; canvas.height = H; }
 }
-function drawFrame() {
+function drawFrame(src = video) {
   ctx.save();
   if ($('chkMirror').checked) { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 }
 // persons: [[{x,y}|null × 33], ...]（0～1 的比例座標）
@@ -301,72 +311,129 @@ function smoothPerson0(raw, W, H, fs, fc) {
 function applySmooth() {
   if (!cache) return;
   const fc = +$('smooth').value;
-  if (fc > 0) { const r = smoothPerson0(cache.raw, cache.W, cache.H, cache.fps, fc); cache.sm = r.res; cache.info = r.info; }
+  // 濾波照拍攝當下的幀數算（慢動作影片一秒有 240 幀）
+  if (fc > 0) { const r = smoothPerson0(cache.raw, cache.W, cache.H, cache.fsr || cache.fps, fc); cache.sm = r.res; cache.info = r.info; }
   else { cache.sm = cache.raw.map(ps => ps[0] ? ps[0].map(p => p ? {x: p.x, y: p.y} : null) : null); cache.info = null; }
+  cache.ver = (cache.ver || 0) + 1;
   updateModeLabel();
 }
 function cachedPersons(i) { if (!cache || i < 0) return []; const ps = cache.raw[i] || []; return [cache.sm[i], ...ps.slice(1)].filter(Boolean); }
 
-// ================= 影片幀數（直接讀 MP4／MOV 的時間表） =================
-async function mp4Info(file) {
-  const rd = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
-  const str = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-  let off = 0, moov = null;
-  for (let g = 0; off < file.size && g < 200; g++) {
-    const h = await rd(off, 16); if (h.byteLength < 8) break;
-    let size = h.getUint32(0); const type = str(h, 4);
-    if (size === 1) size = Number(h.getBigUint64(8)); else if (size === 0) size = file.size - off;
-    if (size < 8) break;
-    if (type === 'moov') { moov = await rd(off, Math.min(size, 64e6)); break; }
-    off += size;
-  }
-  if (!moov) return null;
-  const tracks = [];
-  const walk = (dv, s, e, t) => {
-    let o = s;
-    while (o + 8 <= e) {
-      let size = dv.getUint32(o); const type = str(dv, o + 4), hd = size === 1 ? 16 : 8;
-      if (size === 1) size = Number(dv.getBigUint64(o + 8)); if (size < 8 || o + size > e) break;
-      const p = o + hd;
-      if (type === 'trak') { const n = {}; tracks.push(n); walk(dv, p, o + size, n); }
-      else if (['mdia', 'minf', 'stbl'].includes(type)) walk(dv, p, o + size, t);
-      else if (type === 'hdlr' && t && !t.h) t.h = str(dv, p + 8);   // MOV 的 minf 裡還有一個 hdlr，只認第一個
-      else if (type === 'mdhd' && t) t.ts = dv.getUint8(p) === 1 ? dv.getUint32(p + 20) : dv.getUint32(p + 12);
-      else if (type === 'stts' && t) { const n = dv.getUint32(p + 4), en = []; for (let i = 0; i < n && p + 16 + i * 8 <= o + size; i++) en.push([dv.getUint32(p + 8 + i * 8), dv.getUint32(p + 12 + i * 8)]); t.stts = en; }
-      o += size;
+
+// ================= 影片幀數、慢動作 =================
+/* 拍攝時每秒幾幀：「自動判斷」用檔案裡讀到的（iPhone 慢動作匯出、Android 慢動作），手動選就照選的。CSV 的時間和平滑都照這個算 */
+function capFps() {
+  const f = +$('fpsBox').value || 30, m = $('capMode').value, c = m === 'auto' ? (vinfo && vinfo.capFps) || 0 : +m;
+  return c && (c > f * 1.2 || (m === 'auto' && vinfo && vinfo.capHow === 'vfr')) ? c : f;
+}
+/* 第 i 幀在影片時間軸上的位置（幀的中間點）。有檔案的時間表就照表，幀率會變的影片也對得上 */
+const frameT = i => { const f = +$('fpsBox').value || 30; if (!ft) return (i + 0.3) / f; i = Math.max(0, Math.min(ft.length - 2, i)); return (ft[i] + ft[i + 1]) / 2 + ftOff; };
+function timeToIdx(t) {
+  if (!ft) return Math.floor(t * (cache ? cache.fps : +$('fpsBox').value || 30) + 0.01);
+  t -= ftOff; let lo = 0, hi = ft.length - 2;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ft[m] <= t + 1e-4) lo = m; else hi = m - 1; }
+  return lo;
+}
+const tOf = i => ft ? ft[Math.max(0, Math.min(ft.length - 1, i))] : i / (cache ? cache.fps : +$('fpsBox').value || 30);
+async function seekTo(t, ms = 3000) {
+  t = Math.max(0, Math.min(t, (video.duration || 0) - 1e-4));
+  if (Math.abs(video.currentTime - t) < 1e-6 && video.readyState >= 2) return;
+  video.currentTime = t; await once(video, 'seeked', ms);
+}
+/* WebCodecs 依序解碼第 from～to 幀，畫到 fcv（照影片顯示方向）再交給 cb */
+const wcFrames = (from, to, step, alive, cb) => decodeFrames({file: curFile, info: vinfo, cfg: wcCfg, from, to, step, alive,
+  draw: f => drawRotated(fctx, f, fcv.width, fcv.height, vinfo.rot), use: i => cb(i, fcv)});
+/* WebCodecs 解出來的一幀跟影片播放的同一幀比一次（方向、有沒有真的畫出來），對不上就不用 WebCodecs */
+async function wcCheck(lt) {
+  if (!wcCfg || !ft) return;
+  const k = Math.min(ft.length - 2, Math.floor((ft.length - 1) / 3)), n = 32 * 18;
+  const lum = d => { const a = new Float64Array(n); for (let j = 0; j < n; j++) a[j] = d[j*4+3] ? .299 * d[j*4] + .587 * d[j*4+1] + .114 * d[j*4+2] : NaN; return a; };
+  let A = null, ok = false;
+  try {
+    fctx.clearRect(0, 0, fcv.width, fcv.height);
+    await wcFrames(k, k, 1, () => lt === loadTok, async () => { tctx.clearRect(0, 0, 32, 18); tctx.drawImage(fcv, 0, 0, 32, 18); A = lum(tctx.getImageData(0, 0, 32, 18).data); });
+    if (A && lt === loadTok) {
+      await seekTo(frameT(k), 10000); await nextFrame();
+      tctx.drawImage(video, 0, 0, 32, 18); const B = lum(tctx.getImageData(0, 0, 32, 18).data);
+      const ma = A.reduce((s, x) => s + x, 0) / n, mb = B.reduce((s, x) => s + x, 0) / n;
+      let sab = 0, saa = 0, sbb = 0; for (let j = 0; j < n; j++) { const x = A[j] - ma, y = B[j] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+      const sa = Math.sqrt(saa / n), sb = Math.sqrt(sbb / n), r = sab / Math.sqrt(saa * sbb);
+      ok = Number.isFinite(ma) && (sa < 4 && sb < 4 ? Math.abs(ma - mb) < 40 : r > 0.8);
+      if (!ok) console.warn('WebCodecs 解出的畫面跟影片對不上，改用跳轉', {r, ma, mb});
     }
-  };
-  walk(moov, 8, moov.byteLength, null);
-  const v = tracks.find(t => t.h === 'vide' && t.ts && t.stts && t.stts.length);
-  if (!v) return null;
-  const frames = v.stts.reduce((s, e) => s + e[0], 0), main = v.stts.reduce((a, e) => e[0] > a[0] ? e : a);
-  return {fps: v.ts / main[1], frames};
+  } catch (e) { console.warn('WebCodecs 不能用，改用跳轉', e); }
+  if (!ok && lt === loadTok) wcCfg = null;
+}
+/* 確認瀏覽器的影片時間跟檔案裡的時間對得上（B 幀延遲各瀏覽器處理不一樣）：跳到第 3 幀看實際顯示哪一個時間 */
+async function calibrate() {
+  ftOff = 0;
+  if (!ft || ft.length < 8 || !HAS_RVFC) return;
+  const k = 3, t = frameT(k);
+  if (Math.abs(video.currentTime - t) < 1e-6) await seekTo(frameT(0));
+  await nextFrame(); await sleep(50);
+  const m = await new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    video.requestVideoFrameCallback((now, md) => fin(md.mediaTime));
+    seekTo(t, 3000).then(() => setTimeout(() => fin(null), 500));
+  });
+  if (m == null || !Number.isFinite(m)) return;
+  const tol = Math.min(ft[k + 1] - ft[k], ft[k] - ft[k - 1]) * 0.4;
+  if (Math.abs(m - ft[k]) < tol) return;
+  for (const o of [-ft[0], ft[0]]) { const j = timeToIdx(t - o); if (Math.abs(ft[j] + o - m) < tol) { ftOff = o; vinfo.off = o; return; } }
+}
+function srcLine(name) {
+  const f = +$('fpsBox').value || 30, c = capFps(), auto = $('capMode').value === 'auto';
+  const slow = c > f * 1.2 ? `慢動作：拍攝每秒 ${Math.round(c)} 幀（${auto ? '自動判斷' : '手動設定'}），影片每秒 ${Math.round(f)} 幀播放`
+    : auto && vinfo && vinfo.capHow === 'vfr' ? `慢動作：拍攝每秒 ${Math.round(c)} 幀（自動判斷）` : `每秒 ${Math.round(f)} 幀`;
+  return `${name}（${slow}、${(video.duration || 0).toFixed(2)} 秒）`;
 }
 
 // ================= 即時迴圈（攝影機；或影片檔沒勾逐幀分析） =================
+/* 只在影片／鏡頭有新畫面時才偵測、才畫：原本跟著螢幕更新跑，120Hz 的 iPhone 一秒偵測 120 次（很多是同一個畫面），
+   手機很快發燙降速，二三十秒後骨架就開始卡。偵測跟不上就跳過幾幀；攝影機一秒最多 30 次 */
+let vfNew = false, vfTok = 0, detAvg = 12, lastDet = -1e9, lastPersons = [], lastPaint = -1e9;
+function watchFrames() {
+  if (!HAS_RVFC) return;
+  const my = ++vfTok;
+  const cb = () => { if (my !== vfTok) return; vfNew = true; video.requestVideoFrameCallback(cb); };
+  video.requestVideoFrameCallback(cb);
+}
+video.addEventListener('play', watchFrames);
 function startLoopRealtime() {
-  const my = ++loopToken;
+  const my = ++loopToken; detAvg = 12; lastDet = -1e9; lastPersons = []; vfNew = true; watchFrames();
   const step = now => {
     if (my !== loopToken) return;
-    if (video.readyState >= 2 && !(mode === 'file' && video.paused)) {
-      fitCanvas(); drawFrame();
-      let r = null; if (landmarker) { try { r = landmarker.detectForVideo(video, nextTs(now)); } catch (e) {} }
-      const ps = toPersons(r); drawPersons(ps);
-      if (isRecording && ps[0]) poseLog.push({t: Math.round(mode === 'file' ? video.currentTime * 1000 : now), p: ps[0]});
-      meterTick(now); if (mode === 'file') updateTime();
-    }
     requestAnimationFrame(step);
+    if (video.readyState < 2 || (mode === 'file' && video.paused)) return;
+    const fresh = HAS_RVFC ? vfNew : now - lastPaint >= 1000 / 30;
+    if (!fresh) return;
+    vfNew = false; lastPaint = now;
+    fitCanvas(); drawFrame();
+    const gap = Math.max(detAvg * 1.3, mode === 'camera' ? 1000 / 30 - 3 : 0);
+    if (landmarker && now - lastDet >= gap) {
+      const t0 = performance.now(); let r = null;
+      try { r = landmarker.detectForVideo(video, nextTs(now)); } catch (e) {}
+      detAvg = detAvg * 0.85 + (performance.now() - t0) * 0.15; lastDet = now;
+      lastPersons = toPersons(r);
+      if (isRecording && lastPersons[0]) poseLog.push({t: Math.round(mode === 'file' ? video.currentTime * 1000 : now), p: lastPersons[0]});
+    }
+    drawPersons(lastPersons);
+    meterTick(now); if (mode === 'file') updateTime();
   };
   requestAnimationFrame(step);
 }
 // ================= 播放迴圈（影片檔已逐幀分析：用算好的骨架） =================
-const idxNow = () => cache ? Math.max(0, Math.min(cache.N - 1, Math.floor(video.currentTime * cache.fps + 0.01))) : -1;
+const idxNow = () => cache ? Math.max(0, Math.min(cache.N - 1, timeToIdx(video.currentTime))) : -1;
+let paintKey = '';
 function startLoopCached() {
-  const my = ++loopToken;
+  const my = ++loopToken; paintKey = '';
   const step = now => {
     if (my !== loopToken) return;
-    if (video.readyState >= 2) { fitCanvas(); drawFrame(); drawPersons(cachedPersons(idxNow())); updateTime(); if (!video.paused) meterTick(now); }
     requestAnimationFrame(step);
+    if (video.readyState < 2) return;
+    const i = idxNow(), key = i + '|' + $('chkMirror').checked + $('chkLandmarks').checked + $('chkConnectors').checked + (cache && cache.sm ? cache.ver : '') + canvas.width;
+    if (key !== paintKey) { paintKey = key; fitCanvas(); drawFrame(); drawPersons(cachedPersons(i)); }
+    updateTime(); if (!video.paused) meterTick(now);
   };
   requestAnimationFrame(step);
 }
@@ -382,34 +449,93 @@ function updateTime() {
 async function analyzeFile() {
   if (isRecording) stopRecording(true);
   const my = ++anaToken; ++loopToken;
-  cache = null; analyzing = true; refreshUI(); video.pause();
+  cache = null; analyzing = true; refreshUI(); video.pause(); $('outbox').classList.remove('on');
   await initLandmarker(); if (my !== anaToken) return;
   if (!landmarker) { analyzing = false; refreshUI(); return; }
-  const fps = Math.max(1, Math.min(240, +$('fpsBox').value || 30)), dur = video.duration || 0;
-  const N = srcFrames && Math.abs(srcFrames / fps - dur) < 0.5 ? srcFrames : Math.max(1, Math.floor(dur * fps + 1e-6));
+  const fps = Math.max(1, Math.min(2000, +$('fpsBox').value || 30)), dur = video.duration || 0;
+  ft = vinfo && Math.abs(fps - vinfo.fps) < 0.01 ? vinfo.ft : null; ftOff = ft ? vinfo.off || 0 : 0;
+  const N = ft ? ft.length - 1 : Math.max(1, Math.floor(dur * fps + 1e-6)), fsr = capFps();
   fitCanvas(); const W = canvas.width, H = canvas.height;
-  const raw = new Array(N), base = lastTs + 1000, t0 = performance.now();
-  $('busy').style.display = 'block'; $('busyBar').style.width = '0%';
-  for (let i = 0; i < N; i++) {
-    if (my !== anaToken) return;
-    video.currentTime = Math.min((i + 0.3) / fps, Math.max(0, dur - 0.001)); await once(video, 'seeked', 3000);
-    await Promise.race([new Promise(r => requestAnimationFrame(() => r())), sleep(60)]);
-    if (my !== anaToken) return;
-    fitCanvas(); drawFrame();
-    let r = null; try { r = landmarker.detectForVideo(video, nextTs(base + i / fps * 1000)); } catch (e) {}
-    raw[i] = toPersons(r); drawPersons(raw[i]);
-    if (i % 3 === 0 || i === N - 1) { const el = (performance.now() - t0) / 1000; $('busyBar').style.width = ((i + 1) / N * 100).toFixed(1) + '%'; $('busyTxt').textContent = `逐幀分析中（${model}）${i + 1}／${N} 幀，約剩 ${Math.ceil(el / (i + 1) * (N - i - 1))} 秒`; }
+  const raw = Array.from({length: N}, () => []), alive = () => my === anaToken;
+  let base = lastTs + 1000, cnt = 0, t0 = performance.now();
+  $('busy').style.display = 'block'; $('busyBar').style.width = '0%'; $('busyTxt').textContent = `逐幀分析中（${model}）…`;
+  // 4K 先縮到長邊 1920 再送模型：模型用不到那麼大，手機也比較不會當掉
+  const prep = src => { if (src === video && fk < 1) { fctx.drawImage(video, 0, 0, fcv.width, fcv.height); return fcv; } return src; };
+  const one = async (i, src) => {
+    drawFrame(src);
+    let r = null; try { r = landmarker.detectForVideo(prep(src), nextTs(base + i / fsr * 1000)); } catch (e) {}
+    raw[i] = toPersons(r); drawPersons(raw[i]); cnt++;
+    if (cnt % 3 === 0 || cnt === N) { const el = (performance.now() - t0) / 1000; $('busyBar').style.width = (cnt / N * 100).toFixed(1) + '%'; $('busyTxt').textContent = `逐幀分析中（${model}）${cnt}／${N} 幀，約剩 ${Math.ceil(el / cnt * (N - cnt))} 秒`; }
+    if (src !== video && cnt % 4 === 0) await nextFrame();   // 讓畫面有機會更新
+  };
+  // 能用 WebCodecs 就從檔案依序解碼（快很多、每一幀都對）；不行或解到一半壞掉，改回一幀一幀跳轉
+  let useWC = !!(wcCfg && ft && curFile);
+  if (useWC) {
+    let why = '';
+    try { const got = await wcFrames(0, N - 1, 1, alive, one); if (alive() && got < N * 0.9) why = `只解出 ${got}／${N} 幀`; } catch (e) { why = (e && e.message) || String(e); }
+    if (!alive()) return;
+    if (why) { console.warn('WebCodecs 解碼不完整，改用跳轉：', why); useWC = false; base = lastTs + 1000; cnt = 0; t0 = performance.now(); raw.forEach((_, i) => { raw[i] = []; }); }
   }
-  cache = {fps, N, W, H, raw}; applySmooth();
+  if (!useWC) for (let i = 0; i < N; i++) {
+    if (!alive()) return;
+    await seekTo(frameT(i), 10000); await nextFrame();
+    if (!alive()) return;
+    await one(i, video);
+  }
+  if (!alive()) return;
+  cache = {fps, fsr, N, W, H, raw, ver: 0}; applySmooth();
   analyzing = false; $('busy').style.display = 'none';
   const got = raw.filter(p => p.length).length;
   setStatus(`分析完成：${N} 幀，${got} 幀有抓到人${cache.info ? `；修正左右 ${cache.info.swaps}、去除跳點 ${cache.info.spikes}、補點 ${cache.info.filled}` : ''}`);
-  video.currentTime = 0; await once(video, 'seeked', 2000);
+  await seekTo(frameT(0), 2000);
   startLoopCached(); refreshUI();
-  await startFileRecording();   // 跟原版一樣：載入就錄一次（這裡是分析完從頭播一次）
+  await makeFileVideo();
 }
-$('btnCancel').onclick = () => { anaToken++; analyzing = false; $('busy').style.display = 'none'; setStatus('已取消分析'); cache = null; startLoopRealtime(); refreshUI(); };
+$('btnCancel').onclick = () => { anaToken++; analyzing = false; building = false; $('busy').style.display = 'none'; setStatus('已取消'); if (mode === 'file' && !cache) startLoopRealtime(); refreshUI(); };
 $('btnReAna').onclick = () => { if (mode === 'file') analyzeFile(); };
+
+// ================= 影片檔：做骨架影片（不用即時播放錄影） =================
+/* 瀏覽器支援 WebCodecs 就一幀一幀畫好直接編成 MP4：不必把影片播一遍、不會掉幀、比較快，慢動作也一幀不少。
+   不支援才用舊方法：從頭播一次、把畫面錄下來 */
+async function makeFileVideo() {
+  if (mode !== 'file' || !cache || isRecording || analyzing || building) return;
+  const my = ++anaToken, sp = +$('speed').value || 1, N = cache.N, alive = () => my === anaToken && building;
+  const k = Math.min(1, 1920 / Math.max(canvas.width, canvas.height)), W = Math.max(2, Math.round(canvas.width * k / 2) * 2), H = Math.max(2, Math.round(canvas.height * k / 2) * 2);
+  const cfg = await pickEncoder(W, H, N / Math.max(1e-3, (tOf(N) - tOf(0)) / sp));
+  if (!cfg || my !== anaToken) { if (my === anaToken) await startFileRecording(); return; }
+  building = true; ++loopToken; video.pause(); refreshUI(); ecv.width = W; ecv.height = H;
+  $('busy').style.display = 'block'; $('busyBar').style.width = '0%'; $('busyTxt').textContent = '做骨架影片…';
+  const run = async useWC => {
+    const enc = mp4Encoder(cfg); let done = 0;
+    const put = async (i, src) => {
+      drawFrame(src); drawPersons(cachedPersons(i));
+      ectx.drawImage(canvas, 0, 0, W, H);
+      await enc.add(ecv, (tOf(i) - tOf(0)) / sp * 1e6, (tOf(i + 1) - tOf(i)) / sp * 1e6);
+      if (++done % 3 === 0 || done === N) { $('busyBar').style.width = (done / N * 100).toFixed(1) + '%'; $('busyTxt').textContent = `做骨架影片 ${done}／${N} 幀`; }
+      if (done % 8 === 0) await nextFrame();
+    };
+    try {
+      if (useWC) { const got = await wcFrames(0, N - 1, 1, alive, put); if (alive() && got < N) throw new Error(`只解出 ${got}／${N} 幀`); }
+      else for (let i = 0; i < N && alive(); i++) { await seekTo(frameT(i), 10000); await nextFrame(); if (alive()) await put(i, video); }
+      if (!alive()) { enc.close(); return null; }
+      return await enc.finish();
+    } catch (e) { enc.close(); throw e; }
+  };
+  let blob = null;
+  try {
+    if (wcCfg && ft && curFile) { try { blob = await run(true); } catch (e) { console.warn('骨架影片：WebCodecs 解碼不完整，改用跳轉', e); } }
+    if (!blob && alive()) blob = await run(false);
+  } catch (e) { console.warn('骨架影片：逐幀編碼失敗，改用播放錄影', e); }
+  const ok = alive(); building = false; $('busy').style.display = 'none';
+  if (!ok) { refreshUI(); return; }
+  if (!blob) { refreshUI(); await startFileRecording(); return; }
+  const st = stamp();
+  out = {video: blob, vname: `${srcBase}_${st}.mp4`, raw: null, rname: '', csvFrom: 'cache', log: [], st};
+  await seekTo(frameT(0), 2000); startLoopCached(); refreshUI();
+  showOutbox(`骨架影片 MP4 ${(blob.size / 1048576).toFixed(1)} MB（${sp}× 速度）、CSV ${cache.N} 幀${+$('smooth').value ? '（平滑後）' : ''}`);
+  setStatus('骨架影片和 CSV 都好了');
+  if (!IOS) download(out.video, out.vname);   // 電腦和 Android 順便自動下載影片；CSV 用按鈕下載，避免瀏覽器擋第二個檔案
+}
 
 // ================= 來源 =================
 async function enterCamera() {
@@ -419,34 +545,65 @@ async function enterCamera() {
   catch (e) { setStatus('無法使用攝影機：' + e.message); return; }
   const st = stream.getVideoTracks()[0].getSettings ? stream.getVideoTracks()[0].getSettings() : {}; camFps = st.frameRate ? Math.round(st.frameRate) : 0;
   video.removeAttribute('src'); video.srcObject = stream; await video.play().catch(() => {});
-  mode = 'camera'; srcBase = 'camera'; cache = null;
-  $('sourceName').textContent = `攝影機（${facing === 'user' ? '前鏡頭' : '後鏡頭'}${camFps ? `，每秒 ${camFps} 幀` : ''}）`;
+  mode = 'camera'; srcBase = 'camera'; cache = null; vinfo = null; ft = null; ftOff = 0; wcCfg = null; curFile = null;
+  $('sourceName').textContent = `攝影機（${facing === 'user' ? '前鏡頭' : '後鏡頭'}${camFps ? `，每秒 ${camFps} 幀` : ''}）`; $('sourceName').classList.remove('err');
   $('chkMirror').checked = facing === 'user'; $('empty').style.display = 'none'; $('btnStopCam').disabled = false; $('btnFlip').disabled = false;
   setStatus(model === 'none' ? '鏡頭啟用中（不使用模型：純錄影）' : `鏡頭啟用中（模型：${model}）`);
   startLoopRealtime(); refreshUI();
 }
+const waitMeta = ms => new Promise(r => {
+  let done = false; const fin = ok => { if (done) return; done = true; video.removeEventListener('loadedmetadata', yes); video.removeEventListener('error', no); r(ok); };
+  const yes = () => fin(true), no = () => fin(false);
+  video.addEventListener('loadedmetadata', yes); video.addEventListener('error', no); setTimeout(() => fin(video.readyState >= 1), ms);
+});
+/* 影片打不開：說清楚為什麼、要怎麼辦 */
+function loadFail(name, info) {
+  mode = null; refreshUI();
+  const hevc = info && /^(hvc1|hev1|dvh1|dvhe)$/.test(info.type);
+  const msg = hevc
+    ? '這支影片是 HEVC（H.265）格式，也就是 iPhone 預設的「高效率」格式，這個瀏覽器解不開。改用 iPhone／iPad 的 Safari，或電腦上最新版的 Chrome、Edge、Safari 開這個網頁再載入；也可以在 iPhone「設定 → 相機 → 格式」改成「最相容」再拍。'
+    : '這支影片打不開：這個瀏覽器不支援它的格式，或檔案沒有傳完整。請用手機相機直接拍的 MP4／MOV 原始檔再試一次（LINE 傳過的影片會被壓縮）。';
+  setStatus('影片打不開');
+  $('sourceName').innerHTML = `<b>${esc(name)}</b>：${msg}`; $('sourceName').classList.add('err');
+  $('empty').textContent = msg; $('empty').style.display = '';
+  ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
 async function loadVideo(blob, name, fallbackFps) {
   stopEverything();
-  srcBase = name.replace(/\.[^.]+$/, '');
+  const lt = ++loadTok;
+  srcBase = name.replace(/\.[^.]+$/, ''); curFile = blob; vinfo = null; ft = null; ftOff = 0; wcCfg = null;
+  $('sourceName').textContent = name; $('sourceName').classList.remove('err'); $('empty').textContent = EMPTY_TXT; $('outbox').classList.remove('on');
+  setStatus('讀取影片…');
+  // 先讀檔案裡的表（很快）：每一幀的時間、是不是慢動作、編碼
+  let info = null; try { info = await mp4Info(blob); } catch (e) { console.warn('讀不懂影片檔的表', e); }
+  if (lt !== loadTok) return;
+  if (video.src && video.src.startsWith('blob:')) URL.revokeObjectURL(video.src);
   video.srcObject = null; video.src = URL.createObjectURL(blob); video.muted = true; video.load();
-  await once(video, 'loadedmetadata', 10000);
-  if (!isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
-  video.currentTime = 0; await once(video, 'seeked', 2000);
-  if (video.readyState < 2) await once(video, 'loadeddata', 5000);
-  if (!video.videoWidth) { setStatus('這支影片打不開，請換 MP4 或在相簿選「最相容」格式'); return; }
+  const ok = await waitMeta(15000);
+  if (lt !== loadTok) return;
+  if (ok && !isFinite(video.duration)) { video.currentTime = 1e101; await once(video, 'durationchange', 3000); }
+  if (ok) { await seekTo(0, 2000); if (video.readyState < 2) await once(video, 'loadeddata', 6000); }
+  if (lt !== loadTok) return;
+  // 有聲音但畫面解不開時（例如 HEVC），瀏覽器不一定報錯，只是寬高是 0
+  if (!ok || video.error || !video.videoWidth || !video.videoHeight) { loadFail(name, info); return; }
   mode = 'file'; $('empty').style.display = 'none'; $('btnStopCam').disabled = true; $('btnFlip').disabled = true;
-  let info = null; try { info = await mp4Info(blob); } catch (e) {}
-  srcFrames = info && info.frames ? info.frames : 0;
-  const f = info && info.fps > 5 && info.fps < 1000 ? Math.round(info.fps * 100) / 100 : fallbackFps || 30;
-  $('fpsBox').value = f;
-  $('sourceName').textContent = `${name}（每秒 ${Math.round(f)} 幀、${video.duration.toFixed(2)} 秒）`;
+  if (info && info.ft && Math.abs(info.ft[info.N] - video.duration) < Math.max(1, video.duration * 0.15)) vinfo = info;
+  fk = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight)); fcv.width = Math.max(1, Math.round(video.videoWidth * fk)); fcv.height = Math.max(1, Math.round(video.videoHeight * fk));
+  wcCfg = await wcSupport(vinfo);
+  if (lt !== loadTok) return;
+  $('fpsBox').value = vinfo && vinfo.fps > 1 && vinfo.fps < 2000 ? vinfo.fps : fallbackFps || 30;
+  ft = vinfo && Math.abs(+$('fpsBox').value - vinfo.fps) < 0.01 ? vinfo.ft : null;
+  await calibrate(); if (lt !== loadTok) return;
+  await wcCheck(lt); if (lt !== loadTok) return;
+  $('sourceName').textContent = srcLine(name);
+  await seekTo(frameT(0), 2000);
   fitCanvas(); drawFrame(); refreshUI();
   if (window.innerWidth <= 900) document.querySelector('.media-wrap').scrollIntoView({behavior: 'smooth', block: 'center'});
   if (model !== 'none' && $('chkFrame').checked) await analyzeFile();
   else { await initLandmarker(); setStatus(model === 'none' ? '純錄影（不使用模型）' : `即時分析中（模型：${model}）`); startLoopRealtime(); refreshUI(); await startFileRecording(); }
 }
 function stopEverything() {
-  anaToken++; loopToken++; analyzing = false; $('busy').style.display = 'none';
+  anaToken++; loopToken++; vfTok++; analyzing = false; building = false; $('busy').style.display = 'none';
   if (isRecording) stopRecording(true);
   if (stream) { for (const t of stream.getTracks()) try { t.stop(); } catch (e) {} stream = null; }
   try { video.pause(); } catch (e) {}
@@ -457,19 +614,20 @@ function stopEverything() {
 function startRecording(kind) {
   if (isRecording || !mode) return;
   const mime = pickMime();
-  const mk = s => { try { return mime ? new MediaRecorder(s, {mimeType: mime, videoBitsPerSecond: 8e6}) : new MediaRecorder(s); } catch (e) { return new MediaRecorder(s); } };
+  const mk = (s, bps) => { try { return mime ? new MediaRecorder(s, {mimeType: mime, videoBitsPerSecond: bps}) : new MediaRecorder(s); } catch (e) { return new MediaRecorder(s); } };
   // 每一次錄製用自己的資料，不會跟下一次搞混
-  const job = {chunks: [], raw: [], silent: false, log: []};
+  const job = {chunks: [], raw: [], silent: false, log: [], t0: Date.now()};
   poseLog = job.log; recKind = kind; curJob = job;
-  recorder = mk(canvas.captureStream(30));
+  recorder = mk(canvas.captureStream(30), 5e6);   // 有骨架的畫面
   recorder.ondataavailable = ev => { if (ev.data && ev.data.size) job.chunks.push(ev.data); };
   rawRecorder = null;
-  if (kind === 'camera' && stream) { rawRecorder = mk(stream); rawRecorder.ondataavailable = ev => { if (ev.data && ev.data.size) job.raw.push(ev.data); }; }
+  if (kind === 'camera' && stream) { rawRecorder = mk(stream, 6e6); rawRecorder.ondataavailable = ev => { if (ev.data && ev.data.size) job.raw.push(ev.data); }; }
   const rec = recorder, raw = rawRecorder;
   Promise.all([new Promise(r => rec.onstop = r), raw ? new Promise(r => raw.onstop = r) : Promise.resolve()]).then(() => finishRecording(rec, job));
-  rec.start(200); if (raw) raw.start(200);
+  rec.start(1000); if (raw) raw.start(1000);
   isRecording = true; $('btnRecStart').classList.add('rec-on'); $('outbox').classList.remove('on');
-  $('recInfo').textContent = '錄製中…'; refreshUI();
+  const tick = () => { if (curJob !== job || !isRecording) return; const s = Math.round((Date.now() - job.t0) / 1000); $('recInfo').textContent = `錄製中… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; setTimeout(tick, 500); };
+  tick(); refreshUI();
 }
 function stopRecording(silent) {
   if (!isRecording) return;
@@ -485,19 +643,25 @@ function finishRecording(rec, job) {
   out.raw = job.raw.length ? new Blob(job.raw, {type}) : null; out.rname = `${srcBase}_${st}_原始.${ext}`;
   out.csvFrom = cache ? 'cache' : job.log.length ? 'log' : null; out.log = job.log.slice(); out.st = st;
   const mb = b => b ? (b.size / 1048576).toFixed(1) + ' MB' : '';
-  $('outInfo').textContent = `影片 ${out.video ? ext.toUpperCase() + ' ' + mb(out.video) : '沒有錄到畫面'}${out.csvFrom ? `、CSV ${out.csvFrom === 'cache' ? cache.N : out.log.length} 幀${cache && +$('smooth').value ? '（平滑後）' : ''}` : '（純錄影或沒偵測到人，沒有 CSV）'}`;
+  showOutbox(`影片 ${out.video ? ext.toUpperCase() + ' ' + mb(out.video) : '沒有錄到畫面'}${out.raw ? `、原始影片 ${mb(out.raw)}` : ''}${out.csvFrom ? `、CSV ${out.csvFrom === 'cache' ? cache.N : out.log.length} 幀${cache && +$('smooth').value ? '（平滑後）' : ''}` : '（純錄影或沒偵測到人，沒有 CSV）'}`);
+  if (!IOS && out.video) download(out.video, out.vname);   // 電腦和 Android 順便自動下載影片；CSV 用按鈕下載，避免瀏覽器擋第二個檔案
+}
+function showOutbox(info) {
+  $('outInfo').textContent = info;
   $('dlVideo').disabled = !out.video; $('dlCSV').disabled = !out.csvFrom;
-  const files = shareFiles(); $('btnShare').style.display = files && navigator.canShare && navigator.canShare({files}) ? '' : 'none';
+  $('dlRaw').style.display = out.raw ? '' : 'none';
+  const files = shareFiles(); $('btnShare').style.display = files && files.length > 1 && navigator.canShare && navigator.canShare({files}) ? '' : 'none';
   $('btnRawAna').style.display = out.raw && model !== 'none' ? '' : 'none';
-  $('outbox').classList.add('on'); $('recInfo').textContent = '錄好了，用下面的按鈕下載。想再錄一次，按「開始錄製」。';
+  $('outbox').classList.add('on');
+  $('recInfo').textContent = mode === 'file' && cache ? '骨架影片好了，用下面的按鈕存下來。改了設定想重做，按「重做骨架影片」。' : '錄好了，用下面的按鈕存下來。想再錄一次，按「開始錄製」。';
   $('outbox').scrollIntoView({behavior: 'smooth', block: 'nearest'});
-  if (!IOS && out.video) download(out.video, out.vname);   // 電腦上順便自動下載影片；CSV 用按鈕下載，避免瀏覽器擋第二個檔案
 }
 function makeCSV() {
   const head = ['frame', 'timestamp_ms']; for (const n of LM_NAMES) head.push(n + '_x', n + '_y');
   const lines = [head.join(',')], mir = $('chkMirror').checked;
   const row = (i, t, pts, W, H) => { const a = [i, t]; for (let j = 0; j < 33; j++) { const p = pts && pts[j]; a.push(p ? Math.round((mir ? 1 - p.x : p.x) * W) : '', p ? Math.round(p.y * H) : ''); } return a.join(','); };
-  if (out.csvFrom === 'cache' && cache) for (let i = 0; i < cache.N; i++) lines.push(row(i, Math.round(i / cache.fps * 1000), cache.sm[i], cache.W, cache.H));
+  // 時間照拍攝當下：慢動作影片也是真實的毫秒
+  if (out.csvFrom === 'cache' && cache) for (let i = 0; i < cache.N; i++) lines.push(row(i, Math.round(i / cache.fsr * 1000), cache.sm[i], cache.W, cache.H));
   else out.log.forEach((r, i) => lines.push(row(i, r.t, r.p, canvas.width, canvas.height)));
   return new Blob([lines.join('\n')], {type: 'text/csv'});
 }
@@ -509,38 +673,40 @@ function shareFiles() {
   return f.length ? f : null;
 }
 $('dlVideo').onclick = () => { if (out.video) download(out.video, out.vname); };
+$('dlRaw').onclick = () => { if (out.raw) download(out.raw, out.rname); };
 $('dlCSV').onclick = () => { if (out.csvFrom) download(makeCSV(), csvName()); };
-$('btnShare').onclick = async () => { const files = shareFiles(); try { await navigator.share({files, title: srcBase}); } catch (e) { if (e.name !== 'AbortError') alert('沒辦法分享：' + e.message + '，請改用下載按鈕。'); } };
+$('btnShare').onclick = async () => { const files = shareFiles(); try { await navigator.share({files, title: srcBase}); } catch (e) { if (e.name !== 'AbortError') alert('沒辦法分享：' + e.message + '，請改用上面的按鈕一個一個存。'); } };
 $('btnRawAna').onclick = () => { if (out.raw) loadVideo(out.raw, out.rname, camFps || 30); };
 
-// 影片檔錄製：從頭播一次、把畫面錄下來，播完自動停
+// 影片檔錄製（舊方法，瀏覽器不能逐幀編碼時才用）：從頭播一次、把畫面錄下來，播完自動停
 async function startFileRecording() {
-  if (mode !== 'file' || isRecording || analyzing) return;
-  video.pause(); video.currentTime = 0; await once(video, 'seeked', 2000);
+  if (mode !== 'file' || isRecording || analyzing || building) return;
+  video.pause(); await seekTo(0, 2000);
   if (!cache) startLoopRealtime();
   startRecording('file');
   video.playbackRate = +$('speed').value;
   await video.play().catch(() => {});
   refreshUI();
 }
-video.addEventListener('ended', () => { if (isRecording && recKind === 'file') stopRecording(); if (mode === 'file') setStatus('播放結束，可以按「從頭播放」或「開始錄製」再錄一次'); refreshUI(); });
+video.addEventListener('ended', () => { if (isRecording && recKind === 'file') stopRecording(); if (mode === 'file' && !building) setStatus('播放結束，可以按「從頭播放」'); refreshUI(); });
 video.addEventListener('pause', refreshUI);
-video.addEventListener('play', () => { if (mode === 'file' && !analyzing) setStatus(isRecording ? '播放並錄製中…' : '播放中'); refreshUI(); });
+video.addEventListener('play', () => { if (mode === 'file' && !analyzing && !building) setStatus(isRecording ? '播放並錄製中…' : '播放中'); refreshUI(); });
 
 // ================= 播放控制 =================
 async function togglePlay() {
-  if (mode !== 'file' || analyzing) return;
-  if (video.paused) { if (video.ended || video.currentTime >= video.duration - 0.01) { video.currentTime = 0; await once(video, 'seeked', 2000); } video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); }
+  if (mode !== 'file' || analyzing || building) return;
+  if (video.paused) { if (video.ended || video.currentTime >= video.duration - 0.01) await seekTo(0, 2000); video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); }
   else { video.pause(); if (isRecording && recKind === 'file') stopRecording(); }
   refreshUI();
 }
 $('btnPlay').onclick = togglePlay;
-$('btnRestart').onclick = async () => { if (mode !== 'file' || analyzing) return; if (isRecording) stopRecording(); video.currentTime = 0; await once(video, 'seeked', 2000); video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); refreshUI(); };
-$('seek').addEventListener('input', () => { if (mode !== 'file' || analyzing) return; seeking = true; if (isRecording) stopRecording(); video.pause(); video.currentTime = +$('seek').value / 1000 * (video.duration || 0); });
+$('btnRestart').onclick = async () => { if (mode !== 'file' || analyzing || building) return; if (isRecording) stopRecording(); await seekTo(0, 2000); video.playbackRate = +$('speed').value; await video.play().catch(() => {}); if (!cache) startLoopRealtime(); refreshUI(); };
+$('seek').addEventListener('input', () => { if (mode !== 'file' || analyzing || building) return; seeking = true; if (isRecording) stopRecording(); video.pause(); video.currentTime = +$('seek').value / 1000 * (video.duration || 0); });
 $('seek').addEventListener('change', () => { seeking = false; });
 $('speed').addEventListener('change', () => { video.playbackRate = +$('speed').value; });
 
 // ================= 事件 =================
+const EMPTY_TXT = $('empty').textContent;
 $('btnCam').onclick = () => enterCamera();
 $('btnStopCam').onclick = () => { stopEverything(); ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, canvas.width, canvas.height); $('empty').style.display = ''; $('sourceName').textContent = '未選擇來源'; setStatus('就緒'); refreshUI(); };
 $('btnFlip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; enterCamera(); };
@@ -551,9 +717,10 @@ $('modelRow').addEventListener('change', async e => {
   if (mode === 'file' && model !== 'none' && $('chkFrame').checked) analyzeFile();
 });
 $('numPoses').addEventListener('change', async () => { numPoses = Math.max(1, Math.min(4, parseInt($('numPoses').value || '1', 10))); if (model !== 'none') { await initLandmarker(); if (mode === 'file' && cache) analyzeFile(); } });
-$('smooth').addEventListener('change', () => { applySmooth(); if (cache && cache.info) setStatus(`平滑已更新：修正左右 ${cache.info.swaps}、去除跳點 ${cache.info.spikes}、補點 ${cache.info.filled}`); else if (cache) setStatus('顯示原始骨架（沒有平滑）'); });
+$('smooth').addEventListener('change', () => { applySmooth(); if (cache && cache.info) setStatus(`平滑已更新：修正左右 ${cache.info.swaps}、去除跳點 ${cache.info.spikes}、補點 ${cache.info.filled}。要讓骨架影片也更新，按「重做骨架影片」`); else if (cache) setStatus('顯示原始骨架（沒有平滑）'); });
+$('capMode').addEventListener('change', () => { if (mode === 'file') $('sourceName').textContent = srcLine(srcBase); if (cache) { cache.fsr = capFps(); applySmooth(); } });
 $('chkFrame').addEventListener('change', () => { if (mode === 'file') { if ($('chkFrame').checked && model !== 'none') analyzeFile(); else { cache = null; startLoopRealtime(); refreshUI(); } } });
-$('btnRecStart').onclick = () => { if (mode === 'file') startFileRecording(); else startRecording('camera'); };
+$('btnRecStart').onclick = () => { if (mode === 'file') { if (cache) makeFileVideo(); else startFileRecording(); } else startRecording('camera'); };
 $('btnRecStop').onclick = () => { stopRecording(); if (mode === 'file') video.pause(); };
 document.addEventListener('keydown', e => {
   if (e.target.matches('input[type=number],select')) return;
@@ -563,7 +730,7 @@ document.addEventListener('keydown', e => {
 
 refreshUI();
 canvas.width = 1280; canvas.height = 720; ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, 1280, 720);
-setTimeout(() => initLandmarker(), 800);
+setTimeout(() => initLandmarker(true), 800);
 </script>
 </body>
 </html>
