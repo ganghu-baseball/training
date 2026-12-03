@@ -617,7 +617,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.11.28b';
+var APPVER='2026.12.03a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -5630,7 +5630,9 @@ function pkLesson(s,l,c,hdr,first,tail){
  var bv0=dv('bs','bat'),bok=bv0!==''&&isFinite(parseFloat(bv0));
  var data=[['揮棒速度',bok?bv0+' mph（'+mph2k(bv0)+' km/h）':bv0,bok?'':'mph'],['擊球初速',dv('ev','ev'),'km/h'],['投球速度',dv('velo','velo'),'km/h']];
  var sp=cycPos(s.name)[l.id],nth=sp?posTxt(sp):String(x.nth||nthOf(l,s.name)||'').replace(/^第|堂$/g,'');
- var opt=[x.issue,(x.parts||[]).length?'重點部位：'+x.parts.join('、'):''].filter(Boolean).join('\n');
+ /* 2026-12-03 凱文：今日訓練主題＝主類別（打擊）、特殊專項優化＝專項訓練主題（揮棒速度）；待修正動作細節另列在教練叮嚀前 */
+ var tmain=(r.topic||[]).join('、')||r.topicx||'',opt=(r.topic||[]).length?(r.topicx||''):'';
+ var iss=[x.issue,(x.parts||[]).length?'重點部位：'+x.parts.join('、'):''].filter(Boolean).join('\n');
  var gear=(r.gear||[]).concat(r.gearx?[r.gearx]:[]).join('、');
  var tip=[x.fix,x.next?'下堂課重點：'+x.next:''].filter(Boolean).join('\n');
  var freq=x.freq||'',reps=x.reps||'';
@@ -5639,13 +5641,14 @@ function pkLesson(s,l,c,hdr,first,tail){
   +(c.done[0]===l?'<h1>三、　每次課堂訓練紀錄表</h1>':'')
   +'<div class="pk-lt"><span class="pk-ic">✎</span>課堂紀錄：第 <b>'+esc(nth)+'</b> 堂課</div>'
   +'<ul class="pk-ul"><li><b>上課日期：</b>'+d[0]+' / '+d[1]+' / '+d[2]+'（'+DAYN[dowOf(l.date)].slice(1)+'）　　<b>指導教練：</b>'+esc(l.coach)+'</li>'
-  +'<li><b>今日訓練主題：</b>'+esc(topicText(r))+'</li></ul>'
+  +'<li><b>今日訓練主題：</b>'+esc(tmain)+'</li></ul>'
   +(l.rec&&pkX(l,s.name)?'':'<div class="pk-none">這堂還沒有填寫上課紀錄</div>')
   +'<div class="pk-n">1. 訓練內容與課表安排</div>'
   +'<ul class="pk-ul"><li><b>特殊專項優化：</b>'+(opt?'<div class="pk-box">'+pkMulti(opt)+'</div>':'')+'</li>'
   +'<li><b>專項技術鑽研（Drills）：</b><div class="pk-box pk-tall">'+pkMulti(x.menu||r.menu||'')+(gear?'<div class="pk-sm" style="margin-top:6px">使用器材：'+esc(gear)+'</div>':'')+'</div></li>'
   +'<li><b>當日技術數據抽查（如有使用儀器）：</b><div class="pk-data">'+data.map(function(q){return q[0]+' <u>'+(q[1]?esc(q[1]):'　　　')+'</u> '+q[2];}).join('　／　')+'</div></li></ul>'
   +'<div class="pk-n">2. 教練反饋與課後自主訓練</div>'
+  +'<div class="pk-k">待修正動作細節：</div><div class="pk-box">'+pkMulti(iss)+'</div>'
   +'<div class="pk-k">教練叮嚀：</div><div class="pk-box">'+pkMulti(tip)+'</div>'
   +'<div class="pk-k">球員課後自主訓練（Homework）：</div>'
   +'<ul class="pk-ul"><li><b>動作：</b>'+(x.hw?'<div class="pk-box">'+pkMulti(x.hw)+'</div>':'')+'</li><li><b>頻率：</b>'+esc(freq)+'</li><li><b>次數／組數：</b>'+esc(reps)+'</li></ul>'
