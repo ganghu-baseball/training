@@ -617,7 +617,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.03a';
+var APPVER='2026.12.09a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -1239,6 +1239,9 @@ function cdPut(id,fields){var r=cdRow(id);if(!r){r={id:id};DB.coachdata.push(r);
  for(var k in fields)r[k]=fields[k];r.del=0;touch('coachdata',r);return r;}
 function cdDel(id){var r=cdRow(id);if(r){r.del=1;touch('coachdata',r);}}
 /* 教練新增、行政還沒確認的課：教練端先放一堂暫時的課（vr），可以照常填紀錄；行政同意後換成真的課（同一個 id），不同意或取消就拿掉 */
+/* 教練已經填了上課紀錄的課（2026-12-09 張以諾 12/3 的課被整批延後到 12/17，紀錄跟著跑） */
+function recLocked(l){return !!(l&&l.rec&&recHas(l.rec));}
+function recLockMsg(l){return (l.students||[]).join('、')+' '+l.date.replace(/-/g,'/')+' 這堂，'+(l.coach||'')+' 教練已經填了上課紀錄';}
 function vlesReq(lid){return (DB.coachdata||[]).filter(function(r){return !r.del&&r.k==='req'&&r.type==='add'&&r.lid===lid;})[0]||null;}
 function vlesSync(){if(MODE!=='coach'||!DB.lessons)return;var keep={};
  (DB.coachdata||[]).forEach(function(r){if(r.del||r.k!=='req'||r.type!=='add'||!r.les||r.st==='no')return;
@@ -7176,8 +7179,11 @@ function bind(){
     return;}
    if(a==='dly7'||a==='dly14'){
     var step=a==='dly7'?7:14,nm2=b.dataset.nm;
+    var lk=lessonsOf(nm2).filter(function(l){return (l.status==='已排定'||l.status==='請假改期')&&recLocked(l);});
     var mine=lessonsOf(nm2).filter(function(l){
-     return l.status==='已排定'||l.status==='請假改期';});
+     return (l.status==='已排定'||l.status==='請假改期')&&!recLocked(l);});
+    if(lk.length&&!confirm('下面這幾堂教練已經填了上課紀錄，代表有上課，這次不會跟著延後：\n'
+      +lk.map(function(l){return l.date.replace(/-/g,'/');}).join('、')+'\n\n如果其實沒上課，請先到那一堂確認後再改。要繼續延後其他課嗎？'))return;
     if(!mine.length)return alert('沒有可以整批延後的課。');
     var others={};
     mine.forEach(function(l){(l.students||[]).forEach(function(x){
@@ -7304,6 +7310,8 @@ function bind(){
       l.date=(l.id===id?o3.date:d);touch('lessons',l);});
      persist();closeSheet();render();return;}
     if(id){var le=byId(DB.lessons,id);
+     if(le&&recLocked(le)&&o3.date!==le.date&&!confirm(recLockMsg(le)+'。\n改成 '+o3.date.replace(/-/g,'/')+' 的話，紀錄也會跟著顯示新日期。確定日期要改嗎？'))return;
+     if(le&&recLocked(le)&&le.status==='已完成'&&o3.status!=='已完成'&&!confirm(recLockMsg(le)+'。\n確定要把狀態改成「'+o3.status+'」嗎？'))return;
      if(le){
       /* 和學員頁改期用同一套檢查：同學員同時段不可重複、教練撞堂先問 */
       var dupE=LES().some(function(x){
@@ -7368,6 +7376,7 @@ function bind(){
     return;}
    if(a==='lesDly'){
     var ld=byId(DB.lessons,id);if(!ld)return;
+    if(recLocked(ld))return alert(recLockMsg(ld)+'，代表這堂有上課，不能整堂延後。\n\n如果是日期填錯，請在上面直接改日期。');
     var st2=+b.dataset.s||7,nd=addD(ld.date,st2);
     if(!confirm('把這堂從 '+ld.date.replace(/-/g,'/')+' 延到 '+nd.replace(/-/g,'/')+' 嗎？'
       +((ld.students||[]).length>1?'\n同班 '+ld.students.length+' 位學員都會一起延。':'')))return;
@@ -7375,6 +7384,7 @@ function bind(){
     if(ld.status==='請假改期'&&nd>=today())ld.status='已排定';
     touch('lessons',ld);persist();closeSheet();render();return;}
    if(a==='done'){var lt=byId(DB.lessons,id);
+    if(lt&&lt.status==='已完成'&&recLocked(lt)&&!confirm(recLockMsg(lt)+'。\n確定要改回「沒上」嗎？'))return;
     if(lt&&lt.status!=='已完成'&&lt.date>today()&&!confirm('這堂是 '+lt.date.replace(/-/g,'/')
       +'，日期還沒到。\n確定已經上完了嗎？'))return;
     if(lt){lt.status=(lt.status==='已完成'?(lt.date<today()?'請假改期':'已排定'):'已完成');
