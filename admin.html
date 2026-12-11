@@ -617,7 +617,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.10a';
+var APPVER='2026.12.11a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -5653,13 +5653,15 @@ function pkLesson(s,l,c,hdr,first,tail){
   +'<div class="pk-n">2. 教練反饋與課後自主訓練</div>'
   +'<div class="pk-k">待修正動作細節：</div><div class="pk-box">'+pkMulti(iss)+'</div>'
   +'<div class="pk-k">教練叮嚀：</div><div class="pk-box">'+pkMulti(tip)+'</div>'
+  /* 2026-12-11 凱文：教練課堂綜合評語也放進 PDF */
+  +'<div class="pk-k">教練課堂綜合評語：</div><div class="pk-box">'+pkMulti(x.cmt||'')+(x.score?'<div class="pk-sm" style="margin-top:6px">當日掌握度：'+esc(x.score)+'</div>':'')+'</div>'
   +'<div class="pk-k">球員課後自主訓練（Homework）：</div>'
   +'<ul class="pk-ul"><li><b>動作：</b>'+(x.hw?'<div class="pk-box">'+pkMulti(x.hw)+'</div>':'')+'</li><li><b>頻率：</b>'+esc(freq)+'</li><li><b>次數／組數：</b>'+esc(reps)+'</li></ul>'
   +(tail||'')+'</div>';
 }
 /* 單堂課堂紀錄（給家長看這一堂）：每位學員一頁，跟十堂檔案裡的課堂紀錄同一個版面。
    2026-11-26 凱文：照片不放進 PDF（列印很耗墨水、也佔版面），照片在雲端硬碟看 */
-function pkOneHTML(l){var ns=(l.students||[]).filter(function(n){return pkX(l,n);});
+function pkOneHTML(l,only){var ns=(l.students||[]).filter(function(n){return pkX(l,n)&&(!only||n===only);});
  return '<div class="pk">'+ns.map(function(n,i){var s=stuByName(n)||{name:n,profile:{}},x=pkX(l,n);
   var hdr='<div class="pk-xh"><img src="assets/app/logo.png" alt=""><div><small>GANGHU BASEBALL TRAINING</small><b>球員成長學習檔案・課堂紀錄</b>'
    +'<span>'+esc(n)+'　'+l.date.replace(/-/g,'/')+'（'+DAYN[dowOf(l.date)].slice(1)+'）　'+esc(l.coach)+' 教練</span></div></div>';
@@ -5667,13 +5669,34 @@ function pkOneHTML(l){var ns=(l.students||[]).filter(function(n){return pkX(l,n)
   var tail=ph.length?'<div class="pk-sec" style="margin-top:14px"><h3>上課照片</h3><div class="pk-ph">'+ph.map(function(m){return '<div><div class="ph">'
    +(m.d?'<img src="'+mThumb(m,800)+'" data-d="'+esc(m.d)+'" referrerpolicy="no-referrer" alt="">':'<img src="'+mediaUrl(m.p)+'" crossorigin="anonymous" alt="">')+'</div></div>';}).join('')+'</div></div>':'';
   return pkLesson(s,l,{done:[]},hdr,i===0,tail);}).join('')+'</div>';}
+/* 2026-12-11 凱文：一對二、團班每位學員各自一個 PDF（最後是一人一本檔案，只會拿到自己的） */
+var PKL=[];
+function recPdfOne(l,n){var fn=n+'_課堂紀錄_'+l.date+'.pdf';
+ var el=document.createElement('div');el.innerHTML=pkPages(pkOneHTML(l,n));pkSvgFix(el);
+ return rpInline(el).then(function(){return pdfMake(el,fn);}).then(function(r){var s1=stuByName(n);
+  return {blob:r.b,fn:fn,stu:n,n:r.n,lv:(pkX(l,n)||{}).level||(s1&&s1.profile&&s1.profile.level)||''};});}
 function recPdf(l){var out=document.getElementById('recpdf'),ns=(l.students||[]).filter(function(n){return pkX(l,n);});
  if(!ns.length)return alert('這堂還沒有紀錄');
- var fn=ns.join('、')+'_課堂紀錄_'+l.date+'.pdf';if(out)out.innerHTML='<div class="pkdone">產生中…</div>';
- loadPDF().then(function(){var el=document.createElement('div');el.innerHTML=pkPages(pkOneHTML(l));pkSvgFix(el);
-  return rpInline(el).then(function(){return pdfMake(el,fn);});})
- .then(function(r){var s1=ns.length===1?stuByName(ns[0]):null;PK={blob:r.b,fn:fn,stu:ns.length===1?ns[0]:'',lv:s1?((pkX(l,ns[0])||{}).level||(s1.profile&&s1.profile.level)||''):''};if(out){out.innerHTML=pkDoneHTML(r.n);bind();pkAuto();}})
+ PKL=[];if(out)out.innerHTML='<div class="pkdone">產生中…</div>';
+ loadPDF().then(function(){var p=Promise.resolve();
+  ns.forEach(function(n,i){p=p.then(function(){if(out&&ns.length>1)out.innerHTML='<div class="pkdone">產生中…（'+(i+1)+' / '+ns.length+'　'+esc(n)+'）</div>';
+   return recPdfOne(l,n).then(function(o){PKL.push(o);});});});
+  return p;})
+ .then(function(){
+  if(PKL.length===1){PK=PKL[0];PKL=[];if(out){out.innerHTML=pkDoneHTML(PK.n);bind();pkAuto();}return;}
+  if(out){out.innerHTML=pkMultiDoneHTML();bind();pkAutoAll();}})
  .catch(function(e){if(out)out.innerHTML='';alert('PDF 產生失敗\n\n'+String(e.message||e));});}
+function pkMultiDoneHTML(){var au=pkAutoOKo(PKL[0]);
+ return '<div class="pkdone"><b>PDF 好了</b>（每位學員各一個檔）'
+ +PKL.map(function(o,i){return '<div style="margin-top:10px"><b>'+esc(o.stu)+'</b>（'+o.n+' 頁）'
+  +'<div class="row" style="margin-top:6px"><button class="btn sm" data-act="pkSave" data-i="'+i+'">'+svg('file',14)+' 下載</button>'
+  +'<button class="btn sec sm" data-act="pkDrive" data-i="'+i+'"'+(au?' disabled>自動存到雲端中…':'>存到雲端')+'</button>'
+  +(canShareFile()?'<button class="btn sec sm" data-act="pkShare" data-i="'+i+'">傳給家長</button>':'')+'</div></div>';}).join('')
+ +'<div class="mini">'+(au?'會各自存一份到雲端球員資料庫（各學員自己的資料夾）。':'')
+ +(canShareFile()?'「傳給家長」會打開手機的分享選單，可以直接選 LINE。':'下載後可以傳給家長，或直接列印。')+'</div></div>';}
+function pkAutoOKo(o){var c=sheetCfg();return !!(o&&o.stu&&o.blob&&c.rec&&c.tok);}
+function pkAutoAll(){if(!PKL.length||!pkAutoOKo(PKL[0]))return;var p=Promise.resolve();
+ PKL.forEach(function(o,i){p=p.then(function(){return pkDriveOne(o,document.querySelector('[data-act="pkDrive"][data-i="'+i+'"]'));});});}
 function pkCover(s,c,sub){
  return '<div class="pk-pg pk-cover first"><div class="bar"></div><div class="en">GANGHU BASEBALL TRAINING</div>'
   +'<img src="assets/app/logo.png" alt="港湖特訓班">'
@@ -5953,12 +5976,14 @@ function pdfMake0(el,fn,prog){
   .outputPdf('blob').then(function(b){return {b:b,n:n};});
 }
 /* 存到雲端硬碟「港湖特訓班／球員資料庫／層級／學員」（威寰在辦公室可以直接開來印）；同名檔案會換成新的 */
-function pkDrive(){if(!PK||!PK.blob)return;var c=sheetCfg();if(!c.rec||!c.tok)return alert('還沒接上雲端硬碟');
- var b=document.querySelector('[data-act="pkDrive"]');if(b){b.disabled=true;b.textContent='上傳中…';}
- blobB64(PK.blob).then(function(b64){return gasPost({pdf:{name:PK.fn,b64:b64,level:PK.lv||'',stu:PK.stu}});})
- .then(function(j){if(j&&j.ok){if(b){b.textContent='已存到雲端 ✓';}toast('已存到「球員資料庫／'+(PK.lv||'未分層級')+'／'+PK.stu+'」');}
-  else{if(b){b.disabled=false;b.textContent='存到雲端球員資料庫';}alert(j&&j.raw==='no sheet'?'Apps Script 還是舊版，要先貼上新的程式碼並部署新版本（設定 → 複製 Apps Script 程式碼）':'沒有存成功\n\n'+((j&&(j.err||j.raw))||''));}})
- .catch(function(e){if(b){b.disabled=false;b.textContent='存到雲端球員資料庫';}alert('沒有存成功\n\n'+String(e.message||e));});}
+function pkDrive(){if(!PK||!PK.blob)return;pkDriveOne(PK,document.querySelector('[data-act="pkDrive"]:not([data-i])'));}
+function pkDriveOne(o,b){var c=sheetCfg();if(!c.rec||!c.tok){alert('還沒接上雲端硬碟');return Promise.resolve();}
+ var lab=b&&b.dataset.i!=null?'存到雲端':'存到雲端球員資料庫';
+ if(b){b.disabled=true;b.textContent='上傳中…';}
+ return blobB64(o.blob).then(function(b64){return gasPost({pdf:{name:o.fn,b64:b64,level:o.lv||'',stu:o.stu}});})
+ .then(function(j){if(j&&j.ok){if(b){b.textContent='已存到雲端 ✓';}toast('已存到「球員資料庫／'+(o.lv||'未分層級')+'／'+o.stu+'」');}
+  else{if(b){b.disabled=false;b.textContent=lab;}alert(j&&j.raw==='no sheet'?'Apps Script 還是舊版，要先貼上新的程式碼並部署新版本（設定 → 複製 Apps Script 程式碼）':'沒有存成功\n\n'+((j&&(j.err||j.raw))||''));}})
+ .catch(function(e){if(b){b.disabled=false;b.textContent=lab;}alert('沒有存成功\n\n'+String(e.message||e));});}
 function pkSave(){if(!PK||!PK.blob)return;var u=URL.createObjectURL(PK.blob),a=document.createElement('a');a.href=u;a.download=PK.fn;
  document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},6000);}
 function pkShare(){if(!PK||!PK.blob)return;var f=new File([PK.blob],PK.fn,{type:'application/pdf'});
@@ -6754,6 +6779,8 @@ function bind(){
    if(a==='report'||a==='pkOpen')return fPk(b.dataset.sid,+b.dataset.k||0);
    if(a==='pxOpen')return fPx(b.dataset.sid,+b.dataset.k||0);
    if(a==='pkGo')return pkGo();
+   if((a==='pkSave'||a==='pkDrive'||a==='pkShare')&&b.dataset.i!=null&&PKL[+b.dataset.i]){var po=PKL[+b.dataset.i];
+    if(a==='pkDrive')return pkDriveOne(po,b);PK=po;}
    if(a==='pkSave')return pkSave();
    if(a==='pkDrive')return pkDrive();
    if(a==='pkShare')return pkShare();
