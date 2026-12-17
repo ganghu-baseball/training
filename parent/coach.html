@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://ebnueeiilfvdjnmawvoj.supabase.co; media-src 'self' blob: https://ebnueeiilfvdjnmawvoj.supabase.co; connect-src 'self' https://ebnueeiilfvdjnmawvoj.supabase.co wss://ebnueeiilfvdjnmawvoj.supabase.co; base-uri 'self'; form-action 'self'">
-<title>港湖訓練｜教練後台</title>
+<title>港湖訓練（教練後台）</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&display=swap">
 <style>
 :root { --navy:#1B3240; --or:#FE7F2D; --ord:#A8490A; --ors:#FFF1E3; --yel:#FCCA46; --teal:#4E8676; --teals:#E3EFEB;
@@ -69,15 +69,43 @@ video { width:100%; max-height:60vh; border-radius:12px; background:#000; displa
 .loading { text-align:center; padding:60px 0; color:var(--muted); }
 .spin { width:18px; height:18px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:sp 1s linear infinite; } @keyframes sp { to { transform:rotate(360deg); } }
 #engine { display:none !important; }
+[hidden] { display:none !important; }
+.num { font-family:Oswald,-apple-system,sans-serif; font-weight:600; }
+.mut { font-size:13px; color:var(--muted); } .g2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.seg3.four { grid-template-columns:repeat(4,1fr); }
+.who { display:flex; gap:12px; align-items:center; }
+.k { text-align:center; } .k small { display:block; font-size:10.5px; font-weight:600; } .k.c { background:var(--teals); color:#2F6B5C; }
+.st { flex:none; font-size:12px; font-weight:800; border-radius:8px; padding:4px 8px; background:var(--line2); color:#6b6757; max-width:130px; text-align:center; line-height:1.35; } .st.hot { background:var(--ors); color:var(--ord); } .st.ok { background:var(--greens); color:var(--green); display:block; margin:0; }
+.sec > span:empty { display:none; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; } .chips button { min-height:42px; padding:0 14px; border-radius:11px; border:1px solid var(--line); background:#fff; font-weight:700; } .chips button.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+.f2 { font-size:13px; font-weight:800; color:var(--muted); margin:14px 0 6px; }
+.alert { display:flex; gap:10px; background:#FDECEA; color:#8E2A1F; border-radius:12px; padding:11px 13px; font-size:14px; margin:0 0 12px; } .card .alert { margin:10px 0 0; }
+.nums { display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; } .nums div { background:var(--paper); border-radius:12px; padding:9px 8px; text-align:center; } .nums b { font-size:22px; } .nums span { font-size:12px; color:var(--muted); margin-left:3px; } .nums small { display:block; font-size:11.5px; line-height:1.35; }
+.bar { height:8px; border-radius:4px; background:var(--line2); overflow:hidden; margin-top:6px; } .bar i { display:block; height:100%; background:var(--green); }
+.cmp { width:100%; border-collapse:collapse; font-size:14.5px; } .cmp th { font-size:12px; color:var(--muted); text-align:right; padding:0 0 6px 8px; font-weight:700; white-space:nowrap; } .cmp td { border-top:1px solid var(--line); padding:8px 0 8px 8px; text-align:right; } .cmp td:first-child { text-align:left; padding-left:0; font-weight:700; } .cmp small { display:block; font-size:11.5px; color:var(--muted); font-weight:400; } .cmp .num { font-size:17px; } .cmp .up { color:var(--green); }
+.fo { background:var(--navy); color:#fff; border-radius:14px; padding:12px 14px; } .fo small { display:block; font-size:12px; opacity:.75; } .fo b { font-size:20px; display:block; } .fo span { font-size:13.5px; opacity:.9; }
+.recs { display:flex; gap:10px; overflow-x:auto; padding:4px 2px 8px; } .rec { flex:none; width:116px; border:2px solid var(--line); border-radius:13px; background:#fff; overflow:hidden; } .rec.on { border-color:var(--or); } .rec button { border:0; background:none; padding:0; width:100%; text-align:left; } .rec img { width:100%; height:116px; object-fit:cover; object-position:50% 42%; display:block; background:#dbe3ea; } .rec button + button { padding:8px; font-size:13px; font-weight:700; line-height:1.3; min-height:48px; display:flex; gap:6px; align-items:flex-start; } .rec .ck { width:18px; height:18px; border-radius:5px; border:2px solid var(--line); flex:none; color:transparent; display:flex; align-items:center; justify-content:center; } .rec.on .ck { background:var(--or); border-color:var(--or); color:#fff; }
+.tg { display:flex; align-items:center; gap:10px; font-weight:800; min-height:44px; } .tg input { width:22px; height:22px; }
+.it2 { display:flex; align-items:center; gap:10px; padding:8px 10px; border-top:1px solid var(--line); } .it2 > button:first-child { border:0; padding:0; background:none; } .it2 img { width:46px; height:54px; object-fit:cover; object-position:50% 42%; border-radius:8px; display:block; background:#dbe3ea; } .it2 > div { flex:1; min-width:0; font-size:14px; } .it2 b { display:block; } .it2 span { font-size:12.5px; color:var(--muted); } .sw { border:1px solid var(--line); background:#fff; border-radius:9px; min-height:40px; padding:0 10px; font-size:13px; font-weight:700; flex:none; }
+.ref { display:flex; gap:12px; } .ref button { border:0; padding:0; background:none; flex:none; } .ref img { width:92px; height:116px; object-fit:cover; border-radius:10px; display:block; } .ref ol { margin:0 0 6px; padding-left:20px; font-size:14.5px; }
+.sh { position:fixed; inset:0; z-index:60; display:none; background:rgba(21,36,46,.5); align-items:flex-end; } .sh.on { display:flex; } .sh .p { width:100%; max-width:760px; max-height:94vh; overflow:auto; margin:0 auto; background:var(--paper); border-radius:20px 20px 0 0; padding:12px 14px calc(18px + env(safe-area-inset-bottom)); }
+.sh .x { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; } .sh .x b { font-size:18px; } .sh .x button { width:44px; height:44px; border-radius:10px; border:1px solid var(--line); background:#fff; display:flex; align-items:center; justify-content:center; }
+#dw { width:100%; border-radius:12px; display:block; touch-action:none; cursor:crosshair; } .ctl button { display:flex; align-items:center; justify-content:center; gap:4px; }
+.mv { margin-top:12px; } .mv ol { margin:0; padding-left:22px; line-height:1.75; } .mvw { margin-top:10px; background:var(--teals); border-radius:10px; padding:9px 12px; font-size:14px; } .mvw b { display:block; font-size:12.5px; color:#2F6B5C; } .mvw.no { background:var(--ors); } .mvw.no b { color:var(--ord); }
+.pick { display:grid; gap:8px; margin:10px 0; } .pick button { display:flex; gap:10px; align-items:center; border:1px solid var(--line); border-radius:12px; background:#fff; padding:6px; text-align:left; font-weight:800; } .pick img { width:54px; height:62px; border-radius:8px; object-fit:cover; object-position:50% 42%; } .pick small { display:block; font-size:12.5px; font-weight:400; color:var(--muted); }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; } .two b { display:block; text-align:center; } .two video { width:100%; border-radius:12px; background:#000; }
 </style>
 </head>
 <body>
 <header class="hd"><div class="brand"><span class="mk">港湖</span><div><b>教練後台</b><small id="hdSub">家長送件・報告・課表</small></div></div><button class="hb" id="hdBtn" hidden>登出</button></header>
 <main id="v"><div class="loading">載入中…</div></main>
-<!-- 排課引擎需要的隱藏元素（不顯示） -->
-<div id="engine" aria-hidden="true"><div id="app"><button id="collapseBtn"></button><nav id="nav"></nav><h1 id="title"></h1><div id="topActions"></div><button id="bellBtn"></button><button id="themeBtn"></button><div id="view"></div></div><div id="drawerRoot"></div></div>
-<script src="vendor/supabase.min.js"></script>
-<script src="js/common.js?v=1"></script>
-<script src="js/coach.js?v=1"></script>
+<div class="sh" id="sh"><div class="p" id="shp"></div></div>
+<script src="vendor/supabase.min.js?v=20261218"></script>
+<script src="engine/moves.js?v=20261218"></script>
+<script src="engine/courses.js?v=20261218"></script>
+<script src="engine/checkpoints.js?v=20261218"></script>
+<script src="js/common.js?v=20261218"></script>
+<script src="js/coach.js?v=20261218"></script>
+<script src="motion/gh-motion.js?v=20261218" defer></script>
 </body>
 </html>
