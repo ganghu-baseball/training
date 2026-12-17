@@ -617,7 +617,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.11a';
+var APPVER='2026.12.17a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -778,7 +778,8 @@ var SINCE=load('since',0),LASTSYNC=load('lastsync',''),SYNCST='off',SYNCMSG='';
 function sbReady(){return !!(SB.url&&SB.key);}
 function authed(){return !!(SESS&&SESS.access_token);}
 /* 教練端不用登入，用公開金鑰同步（資料庫只開放教練需要的部分） */
-function canSync(){return MODE==='coach'||authed();}
+var COACH_LOGIN=false;   /* 2026-12-17：改成 true 之後，教練要先登入才看得到資料 */
+function canSync(){return (MODE==='coach'&&!COACH_LOGIN)||authed();}
 
 /* 只保留未刪除的資料給畫面用（刪除採標記法，才能同步到雲端） */
 function alive(a){return a.filter(function(x){return !x.del;});}
@@ -969,7 +970,7 @@ function autoComplete(){
  if(sbReady()&&!SYNCED)return 0;
  var t=today(),n=0;
  DB.lessons.forEach(function(l){
-  if(!l.del&&l.status==='已排定'&&l.date&&l.date<t){
+  if(!l.del&&l.status==='已排定'&&l.date&&(l.date<t||(l.date===t&&l.rec))){
    l.status='已完成';touch('lessons',l);n++;}});
  if(n){AUTODONE+=n;persistOnly();}
  return n;
@@ -1129,7 +1130,7 @@ function sbGetAnon(path){var h={apikey:SB.key,Authorization:'Bearer '+SB.key,'Co
 function sbPull(table){var out=[];
  function pg(off){
   var q='/rest/v1/'+table+'?select=id,ts,del,data&ts=gte.'+SINCE+'&order=ts.asc,id.asc&limit='+PULLPG+'&offset='+off;
-  return (MODE==='coach'?sbGetAnon(q):sbFetch(q))
+  return (MODE==='coach'&&!COACH_LOGIN?sbGetAnon(q):sbFetch(q))
   .then(function(r){return r.json().then(function(j){
    if(!Array.isArray(j))throw new Error('讀取 '+table+' 失敗：'+sbErr(j,'HTTP '+r.status));
    out=out.concat(j);return j.length>=PULLPG?pg(off+PULLPG):out;});});}
@@ -1415,7 +1416,7 @@ function reqUniq(){var seen={},out=[];pendReqs().slice().reverse().forEach(funct
 function reqCenterHTML(){
  var ps=reqUniq();if(!ps.length)return '<div id="sec-req"></div>';
  return '<div class="sec-t" id="sec-req">待審核（'+ps.length+'）</div>'
- +'<div class="card reqc"><div class="mini" style="margin:0 0 6px">教練送出的請假、改時間、新增課程申請。按「同意」課表才會改（新增的課會連同教練寫好的紀錄一起進課表）；不同意的話教練那邊會看到。</div>'
+ +'<div class="card reqc"><div class="mini" style="margin:0 0 6px">教練送出的改時間、新增課程申請（請假、沒上課改成直接傳 LINE 給你，不會再出現在這裡）。按「同意」課表才會改（新增的課會連同教練寫好的紀錄一起進課表）；不同意的話教練那邊會看到。</div>'
  +ps.map(function(r){var dn=reqDups(r).length;return '<div class="reqr"><div><div style="font-size:14px">'+reqLine(r)+'</div>'+reqImpactHTML(r)
   +(dn?'<div class="mini" style="margin:2px 0 0">同樣的申請送了 '+(dn+1)+' 次，處理一次就好</div>':'')
   +'<div class="mini" style="margin:2px 0 0">'+esc(r.by||'')+' 教練　'+new Date(r.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</div></div>'
@@ -1693,6 +1694,7 @@ document.querySelectorAll('.tabbar button').forEach(function(b){
 });
 function coachBound(){return !!(MYROLE&&MYROLE.role==='coach'&&MYROLE.coach);}
 function vCoach(){
+ if(COACH_LOGIN&&!authed()){ME='';return vCoachLogin();}
  if(coachBound())ME=MYROLE.coach;
  else{ME=(function(){try{return localStorage.getItem('gh_me')||'';}catch(e){return '';}})();
   if(ME&&COACHES.concat(FORMER_COACHES).indexOf(ME)<0)ME='';}
@@ -1750,6 +1752,7 @@ function vHome(){
  +'<button class="btn sec" data-act="poster">'+svg('cal',16)+' 週課表圖片</button>'
  +'<button class="btn sec" data-act="biz">'+svg('chart',16)+' 經營分析</button>'
  +'<button class="btn sec" data-act="batch">'+svg('edit',16)+' 檢測日</button>'
+ +'<button class="btn sec" data-act="web" style="grid-column:1/-1">'+svg('stu',16)+' 官網成果（前後測、家長回饋）</button>'
  +'</div>'
 
  +reqCenterHTML()
@@ -2149,6 +2152,7 @@ function openSheet(h){var sh0=document.getElementById('sheet');sh0.dataset.rec='
 function closeSheet(force){
  var sh=document.getElementById('sheet');
  if(!force&&sh.dataset.rec&&REC_DIRTY&&!confirm('剛剛填的還沒儲存，確定要關掉嗎？'))return;
+ if(sh.dataset.rec&&REC_LID)drDel(REC_LID);clearTimeout(DRT);
  REC_DIRTY=false;sh.dataset.rec='';sh.oninput=null;
  document.getElementById('modal').classList.remove('on');}
 document.getElementById('modal').onclick=function(e){if(e.target.id==='modal')closeSheet();};
@@ -3052,6 +3056,22 @@ function nthOf(l,name){
  return '第'+(u||1)+'堂';}
 function recSec(n,title,cls,body){return '<section class="rsec '+cls+'"><h4><i>'+n+'</i>'+title+'</h4>'+body+'</section>';}
 function fld(label,html){return '<div class="rf"><label>'+label+'</label>'+html+'</div>';}
+/* 填到一半手機切走、被關掉，內容留在這支手機，下次打開同一堂可以帶回來（2026-12-17） */
+var DRT=0;
+function drKey(lid){return 'ghc_draft_'+lid;}
+function drSave(){var sh=document.getElementById('sheet');
+ if(!sh||sh.dataset.rec!=='1'||!REC_DIRTY||!REC_LID||!document.getElementById('r_topicx'))return;
+ try{var r=readRecForm();if(recHas(r))localStorage.setItem(drKey(REC_LID),JSON.stringify({at:Date.now(),rec:r}));}catch(e){}}
+function drGet(lid){try{return JSON.parse(localStorage.getItem(drKey(lid))||'null');}catch(e){return null;}}
+function drDel(lid){try{localStorage.removeItem(drKey(lid));}catch(e){}}
+function drSweep(){try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('ghc_draft_')===0){var d=JSON.parse(localStorage.getItem(k)||'null');if(!d||Date.now()-d.at>14*864e5)localStorage.removeItem(k);}}}catch(e){}}
+drSweep();
+document.addEventListener('visibilitychange',function(){if(document.hidden)drSave();});
+window.addEventListener('pagehide',drSave);
+function drBar(l,draft){if(draft)return '';var d=drGet(l.id);if(!d||!d.rec)return '';
+ if(l.rec&&(l.rec.at||0)>=d.at){drDel(l.id);return '';}
+ return '<div class="warnbar" id="drbar" style="margin:0 0 10px">上次填到一半的內容還在（'+new Date(d.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'）'
+  +'<div class="row" style="margin-top:8px;gap:8px"><button type="button" class="btn sm" data-act="drUse" data-id="'+l.id+'">帶回來繼續填</button><button type="button" class="btn sec sm" data-act="drNo" data-id="'+l.id+'">不用了</button></div></div>';}
 function fRec(lid,draft){
  var l=byId(DB.lessons,lid);if(!l)return;
  var r=draft||l.rec||{},ns=(l.students||[]).slice(),has=!!l.rec,grp=ns.length>1;
@@ -3073,6 +3093,7 @@ function fRec(lid,draft){
  +'</div>'
  +(has?'<div class="row" style="margin:-2px 0 10px"><button type="button" class="btn sec sm" data-act="recPdf" data-id="'+l.id+'">'+svg('file',14)+' 匯出這堂紀錄 PDF（給家長）</button></div><div id="recpdf"></div>':'')
  +(l.date>today()?'<div class="mini" style="margin:0 0 8px">這堂還沒上，可以先把主題、菜單、器材寫好，上完再補其他欄位。</div>':'')
+ +drBar(l,draft)
  +testBanner(l)
  +(l.vr?vrBanner(l):attBlock(l))
  +(grp?'<div class="stusw">'+ns.map(function(n,i){return '<button type="button" data-act="recStu" data-i="'+i+'" class="'+(i===REC_CUR?'on':'')+'">'+esc(n)+'</button>';}).join('')
@@ -3125,7 +3146,7 @@ function fRec(lid,draft){
  +'<div class="mini" style="text-align:center">全部都是選填，有寫的就會存。存了之後點這堂課就能再修改。</div>';
  openSheet(h);
  var sh=document.getElementById('sheet');sh.dataset.rec='1';REC_DIRTY=!!draft;
- sh.oninput=function(){REC_DIRTY=true;};
+ sh.oninput=function(){REC_DIRTY=true;clearTimeout(DRT);DRT=setTimeout(drSave,900);};
  mbBind();
 }
 function readRecForm(){
@@ -3146,7 +3167,16 @@ function recStuSwitch(i){
  document.querySelectorAll('#sheet .stusw button').forEach(function(b){b.classList.toggle('on',+b.dataset.i===i);});
 }
 /* 出缺席：一對一整堂改；團班可以單獨標某位學員請假（從名單拿掉、之後補課） */
+/* 2026-12-17：建廷決定教練端不用勾有沒有上課、也不送請假（常有人誤按），日期過了系統自動算已完成；
+   沒上課或學員請假，教練直接傳 LINE 給行政，由行政改課表。行政端的按鈕照舊 */
+function attReqLines(l){return reqsOf(l.id).filter(function(r){return r.type!=='done';}).slice(-3).map(function(r){return '<div class="mini" style="margin:6px 0 0;color:'+(r.st==='pending'?'var(--or-d)':(r.st==='ok'?'var(--green)':'var(--red)'))+'">'
+   +(r.st==='pending'?'⏳ 已送出，等行政確認：':(r.st==='ok'?'✓ 行政已同意：':'✕ 行政沒有同意：'))+esc(REQ_T[r.type]||r.type)+(r.nm?' '+esc(r.nm):'')+(r.type==='time'&&r.to?' '+esc(r.to.start+'–'+r.to.end):'')+'</div>';}).join('');}
+function attNote(l){return '<div class="attb" id="attbox">'
+ +(l.status==='請假改期'?'<div style="font-size:14px;font-weight:700;color:var(--red)">這堂已經請假，等行政安排補課。</div>':'')
+ +((l.leave||[]).length?'<div class="mini" style="margin:0 0 4px">請假：'+esc(l.leave.map(function(x){return x.n;}).join('、'))+'</div>':'')
+ +'<div class="mini" style="margin:0">不用勾有沒有上課，日期過了系統會自動算。<b>沒上課、學員請假或要改期，直接傳 LINE 給建廷</b>，由行政改課表。</div>'+attReqLines(l)+'</div>';}
 function attBlock(l){
+ if(MODE==='coach')return attNote(l);
  var t0=today(),fut=l.date>t0,ns=l.students||[],grp=ns.length>1||(l.leave||[]).length,st=l.status;
  return '<div class="attb" id="attbox"><div class="row" style="justify-content:space-between;align-items:center">'
  +'<b style="font-size:14px">這堂有沒有上課？</b><span class="tag'+(st==='已完成'?' g':(st==='請假改期'?' r':''))+'">'+esc(st)+'</span></div>'
@@ -3164,13 +3194,7 @@ function attBlock(l){
 }
 function attSet(l,what,nm){
  var t0=today();
- if(MODE==='coach'){
-  if(what==='done'&&l.date>t0)return alert('日期還沒到，上完課再標記');
-  if(what==='leave'&&!confirm('送出「整堂請假、之後補課」的申請？行政同意後課表才會改。'))return;
-  if(what==='stuLeave'&&(l.students||[]).length<=1)what='leave';
-  makeReq(l,what,{nm:nm||''});persist();
-  var bx=document.getElementById('attbox');if(bx){bx.outerHTML=attBlock(l);bind();}
-  toast('已送出，等行政確認');return;}
+ if(MODE==='coach')return alert('沒上課或學員請假，請直接傳 LINE 給建廷，由行政改課表。');
  if(what==='done'){if(l.date>t0)return alert('日期還沒到，上完課再標記');l.status='已完成';}
  if(what==='leave'){if(!confirm((l.students||[]).length>1?'整堂（'+l.students.join('、')+'）都請假、之後補課？':'這堂請假、之後補課？'))return;l.status='請假改期';}
  var stuChange=what==='stuLeave'||what==='stuBack',draft=stuChange?readRecForm():null;
@@ -3210,7 +3234,7 @@ function saveRec(id,silent){
   var cr0=cdRow('rec:'+L2.id);if(cr0&&!cr0.del){var dn0=Object.keys((cr0.rec&&cr0.rec.stu)||{});setRec(L2,null);if(!L2.vr)pushRec(L2,dn0);}
   persist();REC_DIRTY=false;if(silent)return true;closeSheet(true);render();toast('還沒有填內容，這次先不存');return;}
  if(MODE!=='coach'&&L2.date<=today()&&L2.status==='已排定'){L2.status='已完成';touch('lessons',L2);}
- setRec(L2,rec);persist();if(!L2.vr)pushRec(L2);
+ setRec(L2,rec);persist();if(!L2.vr)pushRec(L2);drDel(L2.id);clearTimeout(DRT);
  REC_DIRTY=false;if(silent)return true;closeSheet(true);render();
  var miss=[];if(!rec.topic.length&&!rec.topicx)miss.push('訓練主題');if(!rec.menu&&!REC_NS.some(function(n){return rec.stu[n].menu;}))miss.push('訓練菜單');
  if(REC_NS.some(function(n){return !rec.stu[n].issue;}))miss.push('待修正動作');if(REC_NS.some(function(n){return !rec.stu[n].cmt;}))miss.push('教練課堂綜合評語');
@@ -3261,16 +3285,13 @@ function cLesCard(l,showDate){
  var t0=today(),past=l.date<=t0;
  var st=l.status==='請假改期'?'<span class="tag r">待改期</span>'
   :(l.rec?'<span class="tag g">已填・可修改</span>':(past?(needRec(l)?'<span class="tag r">待填紀錄</span>':'<span class="tag b">團班・可不填</span>'):'<span class="tag b">'+esc(l.status)+'</span>'));
- var dn=reqsOf(l.id).some(function(r){return r.type==='done'&&r.st!=='no';});
- var qd=(l.status!=='已排定'||l.vr)?'':(dn?'<span class="tag g">已點名</span>'
-  :(MODE==='coach'&&past?'<button class="btn sm qdone" data-act="qDone" data-id="'+l.id+'">'+svg('check',14)+'有上課</button>':''));
  return '<div class="item'+(l.date===t0?' today':' pl')+'" data-edit="rec" data-id="'+l.id+'"><div class="top"><div>'
  +'<div class="nm">'+(showDate?md(l.date)+'（'+DAYN[dowOf(l.date)].slice(1)+'）':'')+esc(l.start)+'–'+esc(l.end)
  +(unitsOf(l)!==1?' <span class="tag t">'+unitsOf(l)+' 堂</span>':'')+'</div>'
  +'<div class="meta">'+((l.students||[]).map(function(n){return esc(n)+stuLeftTag(n);}).join('、')||'未填學員')+'</div>'
  +'<div class="meta">'+esc((l.plan||'').replace(/-套餐|-單堂/,''))+'　'+esc(l.venue||'')+(l.rec?'　'+esc(topicText(l.rec)):'')+'</div>'
  +(cycTags(l).trim()?'<div class="meta" style="margin-top:5px">'+cycTags(l)+'</div>':'')+'</div>'
- +'<div class="acts">'+st+qd+'</div></div></div>';
+ +'<div class="acts">'+st+'</div></div></div>';
 }
 function vCoachLogin(){
  return '<div class="hello"><div><small>港湖特訓班</small><h2>教練登入</h2></div></div>'
@@ -4604,7 +4625,6 @@ function rcState(pid,c){var r=rcRow(pid,c);if(!r)return {k:'none',t:'教練還�
 function rcFlags(l){var f=[],t0=today();
  if(l.status==='請假改期')f.push(['r','待改期，不算鐘點']);
  else if(l.date<=t0){
-  if(!reqsOf(l.id).some(function(r){return r.type==='done'&&r.st!=='no';}))f.push(['b','教練沒按有上課（系統自動算完成）']);
   if(!l.rec&&needRec(l))f.push(['r','沒有上課紀錄']);}
  if(l.adj)f.push(['b','時間改過：原本 '+l.adj.from]);
  if(headMismatch(l))f.push(['r','人數跟方案不符']);
@@ -6024,6 +6044,83 @@ function bizBars(ms){
     +(m.pay?'<text x="'+(x+w/2).toFixed(1)+'" y="'+(y-4).toFixed(1)+'" font-size="9.5" text-anchor="middle" fill="#37525F" font-weight="700">'+kfmt(m.pay)+'</text>':'')
     +'<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-B+14)+'" font-size="10" text-anchor="middle" fill="#37525F" font-weight="700">'+(+m.ym.slice(5))+' 月</text>'
     +'<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-B+27)+'" font-size="9" text-anchor="middle" fill="#8A97A0">'+m.u+' 堂</text></g>';}).join('')+'</svg>';}
+/* ============ 官網成果（2026-12-17） ============
+   官網「學員成果」頁的資料從這裡公開：總數字（不含任何人的名字）＋家長同意的匿名卡片。
+   資料放 webcases 表，官網只能讀；卡片編號是另外產生的，不會對回學員編號 */
+var WKEY=[['bat','最快揮棒速度','mph'],['ev','最快擊球初速','km/h'],['velo','最快球速','km/h'],['bj','立定跳遠','cm']];
+function maskName(n){var a=Array.from(n||'');return a.length<2?(n||''):(a.length===2?a[0]+'○':a[0]+new Array(a.length-1).join('○')+a[a.length-1]);}
+function webNum(v){v=String(v===undefined||v===null?'':v).trim();return /^\d+(\.\d+)?$/.test(v)?+v:null;}
+/* 第一次檢測和最近一次檢測；同一天有兩份就合起來看 */
+function webCmp(name){var ts=testsOf(name);if(ts.length<2)return null;
+ var d0=ts[0].date,d1=ts[ts.length-1].date;if(!d0||!d1||d0===d1)return null;
+ var pick=function(d,k){var r=null;ts.forEach(function(t){if(t.date===d){var x=webNum(tVal(t,k));if(x!==null)r=x;}});return r;};
+ var m=WKEY.map(function(w){return [w[0],pick(d0,w[0]),pick(d1,w[0])];}).filter(function(x){return x[1]!==null&&x[2]!==null;});
+ if(!m.length)return null;var z=ts[ts.length-1];
+ return {d0:d0,d1:d1,m:m,lv:z.level||'',n:doneCount(name),rn:boughtOf(name)>10};}
+function webAll(){return STU().map(function(s){var c=webCmp(s.name);return c?{s:s,c:c}:null;}).filter(Boolean)
+ .sort(function(a,b){return (b.c.rn?1:0)-(a.c.rn?1:0)||(a.c.d1<b.c.d1?1:-1);});}
+function webAgg(){var L=webAll(),o={people:L.length,at:today(),m:[]};
+ WKEY.forEach(function(w){var p=[];L.forEach(function(x){x.c.m.forEach(function(q){if(q[0]===w[0])p.push(q);});});if(!p.length)return;
+  var av=function(i){return Math.round(p.reduce(function(a,q){return a+q[i];},0)/p.length*10)/10;};
+  o.m.push({k:w[0],n:p.length,up:p.filter(function(q){return q[2]>q[1];}).length,eq:p.filter(function(q){return q[2]===q[1];}).length,a:av(1),z:av(2)});});
+ return o;}
+/* 公開的文字把孩子的名字遮起來（全名、只寫名字都處理） */
+function webScrub(t,name){t=String(t||'').trim();if(!t)return '';var g=Array.from(name).slice(1).join('');
+ t=t.split(name).join(maskName(name));if(g.length>1)t=t.split(g).join('○'+g.slice(-1));return t;}
+function webBad(t){var hit='';STU().forEach(function(s){if(s.name.length>1&&t.indexOf(s.name)>=0)hit=s.name;});
+ if(/09\d{2}[- ]?\d{3}[- ]?\d{3}/.test(t))hit=hit||'電話號碼';return hit;}
+function webLine(q){var w=WKEY.filter(function(x){return x[0]===q[0];})[0],d=Math.round((q[2]-q[1])*10)/10;
+ return '<div class="kv"><b style="flex:0 0 108px">'+w[1]+'</b><span>'+q[1]+' → <strong>'+q[2]+'</strong> '+w[2]+'　<i style="font-style:normal;font-weight:700;color:'+(d>0?'var(--green)':(d<0?'var(--red)':'var(--muted)'))+'">'+(d>0?'+':'')+d+'</i></span></div>';}
+function webQuotes(name,k){var seen={},out=[];recsOf(name).forEach(function(l){var x=((l.rec||{}).stu||{})[name],v=x&&String(x[k]||'').trim();if(v&&v.length>5&&!seen[v]){seen[v]=1;out.push(md(l.date)+'｜'+v);}});return out.slice(0,25);}
+function webSel(to,list){return list.length?'<select class="websel" data-to="'+to+'" style="margin-top:6px"><option value="">從上課紀錄帶入…</option>'+list.map(function(v){return '<option value="'+esc(v.replace(/^[^｜]*｜/,''))+'">'+esc(v.length>46?v.slice(0,46)+'…':v)+'</option>';}).join('')+'</select>':'';}
+function webAskMsg(s,c){return (s.parent||(s.name+'家長'))+'您好，'+s.name+'的前後測都做完了：\n'
+ +c.m.map(function(q){var w=WKEY.filter(function(x){return x[0]===q[0];})[0];return '・'+w[1]+' '+q[1]+' → '+q[2]+' '+w[2];}).join('\n')
+ +'\n\n想問您兩件事：\n1. 我們想把這份數據放在港湖特訓班官網給其他家長參考，名字只會寫成「'+maskName(s.name)+'」，不放照片，可以嗎？\n2. 這段時間您有看到孩子哪裡不一樣嗎？簡單一兩句就好，也會匿名放上去。\n\n不方便也完全沒關係，跟我說一聲就好；之後想拿下來，隨時告訴我。謝謝！';}
+function fWeb(open){
+ var L=webAll(),A=webAgg(),pub=L.filter(function(x){return x.s.web&&x.s.web.pub;}).length,la=DB.cfg.webagg||'';
+ openSheet(head('官網成果')
+ +'<div class="card"><div style="font-weight:800;font-size:15px">總數字（沒有任何人的名字）</div>'
+ +'<div class="mini" style="margin:2px 0 6px">有兩次以上檢測的 '+A.people+' 位，第一次跟最近一次比。進步的、退步的都算進去。</div>'
+ +A.m.map(function(q){var w=WKEY.filter(function(x){return x[0]===q.k;})[0];return '<div class="kv"><b style="flex:0 0 108px">'+w[1]+'</b><span>'+q.n+' 位裡 '+q.up+' 位進步　平均 '+q.a+' → <strong>'+q.z+'</strong> '+w[2]+'</span></div>';}).join('')
+ +'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="webAgg">更新官網數字</button><a class="btn sec sm" href="results.html" target="_blank" rel="noopener" style="text-decoration:none">看官網成果頁</a></div>'
+ +'<div class="mini">'+(la?'上次更新：'+esc(la)+'。':'')+'先看一下數字合不合理（有沒有打錯）再更新。</div></div>'
+ +'<div class="sec-t">個別卡片（已公開 '+pub+' 位）</div><div class="mini" style="margin:0 0 8px">家長同意後才公開。官網只會出現遮過的名字、層級、月份、上面四項數字，和你填的話。</div>'
+ +(L.length?L.map(function(x){var s=x.s,c=x.c,w=s.web||{},i=s.id;
+   return '<details class="recv" data-web="'+i+'"'+(open===i?' open':'')+'><summary><div class="l">'+esc(s.name)+' <span style="color:var(--muted);font-weight:500">→ '+esc(maskName(s.name))+'</span></div><div class="m">'
+   +(w.pub?'<span class="tag g">已在官網</span> ':(w.ok?'<span class="tag">家長已同意，還沒公開</span> ':''))+(c.rn?'<span class="tag b">已續報</span> ':'')+esc(c.lv)+'　'+md(c.d0)+' → '+md(c.d1)+'</div></summary>'
+   +c.m.map(webLine).join('')
+   +'<button type="button" class="btn sec sm" data-act="webAsk" data-id="'+i+'" style="margin:10px 0 2px">'+svg('copy',14)+' 複製詢問家長的訊息</button>'
+   +'<label class="tall" style="margin-top:10px"><input type="checkbox" id="wb_ok_'+i+'"'+(w.ok?' checked':'')+'> 家長已經同意匿名公開'+(w.okAt?'（'+esc(w.okAt)+'）':'')+'</label>'
+   +'<label>家長說</label><textarea id="wb_pf_'+i+'" rows="2" placeholder="貼上家長回的話，可以刪短，不要改意思">'+esc(w.pf||'')+'</textarea>'
+   +'<label>孩子說</label><textarea id="wb_sf_'+i+'" rows="2">'+esc(w.sf||'')+'</textarea>'+webSel('wb_sf_'+i,webQuotes(s.name,'fb'))
+   +'<label>教練說</label><textarea id="wb_cf_'+i+'" rows="3">'+esc(w.cf||'')+'</textarea>'+webSel('wb_cf_'+i,webQuotes(s.name,'cmt'))
+   +'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="webPub" data-id="'+i+'">'+(w.pub?'更新官網卡片':'公開到官網')+'</button>'
+   +'<button class="btn sec sm" data-act="webSave" data-id="'+i+'">先存起來</button>'
+   +(w.pub?'<button class="btn sec sm" data-act="webOff" data-id="'+i+'" style="color:var(--red)">從官網拿下來</button>':'')+'</div></details>';}).join('')
+  :'<div class="empty">還沒有做完兩次檢測的學員</div>'));
+ document.querySelectorAll('#sheet .websel').forEach(function(e){e.onchange=function(){var t=document.getElementById(e.dataset.to);if(t&&e.value)t.value=e.value;e.value='';};});
+}
+function webRead(s){var i=s.id,w=JSON.parse(JSON.stringify(s.web||{})),ok=document.getElementById('wb_ok_'+i).checked;
+ if(ok&&!w.ok)w.okAt=today();if(!ok)w.okAt='';w.ok=ok?1:0;
+ ['pf','sf','cf'].forEach(function(k){w[k]=val('wb_'+k+'_'+i).trim();});return w;}
+function webPush(id,del,data){return sbPush('webcases',[{id:id,del:del,data:data}]);}
+function webPublish(s){
+ var w=webRead(s),c=webCmp(s.name);if(!c)return;
+ if(!w.ok)return alert('先問過家長，勾「家長已經同意匿名公開」才能放上官網。');
+ var d={k:'case',n:maskName(s.name),lv:c.lv,f:c.d0.slice(0,7),t:c.d1.slice(0,7),u:c.n,rn:c.rn?1:0,m:c.m,pf:webScrub(w.pf,s.name),sf:webScrub(w.sf,s.name),cf:webScrub(w.cf,s.name),at:today()};
+ var bad=webBad([d.pf,d.sf,d.cf].join(' '));if(bad)return alert('內容裡有「'+bad+'」，先拿掉再公開。');
+ if(!confirm('官網上會公開：\n\n'+d.n+'（'+d.lv+'）\n'+d.m.map(function(q){return WKEY.filter(function(x){return x[0]===q[0];})[0][1]+' '+q[1]+' → '+q[2];}).join('\n')
+   +(d.pf?'\n\n家長說：'+d.pf:'')+(d.sf?'\n孩子說：'+d.sf:'')+(d.cf?'\n教練說：'+d.cf:'')+'\n\n確定公開？'))return;
+ w.id=w.id||('c'+uid());
+ webPush(w.id,0,d).then(function(){w.pub=1;s.web=w;touch('students',s);persist();fWeb(s.id);toast('已放上官網');})
+  .catch(function(e){alert('沒有成功，再試一次。\n\n'+String(e.message||e));});}
+function webOff(s){var w=webRead(s);if(!w.id)return;if(!confirm('把 '+maskName(s.name)+' 的卡片從官網拿下來？'))return;
+ webPush(w.id,1,{}).then(function(){w.pub=0;s.web=w;touch('students',s);persist();fWeb(s.id);toast('已從官網拿下來');})
+  .catch(function(e){alert('沒有成功，再試一次。\n\n'+String(e.message||e));});}
+function webAggPush(){var A=webAgg();if(!A.m.length)return;
+ if(!confirm('把這組數字更新到官網？\n\n'+A.m.map(function(q){return WKEY.filter(function(x){return x[0]===q.k;})[0][1]+'：'+q.n+' 位裡 '+q.up+' 位進步，平均 '+q.a+' → '+q.z;}).join('\n')))return;
+ A.k='agg';webPush('agg',0,A).then(function(){DB.cfg.webagg=today();touchCfg();persist();fWeb();toast('官網數字已更新');})
+  .catch(function(e){alert('沒有成功，再試一次。\n\n'+String(e.message||e));});}
 function fBiz(){
  var t0=today(),cur=t0.slice(0,7),ms=[];for(var i=BIZN-1;i>=0;i--)ms.push(bizMonth(ymAdd(cur,-i)));
  while(ms.length>3&&!ms[0].u)ms.shift();   // 系統開始用之前的空月份不列
@@ -6646,6 +6743,8 @@ function bind(){
    ev.stopPropagation();
    var a=b.dataset.act,id=b.dataset.id;
    if(a==='close')return closeSheet();
+   if(a==='drUse'){var dru=drGet(id);if(!dru)return;fRec(id,dru.rec);toast('已帶回來，填完記得按儲存');return;}
+   if(a==='drNo'){drDel(id);var drb=document.getElementById('drbar');if(drb)drb.remove();return;}
    if(a==='openRec')return fRec(id);
    if(a==='saveRec')return saveRec(id);
    if(a==='recStu')return recStuSwitch(+b.dataset.i);
@@ -6657,8 +6756,6 @@ function bind(){
      if(fid===REC_LID){var fi=REC_NS.indexOf(fnm),fe=document.getElementById('rs'+fi+'_nth');if(fe)fe.value=fv;var fw=document.getElementById('nthw'+fi);if(fw)fw.remove();}});
     persist();b.parentNode.querySelectorAll('.mini').forEach(function(m){if(/跟上面的順序不一樣/.test(m.textContent))m.remove();});b.remove();
     toast('已更新 '+fk+' 堂的堂數');return;}
-   if(a==='qDone'){var lq=byId(DB.lessons,id);if(!lq)return;if(lq.date>today())return alert('日期還沒到，上完課再點');
-    makeReq(lq,'done');persist();render();toast('已點名：'+((lq.students||[]).join('、')||'這堂')+' 有上課');return;}
    if(a==='tplUse'){var lu=byId(DB.lessons,id),tp=cdRow(b.dataset.t);if(!lu||!tp)return;
     var du=readRecForm(),fl=du.topic.length||du.topicx||du.menu||du.gear.length;
     if(fl&&!confirm('用「'+tp.name+'」覆蓋這堂的主題、菜單和器材？'))return;
@@ -6785,6 +6882,12 @@ function bind(){
    if(a==='pkDrive')return pkDrive();
    if(a==='pkShare')return pkShare();
    if(a==='biz')return fBiz();
+   if(a==='web')return fWeb();
+   if(a==='webAgg')return webAggPush();
+   if(a==='webAsk'){var wsa=byId(DB.students,id),wca=wsa&&webCmp(wsa.name);if(!wca)return;copyText(webAskMsg(wsa,wca),function(ok){toast(ok?'已複製，貼到 LINE 給家長':'複製失敗');});return;}
+   if(a==='webPub')return webPublish(byId(DB.students,id));
+   if(a==='webOff')return webOff(byId(DB.students,id));
+   if(a==='webSave'){var wss=byId(DB.students,id),wsr=webRead(wss);if(wsr.pub&&!wsr.ok)return webOff(wss);wss.web=wsr;touch('students',wss);persist();fWeb(id);toast('已存起來');return;}
    if(a==='drvBak'){toast('備份中…');return driveBak(true).then(function(j){render();
     if(j&&j.ok)toast('已備份到雲端硬碟（資料夾裡共 '+(j.n||'')+' 份）');else alert('備份沒有成功\n\n'+(DRVBAK_MSG||'請稍後再試'));});}
    if(a==='repTest')return repTest();
