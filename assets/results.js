@@ -8,6 +8,7 @@ function mo(s){var m=/^\d{4}-(\d{2})$/.exec(s||'');return m?+m[1]:'';}
 function gcard(q,u){var c=el('li','gx-card'),t=el('div','gx-top'),n=el('div','gx-num'),a=el('i','','→');a.setAttribute('aria-hidden','true');
  t.append(el('b','',q[0]),el('span','',q[1]));n.append(el('span','gx-a',q[2]),a,el('span','gx-z',q[3]),el('small','',u));
  c.append(t,n,el('div','gx-up','快了 '+Math.round((q[3]-q[2])*10)/10+' '+u));
+ [[q[8]?'主要教練':'教練',q[6]],['上課',num(q[7])&&q[7]>0?q[7]+' 堂':'']].forEach(function(x){if(!x[1])return;var d=el('div','gx-by');d.append(el('span','',x[0]),el('b','',String(x[1])));c.append(d);});
  if(mo(q[4])&&mo(q[5]))c.append(el('div','gx-when',mo(q[4])+' 月測 → '+mo(q[5])+' 月再測'));return c;}
 function agg(a){if(!a||!a.p)return;Object.keys(M).forEach(function(k){
  var L=(Array.isArray(a.p[k])?a.p[k]:[]).filter(function(q){return Array.isArray(q)&&q[0]&&num(q[2])&&num(q[3])&&q[3]>q[2];}).slice(0,200);if(!L.length)return;

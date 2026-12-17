@@ -392,7 +392,13 @@ section[id]{scroll-margin-top:72px}
 .gx-z{font-size:54px;font-weight:700;line-height:1;color:var(--or-d)}
 .gx-num small{font-size:16px;font-weight:700;color:var(--muted)}
 .gx-up{display:inline-block;background:var(--or-d);color:#fff;font-size:15px;font-weight:700;border-radius:999px;padding:4px 13px}
-.gx-when{font-size:13px;color:var(--muted);margin-top:9px}
+.gx-by{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px;padding:7px 0;border-top:1px solid #EDEAE0}
+.gx-up+.gx-by{margin-top:13px}
+.gx-by span{color:var(--muted);font-size:13.5px}
+.gx-by b{font-weight:700;white-space:nowrap}
+.gx-velo .gx-by{border-color:rgba(255,255,255,.16)}
+.gx-velo .gx-by span{color:#C3D2DA}
+.gx-when{font-size:13px;color:var(--muted);margin-top:3px}
 .gx-velo .gx-card{background:var(--navy);border-color:var(--navy);color:#fff}
 .gx-velo .gx-top span,.gx-velo .gx-a,.gx-velo .gx-num i,.gx-velo .gx-num small,.gx-velo .gx-when{color:#C3D2DA}
 .gx-velo .gx-z{color:var(--yellow)}
