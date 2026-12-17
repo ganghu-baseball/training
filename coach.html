@@ -617,7 +617,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.17a';
+var APPVER='2026.12.17b';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -6045,7 +6045,7 @@ function bizBars(ms){
     +'<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-B+14)+'" font-size="10" text-anchor="middle" fill="#37525F" font-weight="700">'+(+m.ym.slice(5))+' 月</text>'
     +'<text x="'+(x+w/2).toFixed(1)+'" y="'+(H-B+27)+'" font-size="9" text-anchor="middle" fill="#8A97A0">'+m.u+' 堂</text></g>';}).join('')+'</svg>';}
 /* ============ 官網成果（2026-12-17） ============
-   官網「學員成果」頁的資料從這裡公開：總數字（不含任何人的名字）＋家長同意的匿名卡片。
+   官網「學員成果」頁的資料從這裡公開：有進步的孩子（名字遮過，只有揮棒速度和球速）＋家長同意的回饋。
    資料放 webcases 表，官網只能讀；卡片編號是另外產生的，不會對回學員編號 */
 var WKEY=[['bat','最快揮棒速度','mph'],['ev','最快擊球初速','km/h'],['velo','最快球速','km/h'],['bj','立定跳遠','cm']];
 function maskName(n){var a=Array.from(n||'');return a.length<2?(n||''):(a.length===2?a[0]+'○':a[0]+new Array(a.length-1).join('○')+a[a.length-1]);}
@@ -6059,11 +6059,11 @@ function webCmp(name){var ts=testsOf(name);if(ts.length<2)return null;
  return {d0:d0,d1:d1,m:m,lv:z.level||'',n:doneCount(name),rn:boughtOf(name)>10};}
 function webAll(){return STU().map(function(s){var c=webCmp(s.name);return c?{s:s,c:c}:null;}).filter(Boolean)
  .sort(function(a,b){return (b.c.rn?1:0)-(a.c.rn?1:0)||(a.c.d1<b.c.d1?1:-1);});}
-function webAgg(){var L=webAll(),o={people:L.length,at:today(),m:[]};
- WKEY.forEach(function(w){var p=[];L.forEach(function(x){x.c.m.forEach(function(q){if(q[0]===w[0])p.push(q);});});if(!p.length)return;
-  var av=function(i){return Math.round(p.reduce(function(a,q){return a+q[i];},0)/p.length*10)/10;};
-  o.m.push({k:w[0],n:p.length,up:p.filter(function(q){return q[2]>q[1];}).length,eq:p.filter(function(q){return q[2]===q[1];}).length,a:av(1),z:av(2)});});
- return o;}
+var WGK=['bat','velo'];
+function webGain(k){var o=[];webAll().forEach(function(x){if(x.s.web&&x.s.web.hide)return;x.c.m.forEach(function(q){
+  if(q[0]===k&&q[2]>q[1])o.push({s:x.s,r:[maskName(x.s.name),x.c.lv,q[1],q[2],x.c.d0.slice(0,7),x.c.d1.slice(0,7)]});});});
+ return o.sort(function(a,b){return (b.r[3]-b.r[2])-(a.r[3]-a.r[2]);});}
+function webAgg(){var o={k:'agg',at:today(),p:{}};WGK.forEach(function(k){o.p[k]=webGain(k).map(function(x){return x.r;});});return o;}
 /* 公開的文字把孩子的名字遮起來（全名、只寫名字都處理） */
 function webScrub(t,name){t=String(t||'').trim();if(!t)return '';var g=Array.from(name).slice(1).join('');
  t=t.split(name).join(maskName(name));if(g.length>1)t=t.split(g).join('○'+g.slice(-1));return t;}
@@ -6079,18 +6079,20 @@ function webAskMsg(s,c){return (s.parent||(s.name+'家長'))+'您好，'+s.name+
 function fWeb(open){
  var L=webAll(),A=webAgg(),pub=L.filter(function(x){return x.s.web&&x.s.web.pub;}).length,la=DB.cfg.webagg||'';
  openSheet(head('官網成果')
- +'<div class="card"><div style="font-weight:800;font-size:15px">總數字（沒有任何人的名字）</div>'
- +'<div class="mini" style="margin:2px 0 6px">有兩次以上檢測的 '+A.people+' 位，第一次跟最近一次比。進步的、退步的都算進去。</div>'
- +A.m.map(function(q){var w=WKEY.filter(function(x){return x[0]===q.k;})[0];return '<div class="kv"><b style="flex:0 0 108px">'+w[1]+'</b><span>'+q.n+' 位裡 '+q.up+' 位進步　平均 '+q.a+' → <strong>'+q.z+'</strong> '+w[2]+'</span></div>';}).join('')
- +'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="webAgg">更新官網數字</button><a class="btn sec sm" href="results.html" target="_blank" rel="noopener" style="text-decoration:none">看官網成果頁</a></div>'
+ +'<div class="card"><div style="font-weight:800;font-size:15px">官網首頁的進步卡片</div>'
+ +'<div class="mini" style="margin:2px 0 6px">第一次跟最近一次檢測比，只放有進步的。官網上名字會遮起來。</div>'
+ +WGK.map(function(k){var w=WKEY.filter(function(x){return x[0]===k;})[0],G=webGain(k);return '<div style="font-weight:700;margin:10px 0 2px">'+w[1]+'（'+G.length+' 位）</div>'
+  +G.map(function(x){var q=x.r;return '<div class="kv"><b style="flex:0 0 108px">'+esc(x.s.name)+'</b><span>'+q[2]+' → <strong>'+q[3]+'</strong> '+w[2]+'　+'+Math.round((q[3]-q[2])*10)/10+'</span></div>';}).join('');}).join('')
+ +'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="webAgg">更新官網成績</button><a class="btn sec sm" href="results.html" target="_blank" rel="noopener" style="text-decoration:none">看官網成果頁</a></div>'
  +'<div class="mini">'+(la?'上次更新：'+esc(la)+'。':'')+'先看一下數字合不合理（有沒有打錯）再更新。</div></div>'
- +'<div class="sec-t">個別卡片（已公開 '+pub+' 位）</div><div class="mini" style="margin:0 0 8px">家長同意後才公開。官網只會出現遮過的名字、層級、月份、上面四項數字，和你填的話。</div>'
+ +'<div class="sec-t">家長和孩子的回饋（已公開 '+pub+' 位）</div><div class="mini" style="margin:0 0 8px">家長同意後才公開你填的話。家長不想讓孩子的成績出現在官網，勾「不放官網」，按「先存起來」，再按上面的「更新官網成績」。</div>'
  +(L.length?L.map(function(x){var s=x.s,c=x.c,w=s.web||{},i=s.id;
    return '<details class="recv" data-web="'+i+'"'+(open===i?' open':'')+'><summary><div class="l">'+esc(s.name)+' <span style="color:var(--muted);font-weight:500">→ '+esc(maskName(s.name))+'</span></div><div class="m">'
    +(w.pub?'<span class="tag g">已在官網</span> ':(w.ok?'<span class="tag">家長已同意，還沒公開</span> ':''))+(c.rn?'<span class="tag b">已續報</span> ':'')+esc(c.lv)+'　'+md(c.d0)+' → '+md(c.d1)+'</div></summary>'
    +c.m.map(webLine).join('')
    +'<button type="button" class="btn sec sm" data-act="webAsk" data-id="'+i+'" style="margin:10px 0 2px">'+svg('copy',14)+' 複製詢問家長的訊息</button>'
    +'<label class="tall" style="margin-top:10px"><input type="checkbox" id="wb_ok_'+i+'"'+(w.ok?' checked':'')+'> 家長已經同意匿名公開'+(w.okAt?'（'+esc(w.okAt)+'）':'')+'</label>'
+   +'<label class="tall"><input type="checkbox" id="wb_hide_'+i+'"'+(w.hide?' checked':'')+'> 不放官網（首頁的進步卡片不要列這位）</label>'
    +'<label>家長說</label><textarea id="wb_pf_'+i+'" rows="2" placeholder="貼上家長回的話，可以刪短，不要改意思">'+esc(w.pf||'')+'</textarea>'
    +'<label>孩子說</label><textarea id="wb_sf_'+i+'" rows="2">'+esc(w.sf||'')+'</textarea>'+webSel('wb_sf_'+i,webQuotes(s.name,'fb'))
    +'<label>教練說</label><textarea id="wb_cf_'+i+'" rows="3">'+esc(w.cf||'')+'</textarea>'+webSel('wb_cf_'+i,webQuotes(s.name,'cmt'))
@@ -6101,11 +6103,12 @@ function fWeb(open){
  document.querySelectorAll('#sheet .websel').forEach(function(e){e.onchange=function(){var t=document.getElementById(e.dataset.to);if(t&&e.value)t.value=e.value;e.value='';};});
 }
 function webRead(s){var i=s.id,w=JSON.parse(JSON.stringify(s.web||{})),ok=document.getElementById('wb_ok_'+i).checked;
- if(ok&&!w.ok)w.okAt=today();if(!ok)w.okAt='';w.ok=ok?1:0;
+ if(ok&&!w.ok)w.okAt=today();if(!ok)w.okAt='';w.ok=ok?1:0;w.hide=document.getElementById('wb_hide_'+i).checked?1:0;
  ['pf','sf','cf'].forEach(function(k){w[k]=val('wb_'+k+'_'+i).trim();});return w;}
 function webPush(id,del,data){return sbPush('webcases',[{id:id,del:del,data:data}]);}
 function webPublish(s){
  var w=webRead(s),c=webCmp(s.name);if(!c)return;
+ if(!(w.pf||w.sf||w.cf))return alert('先填家長、孩子或教練說的話，官網才會出現這張卡片。');
  if(!w.ok)return alert('先問過家長，勾「家長已經同意匿名公開」才能放上官網。');
  var d={k:'case',n:maskName(s.name),lv:c.lv,f:c.d0.slice(0,7),t:c.d1.slice(0,7),u:c.n,rn:c.rn?1:0,m:c.m,pf:webScrub(w.pf,s.name),sf:webScrub(w.sf,s.name),cf:webScrub(w.cf,s.name),at:today()};
  var bad=webBad([d.pf,d.sf,d.cf].join(' '));if(bad)return alert('內容裡有「'+bad+'」，先拿掉再公開。');
@@ -6117,9 +6120,9 @@ function webPublish(s){
 function webOff(s){var w=webRead(s);if(!w.id)return;if(!confirm('把 '+maskName(s.name)+' 的卡片從官網拿下來？'))return;
  webPush(w.id,1,{}).then(function(){w.pub=0;s.web=w;touch('students',s);persist();fWeb(s.id);toast('已從官網拿下來');})
   .catch(function(e){alert('沒有成功，再試一次。\n\n'+String(e.message||e));});}
-function webAggPush(){var A=webAgg();if(!A.m.length)return;
- if(!confirm('把這組數字更新到官網？\n\n'+A.m.map(function(q){return WKEY.filter(function(x){return x[0]===q.k;})[0][1]+'：'+q.n+' 位裡 '+q.up+' 位進步，平均 '+q.a+' → '+q.z;}).join('\n')))return;
- A.k='agg';webPush('agg',0,A).then(function(){DB.cfg.webagg=today();touchCfg();persist();fWeb();toast('官網數字已更新');})
+function webAggPush(){var A=webAgg();if(!A.p.bat.length||!A.p.velo.length)return alert('揮棒速度和球速都要有人進步才能更新。');
+ if(!confirm('更新官網首頁的進步卡片？\n\n揮棒速度 '+A.p.bat.length+' 位、球速 '+A.p.velo.length+' 位，名字會遮起來。'))return;
+ webPush('agg',0,A).then(function(){DB.cfg.webagg=today();touchCfg();persist();fWeb();toast('官網成績已更新');})
   .catch(function(e){alert('沒有成功，再試一次。\n\n'+String(e.message||e));});}
 function fBiz(){
  var t0=today(),cur=t0.slice(0,7),ms=[];for(var i=BIZN-1;i>=0;i--)ms.push(bizMonth(ymAdd(cur,-i)));
