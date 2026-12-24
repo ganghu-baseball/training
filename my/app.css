@@ -143,3 +143,6 @@ ul.u { padding-left:19px; font-size:14.5px; line-height:1.7; } ul.u li + li { ma
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
 
 .pst { width:100%; min-height:48px; margin-top:12px; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; background:#fff; color:inherit; font:inherit; font-size:16px; } .pst:focus-visible { outline:3px solid var(--orb); outline-offset:1px; }
+
+/* 動作說明裡的「做不到的時候」「跟打球的關係」，和每個月的量 */
+.look.ez { background:var(--line2); color:var(--ink); } .look.us { background:var(--teals); color:#1F4A40; } .ln { display:block; }
