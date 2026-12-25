@@ -3,7 +3,7 @@ import { h, icon, use, save, toast, day } from "../ui.js";
 import { sync, dump, restore, wipe, onChange } from "../store.js";
 import { dialog } from "./lab.js";
 export default function about(root) {
-  const where = h("p"), app = h("div"), draw = () => { where.textContent = { local: "目前只存在這個瀏覽器。清除瀏覽資料會一起消失，記得備份。", wait: "正在連接你的雲端進度…", ok: "已同步到你的 Claude 帳號，只有你看得到。換手機或電腦打開，進度會接上。", off: "現在連不上雲端，進度先存在這個瀏覽器。重新打開頁面會再試一次。" }[sync.state]; };
+  const where = h("p"), app = h("div"), draw = () => { where.textContent = { local: "目前只存在這個瀏覽器。清除瀏覽資料會一起消失，記得備份。", wait: "正在連接你的雲端進度…", ok: "已同步到你的 Claude 帳號，只有你看得到。換手機或電腦打開，進度會接上；分享給別人，每個人的進度也是分開的。", off: "現在連不上雲端，進度先存在這個瀏覽器。重新打開頁面會再試一次。" }[sync.state]; };
   draw(); const off = onChange(draw);
   const file = h("input.hide", { type: "file", id: "backup", accept: ".json", onchange: async () => { try { restore(await file.files[0].text()); toast("進度已合併進來"); } catch { toast("這不是學習進度的備份檔"); } file.value = ""; } });
   use("desktop").then(async (d) => {
@@ -13,6 +13,7 @@ export default function about(root) {
   const sec = (t, ...k) => h("section.sec", { style: "padding-block:18px" }, h("h2", { style: "margin-bottom:10px" }, t), ...k), li = (...k) => h("li", ...k), a = (u, t) => h("a", { href: u, target: "_blank", rel: "noopener" }, t);
   root.append(h("div.wrap", { style: "max-width:820px" }, h("header.hd", h("h1", "關於與備份")),
     sec("你的進度", where, h("div.row", { style: "margin-top:14px" }, h("button.btn", { type: "button", onclick: () => save(`棒球數據教室進度-${day()}.json`, dump()) }, icon("down"), "下載備份"), h("button.btn", { type: "button", onclick: () => file.click() }, icon("up"), "從備份還原"), file,
+      h("claude-share", { hidden: true }, h("button.btn", { type: "button" }, icon("share"), "分享給別人")),
       h("button.link", { type: "button", onclick: () => { const d = dialog("清除所有進度", h("p", "完成的課、過關的練習、寫過的程式和複習紀錄都會刪除，同步的裝置也會一起清掉。建議先下載備份。"), h("div.row", h("button.btn", { type: "button", onclick: () => d.close() }, "取消"), h("button.btn", { type: "button", style: "color:var(--bad);border-color:var(--bad)", onclick: () => { wipe(); d.close(); toast("已經清除，從頭開始"); } }, "清除全部"))); } }, "清除進度"))),
     app,
     sec("程式在哪裡執行", h("p", "Python 和 R 都在你的瀏覽器裡執行。你寫的程式和上傳的檔案不會離開這台裝置；只有按「問助教」或「請 AI 評審講評」時，題目和你的程式或回答才會送給 Claude。"), h("p", { style: "margin-top:10px" }, "第一次打開會下載執行環境，之後從快取讀取。手機記憶體有限，一次只開一種語言。")),

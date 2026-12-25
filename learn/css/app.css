@@ -214,6 +214,7 @@ table{border-collapse:collapse;font-size:15px;line-height:1.55}
 .say{padding:18px 20px;border-radius:12px;background:var(--soft);scroll-margin-top:86px}.say h4{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 textarea,input[type=text],input[type=number],input[type=date],input[type=search],select{width:100%;padding:10px 12px;border:1.5px solid var(--line2);border-radius:9px;background:var(--card);font-size:16px;line-height:1.6;min-height:46px}
 textarea{resize:vertical;min-height:110px}
+.btn.live{border-color:var(--bad);color:var(--bad)}.btn.live .ic{animation:live 1.2s ease-in-out infinite alternate}@keyframes live{to{opacity:.35}}@media(prefers-reduced-motion:reduce){.btn.live .ic{animation:none}}
 label.f{display:grid;gap:5px;font-weight:700;font-size:15px}label.f>span{font-weight:400;color:var(--mut);font-size:14px}
 .pts{list-style:none;display:grid;gap:4px}.pts label{display:grid;grid-template-columns:24px 1fr;gap:8px;padding:7px 0;align-items:start;line-height:1.6}input[type=checkbox]{width:20px;height:20px;margin:3px 0 0;accent-color:var(--ok)}
 .fin{margin-top:36px!important;padding:24px;border-radius:14px;background:var(--navy);color:#fff}.fin h2{color:#fff}.fin p{margin-top:6px;color:#D5DFE3}.fin .row{margin-top:18px}.fin .link{color:var(--yel)}.fin .btn:not(.pri){background:none;color:#fff;border-color:#7C93A0}

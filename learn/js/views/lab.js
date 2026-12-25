@@ -76,5 +76,6 @@ export default function lab(root) {
   }
   function del() { const n = pad, s = c.ed.get(), k = keyOf(n), l = lang; setCode(k, null); pad = "草稿"; setOne("pad-" + lang, pad, true); build(); toast(`已刪除「${n}」`, ["復原", () => { put("code", k, { s }); if (l === lang) { pad = n; build(); } }]); }
   build();
-  return { title: "實作室", on: () => c.ed.view.requestMeasure(), off: () => { closeTutor(); c.destroy(); chip.off(); } };
+  const prog = () => { if (!c.ed.view.hasFocus && !c.busy() && c.ed.get().slice(0, 20000) !== (code(keyOf(pad)) ?? START[lang])) build(); }; addEventListener("progress", prog);      // 別台裝置改過
+  return { title: "實作室", on: () => c.ed.view.requestMeasure(), off: () => { removeEventListener("progress", prog); closeTutor(); c.destroy(); chip.off(); } };
 }

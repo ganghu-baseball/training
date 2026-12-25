@@ -1,5 +1,5 @@
 // 課文頁：文字、可執行的範例、自動批改的練習、小測驗、口頭問答。
-import { h, icon, md, phr, output, toast, copy, $ } from "../ui.js";
+import { h, icon, md, phr, output, toast, copy, $, mic } from "../ui.js";
 import { get, put, code, setCode, setOne, tick } from "../store.js";
 import { I, LANG, lesson, langOf, numOf, nameOf, inningOf, isDone, order, exOk, skipped } from "../course.js";
 import { engines } from "../engine.js";
@@ -12,7 +12,9 @@ const paintAll = (root, lang) => { for (const p of root.querySelectorAll("pre.st
 
 export default async function view(root, { id }) {
   const L = await lesson(id), lang = langOf(id), e = engines[lang], meta = I.lessons[id], inn = I.tracks[lang][inningOf(id)], all = order(lang), at = all.indexOf(id);
-  const undo = [], toc = [], runs = [], eds = [], files = L.data;
+  const undo = [], toc = [], runs = [], eds = [], late = [], files = L.data;
+  // 別台裝置的紀錄晚一點才到：正在打字的不動，其他的換成最新內容
+  const pull = (c, key, start) => { const want = code(key) ?? start; if (c.ed.get().slice(0, 20000) !== want && !c.ed.view.hasFocus && !c.busy()) c.ed.set(want); };
   setOne("track", lang, true); setOne("last", id, true);
 
   // ── 範例：同一課的範例共用變數，前面沒跑過的會先自動補跑 ──
@@ -36,7 +38,7 @@ export default async function view(root, { id }) {
       } });
     const back = h("button.mini" + (code(key) == null ? ".hide" : ""), { type: "button", onclick: () => { c.ed.set(b.code); setCode(key, null); } }, icon("undo", 18), "還原");
     const el = h("section.cell", { id: "x-" + key }, h("header", h("h4", b.title || "範例"), back, h("button.mini", { type: "button", title: "複製程式", "aria-label": "複製程式", onclick: () => copy(c.ed.get()) }, icon("copy", 18))), c.box, c.keys, h("div.bar", c.btn, c.stat), c.out);
-    Object.assign(r, { c, el }); runs.push(r); eds.push(c); undo.push(c.destroy); return el;
+    Object.assign(r, { c, el }); late.push(() => pull(c, key, b.code)); runs.push(r); eds.push(c); undo.push(c.destroy); return el;
   }
 
   // ── 練習 ──
@@ -73,7 +75,7 @@ export default async function view(root, { id }) {
     const facts = () => `課程：${nameOf(id)}「${L.title}」\n\n題目「${x.title}」：\n${x.ask}\n\n${L.setup ? "已經先執行的程式：\n" + L.setup + "\n\n" : ""}學生的程式：\n${c.ed.get()}\n\n執行結果：\n${report(last)}\n\n參考解答（給助教看，不要直接貼出來）：\n${x.sol}`;
     el.append(h("header", h("h4", x.title), kind, back), h("div.ask", paintAll(md(x.ask), lang)), c.box, c.keys,
       h("div.bar", c.btn, hb, h("button.btn", { type: "button", onclick: () => tutor({ lang, title: `${nameOf(id)}，練習 ${n}「${x.title}」`, facts }) }, icon("chat"), "問助教"), c.stat), c.out, extra);
-    eds.push(c); undo.push(c.destroy); toc.push({ sub: String(n), el, name: x.title, ok: () => get("ex", x.id)?.ok }); queueMicrotask(() => { face(); hface(); }); return el;
+    late.push(() => { face(); pull(c, x.id, x.start); }); eds.push(c); undo.push(c.destroy); toc.push({ sub: String(n), el, name: x.title, ok: () => get("ex", x.id)?.ok }); queueMicrotask(() => { face(); hface(); }); return el;
   }
 
   // ── 小測驗：只能選一次，答錯會排進複習 ──
@@ -86,7 +88,7 @@ export default async function view(root, { id }) {
         return h("button.opt" + (st && "." + st), { type: "button", disabled: !!r, onclick: () => pick(o) }, h("i", st === "y" ? icon("check", 16) : st === "x" ? icon("x", 16) : String(k + 1)), h("span.md", { style: "font-size:16px;line-height:1.6", html: inline(o.text) }));
       })), r ? h("div.why", h("b", r.ok ? "答對了。" : "還差一點，明天會再考你一次。"), md(q.why)) : "");
     };
-    draw(); toc.push({ sub: "q" + n, el, name: `小測驗 ${n}`, ok: () => !!get("quiz", q.id) }); return el;
+    draw(); late.push(() => { if (get("quiz", q.id) && !el.querySelector(".why")) draw(); }); toc.push({ sub: "q" + n, el, name: `小測驗 ${n}`, ok: () => !!get("quiz", q.id) }); return el;
   }
 
   // ── 換你說：先自己講，再對重點 ──
@@ -95,7 +97,8 @@ export default async function view(root, { id }) {
     const pts = h("div.hide"), show = () => { pts.classList.remove("hide"); put("say", s.id, { ...get("say", s.id), a: box.value }, true); };
     pts.append(h("p", { style: "font-weight:700;margin:12px 0 2px" }, "講到幾個重點？"), h("ul.pts", s.pts.map((p, i) => h("li", h("label", h("input", { type: "checkbox", id: `${s.id}-${i}`, checked: !!(rec.p || [])[i], onchange: () => { const p2 = [...pts.querySelectorAll("input")].map((c) => +c.checked); put("say", s.id, { ...get("say", s.id), a: box.value, p: p2 }, true); } }), h("span.md", { style: "font-size:16px;line-height:1.6", html: inline(p) }))))));
     if (rec.p) pts.classList.remove("hide");
-    const el = h("section.say", { id: "x-s" + s.id.split("-s")[1] }, h("h4", icon("mic"), "換你說"), md(s.ask), h("div", { style: "margin-top:10px" }, box), h("div.row", { style: "margin-top:10px" }, h("button.btn", { type: "button", onclick: show }, "對一下重點"), h("a.link", { href: "#judge" }, "找 AI 評審練習")), pts);
+    late.push(() => { const a = get("say", s.id)?.a; if (a && !box.value) box.value = a; });
+    const el = h("section.say", { id: "x-s" + s.id.split("-s")[1] }, h("h4", icon("say"), "換你說"), md(s.ask), h("div", { style: "margin-top:10px" }, box), h("div.row", { style: "margin-top:10px" }, mic(box), h("button.btn", { type: "button", onclick: show }, "對一下重點"), h("a.link", { href: "#judge" }, "找 AI 評審練習")), pts);
     return el;
   }
 
@@ -138,7 +141,7 @@ export default async function view(root, { id }) {
   // 一打開就先在背景準備好語言和套件
   const src = [L.setup, ...L.blocks.map((b) => b.t === "run" ? b.code : b.t === "try" ? b.ex.sol : "")].join("\n");
   const t = setTimeout(() => e.prepare({ src, files }).catch(() => {}), 350); undo.push(() => clearTimeout(t));
-  const prog = () => { mark(); drawEnd(); }; addEventListener("progress", prog);
+  const prog = () => { late.forEach((f) => f()); mark(); drawEnd(); }; addEventListener("progress", prog);
   return {
     title: L.title.split("：")[0], on: () => eds.forEach((c) => c.ed.view.requestMeasure()), off: () => { removeEventListener("progress", prog); closeTutor(); undo.forEach((f) => f()); },
     jump: (s) => { const t = toc.find((x) => x.sub === s)?.el || (s && root.querySelector("#x-" + s)); t ? t.scrollIntoView() : scrollTo(0, 0); },

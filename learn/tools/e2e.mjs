@@ -72,6 +72,42 @@ const T = {
     await p.go("p05"); await p.evaluate(() => { location.hash = "#p06"; }); await p.waitForFunction(() => document.querySelector("h1").innerText.includes("if")); await p.goBack(); await p.waitForFunction(() => document.querySelector("h1").innerText.includes("dict")); ok(true, "上一頁可以用"); await p.evaluate(() => { location.hash = "#p05-2"; }); await p.waitForTimeout(300); ok(await p.evaluate(() => { const y = document.querySelector("#x-2").getBoundingClientRect().top; return y > 40 && y < 200; }), "連結可以直接跳到某一題");
     ok(!p.errs.length, "沒有程式錯誤", p.errs.join("\n")); await p.context().close();
   },
+  // 模擬在 Claude 裡打開：兩台裝置共用一份雲端資料
+  async claude() {
+    const cloud = { doc: null, v: 0, sets: 0 }, tabs = [], saved = []; let mode = "ok";
+    const dev = async () => {
+      const p = await open(); tabs.push(p);
+      await p.context().exposeFunction("_cloud", async (op, d) => { if (op === "get") return cloud.doc; cloud.doc = d; cloud.v++; cloud.sets++; for (const t of tabs) if (!t.isClosed()) t.evaluate((x) => window._snap?.(x), d).catch(() => {}); });
+      await p.context().exposeFunction("_saved", (f, n) => saved.push([f, n])); await p.context().exposeFunction("_mode", () => mode);
+      await p.context().addInitScript(() => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), snap = (d, c) => ({ exists: !!d, data: () => d, metadata: { fromCache: c, hasPendingWrites: false } });
+        const caps = {
+          user: { id: async () => "u1" }, db: { doc: (path) => ({ path, set: async (d) => { window._path = path; await window._cloud("set", JSON.parse(JSON.stringify(d))); }, onSnapshot: (f) => { f(snap(null, true)); window._cloud("get").then((d) => { window._snap = (x) => f(snap(x, false)); f(snap(d, false)); }); } }) },
+          sample: async (turns, o) => { window._turns = turns; const m = await window._mode(); if (m === "limit") throw { code: "rate_limited", message: "x" }; let t = ""; for (const w of ["第 2 行", "少了", "**右括號**。", "\n\n```python\nprint(1)\n```"]) { await wait(m === "slow" ? 700 : 30); if (o.signal?.aborted) throw { code: "cancelled", message: "x", text: t }; t += w; o.onText({ text: t, delta: w }); } return { text: t, truncated: false }; },
+          downloads: { save: async ({ filename, data }) => window._saved(filename, typeof data === "string" ? data.length : data.size) },
+          dictation: (() => { const H = { p: [], f: [], s: [] }, on = (k) => (f) => { H[k].push(f); return () => { H[k] = H[k].filter((x) => x !== f); }; }, fire = (k, e) => H[k].forEach((f) => f(e)); return { onPartial: on("p"), onFinal: on("f"), onState: on("s"), start: async () => { fire("s", { state: "starting" }); await wait(50); fire("s", { state: "listening" }); fire("p", { text: "阻殺率是阻殺" }); await wait(50); fire("f", { text: "阻殺率是阻殺除以企圖次數。" }); }, stop: async () => { fire("s", { state: "finishing" }); fire("f", { text: "樣本是四十九次。" }); fire("s", { state: "idle", reason: "stopped" }); } }; })(),
+          desktop: { install: { state: async () => "available", request: async () => "installed" } },
+        };
+        window.claude = { use: async (n) => { await wait(20); return caps[n] || null; } };
+      });
+      return p;
+    };
+    const a = await dev(); await a.go("p01"); await a.waitForSelector("#x-q1 .opt"); await a.click("#x-q1 .opt:nth-child(1)"); await a.waitForTimeout(2600);
+    ok(cloud.doc?.quiz?.["p01-q1"], "作答會存到雲端"); ok(await a.evaluate(() => window._path) === "data/users/u1/progress", "存在只有本人看得到的位置");
+    await a.goto(S.url + "#about"); await a.waitForSelector("h1"); await a.waitForTimeout(200); ok((await a.innerText("main")).includes("已同步到你的 Claude 帳號"), "關於頁顯示已同步"); ok((await a.innerText("main")).includes("安裝到這台電腦"), "可以裝成桌面 App");
+    const c = await dev(); await c.go("p01"); await c.waitForTimeout(500); ok(await c.isVisible("#x-q1 .why"), "第二台裝置打開，看得到第一台的作答"); await c.evaluate(() => scrollTo(0, 1e6)); await c.click(".fin .btn.pri"); await c.waitForTimeout(2600); ok(await a.evaluate(() => JSON.parse(localStorage.getItem("learn-v1")).done.p01?.v === 1), "第二台完成的課，第一台不用重新整理就更新");
+    await a.click('button:has-text("下載備份")'); await a.waitForTimeout(100); ok(saved.length === 1 && /進度-2\d+-\d+-\d+\.json$/.test(saved[0][0]) && saved[0][1] > 100, "可以下載備份", JSON.stringify(saved));
+    await a.click('button:has-text("清除進度")'); await a.click('dialog button:has-text("清除全部")'); await a.waitForTimeout(2600); ok(!Object.keys(cloud.doc.done).length && await c.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem("learn-v1")).done).length), "清除之後，雲端和另一台也一起清掉");
+    await c.go("p04"); await c.click("#x-1 .btn:has-text('問助教')"); await c.click(".tutor .chips button"); await c.waitForFunction(() => document.querySelector(".tutor .ai pre")); const turns = await c.evaluate(() => window._turns);
+    ok(turns[0].role === "user" && turns.at(-1).role === "user" && turns[0].content.includes(L("p04").tries[0].ask.slice(0, 12)), "助教收到題目和規則"); ok((await c.innerText(".tutor .ai")).includes("右括號"), "助教的回答會顯示"); await c.snap("tutor");
+    await c.fill("#tutor-q", "再說一次"); await c.keyboard.press("Enter"); await c.waitForFunction(() => document.querySelectorAll(".tutor .ai pre").length === 2); const t2 = await c.evaluate(() => window._turns.map((t) => t.role)); ok(t2[0] === "user" && t2.at(-1) === "user" && t2.length >= 4, "追問時帶著前面的對話", t2.join());
+    mode = "slow"; await c.fill("#tutor-q", "慢慢說"); await c.keyboard.press("Enter"); await c.waitForTimeout(1000); await c.click('.tutor form .btn'); await c.waitForTimeout(1000); ok((await c.innerText(".tutor .msgs")).includes("已停止"), "可以中途停止");
+    mode = "limit"; await c.fill("#tutor-q", "還在嗎"); await c.keyboard.press("Enter"); await c.waitForSelector(".tutor .err"); ok((await c.innerText(".tutor .err")).includes("用量到上限"), "用量到上限有說明"); mode = "ok";
+    await c.go("judge"); await c.click('button:has-text("用說的")'); await c.waitForSelector(".btn.live"); await c.waitForTimeout(150); await c.click('.flash button:has-text("說完了")'); await c.waitForTimeout(100); ok((await c.inputValue("#answer")) === "阻殺率是阻殺除以企圖次數。樣本是四十九次。", "答辯可以用說的", await c.inputValue("#answer"));
+    await c.click(".flash .btn.pri"); await c.waitForSelector('button:has-text("下一題")'); ok((await c.innerText(".flash")).includes("右括號"), "AI 評審會講評"); await c.snap("judge");
+    await c.go("lab"); await c.click('button:has-text("下載")'); await c.waitForTimeout(100); ok(/\.txt$/.test(saved.at(-1)[0]), "程式檔改用可以下載的副檔名", saved.at(-1)[0]);
+    for (const p of [a, c]) { ok(!p.errs.length, "沒有程式錯誤", p.errs.join("\n")); await p.context().close(); }
+  },
   async phone() {
     const p = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true }); await p.go("p01"); await p.tap("#x-1 .cm-content"); await p.waitForSelector("#x-1 .keys.on", { timeout: 5000 }).catch(() => {}); ok(await p.isVisible("#x-1 .keys"), "手機上會出現符號列");
     await p.keyboard.press("Control+a"); await p.keyboard.press("Delete"); await p.keyboard.type("print"); await p.tap('#x-1 .keys button:has-text("(")'); await p.keyboard.type("1"); ok((await p.innerText("#x-1 .cm-line")) === "print(1)", "符號列會補上另一半括號", await p.innerText("#x-1 .cm-line")); await p.snap("phone-keys");

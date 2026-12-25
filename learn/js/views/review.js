@@ -50,7 +50,8 @@ export default function review(root) {
       some.length ? h("section", { style: "margin-top:34px" }, h("h2", { style: "margin-bottom:12px" }, "看過的重點"), h("div.stats.k2", some.map((id) => h("details", { "data-lang": langOf(id) }, h("summary", h("span", { style: "font-weight:700" }, `${nameOf(id)}：${I.lessons[id].t}`), h("em", `${I.lessons[id].cards.length} 張`)), h("div", I.lessons[id].cards.map(([, q, a]) => h("div", h("div", { style: "font-weight:700" }, paintMd(q, langOf(id))), paintMd(a, langOf(id))))))))) : ""));
   }
   const key = (e) => { if (e.target.closest?.("textarea,input,dialog,.tutor") || e.ctrlKey || e.metaKey) return; if (e.key === " " && e.target.closest?.("button,a,summary")) return; if (show && / |[1-4]/.test(e.key) && e.key.length === 1) { e.preventDefault(); show(e.key); } };
-  addEventListener("keydown", key);
-  const due = cards().filter((c) => c.due); due.length ? begin(due) : finish();
-  return { title: "複習", off: () => removeEventListener("keydown", key) };
+  const open = () => { const due = cards().filter((c) => c.due); due.length ? begin(due) : finish(); };
+  const prog = () => { if (!queue.length && !tally.some(Boolean)) open(); };                       // 雲端的紀錄晚一點到，重新看有沒有卡
+  addEventListener("keydown", key); addEventListener("progress", prog); open();
+  return { title: "複習", off: () => { removeEventListener("keydown", key); removeEventListener("progress", prog); } };
 }

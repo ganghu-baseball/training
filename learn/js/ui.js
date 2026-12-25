@@ -21,7 +21,7 @@ const P = {
   play: "M7 4.5v15l12-7.5z", stop: "M6 6h12v12H6z", check: "M4.5 12.5l5 5 10-11", x: "M6 6l12 12M18 6L6 18", undo: "M4 9h10a5.5 5.5 0 010 11H8M4 9l4.5-4.5M4 9l4.5 4.5",
   bulb: "M9 18h6M10 21h4M12 3a6.2 6.2 0 00-3.7 11.2c.7.6 1 1.2 1 1.8h5.4c0-.6.3-1.2 1-1.8A6.2 6.2 0 0012 3z", chat: "M4 5h16v11H11l-4.5 4v-4H4z", copy: "M9 9h11v11H9zM15 9V4H4v11h5", down: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14", up: "M12 20V9m0 0L7.5 13.5M12 9l4.5 4.5M5 4h14",
   home: "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z", book: "M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-4a2 2 0 00-2 2v14a2 2 0 012-2h4z", cards: "M8 7h12v13H8zM8 16H4V4h12v3", flask: "M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.5-2.5L14 9V3M7.5 15h9", tool: "M5 4h14v16H5zM9 4v16M12 8.5h4M12 12h4",
-  next: "M5 12h14m0 0l-5.5-5.5M19 12l-5.5 5.5", back: "M19 12H5m0 0l5.5-5.5M5 12l5.5 5.5", eye: "M2.5 12S6 5.5 12 5.5 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.300a2.700 2.700 0 100 5.400 2.700 2.700 0 000-5.400z", mic: "M5 5h14v10h-6l-4 4v-4H5zM9 10h6", search: "M10.5 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20", more: "M5 12h.01M12 12h.01M19 12h.01",
+  next: "M5 12h14m0 0l-5.5-5.5M19 12l-5.5 5.5", back: "M19 12H5m0 0l5.5-5.5M5 12l5.5 5.5", eye: "M2.5 12S6 5.5 12 5.5 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.300a2.700 2.700 0 100 5.400 2.700 2.700 0 000-5.400z", say: "M5 5h14v10h-6l-4 4v-4H5zM9 10h6", mic: "M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M9 21h6", share: "M12 15V4m0 0L8 8M12 4l4 4M5 12v8h14v-8", search: "M10.5 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20", more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 export function icon(name, size = 20) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
@@ -65,6 +65,30 @@ export async function save(name, data) {
   if (window.top !== window) return toast("這個畫面不能下載檔案，請在瀏覽器打開");
   const a = h("a", { download: name, href: URL.createObjectURL(data instanceof Blob ? data : new Blob([data])) });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// 用說的：只有在 Claude 裡才有。說出來的字接在原本內容後面。
+export function mic(box) {
+  let d, off = null, base = "", lang = /^zh/i.test(navigator.language) ? undefined : { language: "zh-TW" };
+  const label = h("span", "用說的"), b = h("button.btn.hide", { type: "button", onclick: click }, icon("mic"), label);
+  use("dictation").then((x) => { d = x; b.classList.toggle("hide", !d); });
+  const put = (t) => { box.value = t; box.dispatchEvent(new Event("input", { bubbles: true })); };
+  b.stop = () => off ? d.stop().catch(() => {}) : Promise.resolve();
+  function click() {
+    if (off) return void b.stop();
+    base = box.value; box.readOnly = true;
+    const un = [d.onPartial(({ text }) => put(base + text)), d.onFinal(({ text }) => { base += base ? text : text.trimStart(); put(base); }),
+      d.onState(({ state }) => { label.textContent = { starting: "準備中", listening: "說完了", finishing: "整理中" }[state] || "用說的"; b.classList.toggle("live", state === "listening"); if (state === "idle") off?.(); })];
+    off = () => { off = null; un.forEach((f) => f()); box.readOnly = false; label.textContent = "用說的"; b.classList.remove("live"); removeEventListener("hashchange", b.stop); };
+    addEventListener("hashchange", b.stop);
+    d.start(lang).catch((e) => {
+      off?.();
+      if (e?.code === "unavailable" && lang) { lang = undefined; toast("再按一次，會改用瀏覽器設定的語言"); }
+      else if (/^(not_granted|unavailable)$/.test(e?.code)) { b.classList.add("hide"); toast(e.code === "not_granted" ? "沒有麥克風權限，先用打字的" : "這裡不能用語音輸入，先用打字的"); }
+      else if (/^(rate_limited|upstream_error)$/.test(e?.code)) toast("沒有收到聲音，等一下再試一次");
+    });
+  }
+  return b;
 }
 
 // ── 程式輸出 ──
