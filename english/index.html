@@ -2,6 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-f3fQXzG+zFjHibifjrgFH0qgbeE02T94OV944ML41Qs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>英文單字卡</title>
 <meta name="claude:search" content="用間隔重複背 7,000 張英文單字和片語的單字卡 App，類似 Anki。分成基礎、日常口說、出國生活、職場、面試履歷、進階六個主題，有程度測驗。看英文、想意思、翻開答案，再按重來、困難、良好或簡單，系統自動安排下次複習。有音標、發音、中文、例句、單字庫、學習統計和設定。白底加藍色，畫面簡單。English flashcards, spaced repetition, vocabulary trainer.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -16,21 +17,13 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#101114);--soft:light-dark(#f3f3f3,#1c1d21);--line:light-dark(#e2e2e2,#303238);
---ink:light-dark(#121212,#f2f2f2);--mute:light-dark(#5f5f5f,#a6a8ad);
---blue:light-dark(#2457f5,#7d9dff);--field:light-dark(#2457f5,#1b3da8);--on:light-dark(#ffffff,#0d1330);
---card:light-dark(#ffffff,#1d1f25);
---r:light-dark(#b3261e,#ff9d94);--rb:light-dark(#fdeae8,#3b1a18);
---o:light-dark(#8a5000,#ffc26b);--ob:light-dark(#fff0d6,#38280f);
---g:light-dark(#14692f,#83d99c);--gb:light-dark(#e2f5e7,#14301d);
---b:light-dark(#1f49cc,#9db5ff);--bb:light-dark(#e6ecff,#1b2444);
---s1:light-dark(#a9bdfb,#34488f);--s2:light-dark(#5b80f7,#5b80f7);--s3:light-dark(#1c3fb8,#b3c5ff);
---zh:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--en:Lexend,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
---top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+--bg:#ffffff;--soft:#f3f3f3;--line:#e2e2e2;--ink:#121212;--mute:#5f5f5f;--blue:#2457f5;--field:#2457f5;--on:#ffffff;--card:#ffffff;--r:#b3261e;--rb:#fdeae8;--o:#8a5000;--ob:#fff0d6;--g:#14692f;--gb:#e2f5e7;--b:#1f49cc;--bb:#e6ecff;--s1:#a9bdfb;--s2:#5b80f7;--s3:#1c3fb8;
+--zh:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--en:Lexend,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#101114;--soft:#1c1d21;--line:#303238;--ink:#f2f2f2;--mute:#a6a8ad;--blue:#7d9dff;--field:#1b3da8;--on:#0d1330;--card:#1d1f25;--r:#ff9d94;--rb:#3b1a18;--o:#ffc26b;--ob:#38280f;--g:#83d99c;--gb:#14301d;--b:#9db5ff;--bb:#1b2444;--s1:#34488f;--s2:#5b80f7;--s3:#b3c5ff}}
+:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--soft:#f3f3f3;--line:#e2e2e2;--ink:#121212;--mute:#5f5f5f;--blue:#2457f5;--field:#2457f5;--on:#ffffff;--card:#ffffff;--r:#b3261e;--rb:#fdeae8;--o:#8a5000;--ob:#fff0d6;--g:#14692f;--gb:#e2f5e7;--b:#1f49cc;--bb:#e6ecff;--s1:#a9bdfb;--s2:#5b80f7;--s3:#1c3fb8}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101114;--soft:#1c1d21;--line:#303238;--ink:#f2f2f2;--mute:#a6a8ad;--blue:#7d9dff;--field:#1b3da8;--on:#0d1330;--card:#1d1f25;--r:#ff9d94;--rb:#3b1a18;--o:#ffc26b;--ob:#38280f;--g:#83d99c;--gb:#14301d;--b:#9db5ff;--bb:#1b2444;--s1:#34488f;--s2:#5b80f7;--s3:#b3c5ff}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--en);overflow:hidden;-webkit-text-size-adjust:100%}
@@ -146,6 +139,12 @@ table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:ta
 .sw::after{content:"";position:absolute;inset:4px auto 4px 4px;width:24px;border-radius:50%;background:#fff;transition:transform .15s}
 .sw:checked{background:var(--blue)}.sw:checked::after{transform:translateX(20px)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
+.set.wide{display:block}.set.wide input{margin-top:10px}
+.num{display:flex;align-items:center;gap:6px;flex:none}.num input{width:88px;text-align:right;padding:10px 12px}.num span{color:var(--mute);font-size:14px;min-width:2em}
+.pv{background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:16px;font-size:14px;display:grid;gap:6px}
+textarea{display:block;resize:vertical;line-height:1.5;min-height:150px}
+.note .text{min-height:32px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 32px));max-height:86%;padding:22px;overflow-y:auto}
 dialog::backdrop{background:#0008}
@@ -163,6 +162,7 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin-top:18
 <div id="app"><main id="main"><div class="center"><h1>英文單字卡</h1><p class="mute">正在準備單字…</p></div></main><nav id="nav" hidden></nav></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
+<div id="sr" class="sr" aria-live="polite"></div>
 <script src="srs.js"></script>
 <script src="words.js"></script>
 <script src="app.js"></script>
