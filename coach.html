@@ -162,14 +162,14 @@ background:var(--or-s);color:var(--or-d);white-space:nowrap}
 .modal{position:fixed;inset:0;background:rgba(21,36,46,.5);z-index:100;display:none;
 align-items:flex-end;justify-content:center;backdrop-filter:blur(2px)}
 .modal.on{display:flex}
-.sheet{background:var(--paper);width:100%;max-width:920px;max-height:93vh;overflow-y:auto;
+.sheet{background:var(--paper);width:100%;max-width:920px;max-height:93vh;max-height:93dvh;overflow-y:auto;
 border-radius:20px 20px 0 0;padding:8px 16px calc(30px + env(safe-area-inset-bottom));
 animation:up .22s cubic-bezier(.2,.8,.3,1)}
 @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}}
-.grip{width:38px;height:4px;background:var(--line);border-radius:3px;margin:0 auto 6px}
+.grip{width:38px;height:4px;background:var(--line);border-radius:3px;margin:0 auto 6px;position:relative;z-index:3}
 .sheet .close{position:sticky;top:0;display:flex;align-items:center;gap:8px;background:var(--paper);
-padding:6px 0 10px;z-index:2}
+padding:6px 0 10px;z-index:4;box-shadow:0 -8px 0 var(--paper)}
 .sheet h3{font-size:18px;font-weight:800}
 .sheet .close button{margin-left:auto}
 .fbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:2px 13px 14px;margin-top:10px}
@@ -266,8 +266,9 @@ font-weight:700;color:var(--ink2);cursor:pointer;font-family:inherit}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,12px);
 background:var(--navy);color:#fff;font-size:14px;font-weight:700;padding:10px 18px;border-radius:999px;
 box-shadow:0 6px 20px rgba(21,36,46,.25);opacity:0;pointer-events:none;z-index:200;
-transition:opacity .2s,transform .2s;max-width:calc(100% - 32px);text-align:center}
+transition:opacity .2s,transform .2s;width:max-content;max-width:calc(100% - 32px);text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.modal.on~.toast{bottom:calc(128px + env(safe-area-inset-bottom))}
 
 /* ---------- 總覽：今天與待辦 ---------- */
 .hello{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:2px 0 12px}
@@ -318,7 +319,7 @@ details.recst>summary::after{content:" ▾";color:var(--muted)}details.recst[ope
 .stusw{position:sticky;top:46px;z-index:3;display:flex;gap:6px;overflow-x:auto;background:var(--paper);padding:10px 0 8px;margin-top:6px}
 .stusw button{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-weight:800;font-family:inherit;font-size:14px;cursor:pointer;color:var(--ink2)}
 .stusw button.on{background:var(--or);border-color:var(--or);color:#fff;box-shadow:0 2px 8px rgba(254,127,45,.3)}
-.savebar{position:sticky;bottom:-30px;margin:18px -16px 0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:rgba(245,243,236,.97);
+.savebar{position:sticky;bottom:calc(-30px - env(safe-area-inset-bottom));margin:18px -16px 0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:rgba(245,243,236,.97);
 backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;gap:8px;z-index:4}
 .savebar .btn:last-child{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
 .fills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
@@ -336,25 +337,91 @@ backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;gap:8px;
 .attstu button.no{border-color:#F2C6C0;background:var(--red-s);color:var(--red)}
 .rtop{margin-bottom:0}
 [hidden]{display:none!important}
-.qsel{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
-.qsw{margin:0;display:block;min-width:0}
-.qs{width:100%;min-width:0;text-overflow:ellipsis;padding:7px 30px 7px 12px;font-size:14px;font-weight:800;border-radius:999px;border:1px dashed var(--c,#9AA9B2);
-color:var(--c,var(--ink2));background-color:#fff;background-position:right 11px center}
-.qs:focus{border-style:solid}
-.gaccs{display:block}
-.gacc{border:1px solid var(--line);border-radius:12px;margin-top:6px;background:#fff}
-.gacc summary{cursor:pointer;padding:9px 12px;font-weight:800;font-size:14px;color:var(--ink2);display:flex;align-items:center;gap:8px}
-.gacc summary::after{content:"▾";margin-left:auto;color:var(--muted)}.gacc[open] summary::after{content:"▴"}
-.gacc summary b{background:var(--c,#4E8676);color:#fff;border-radius:999px;font-size:11px;padding:0 7px;min-width:18px;text-align:center}
-.gacc summary b:empty{display:none}
-.gacc>.picks{padding:0 10px 10px}
-.prevb{margin-top:12px;width:100%;white-space:normal;text-align:left;line-height:1.5}
+/* 上課紀錄表單（2026-12-25 改版）：先寫四格，其他收合；清單點開可以連點好幾個 */
+.sheet{overscroll-behavior:contain;overflow-anchor:none}
+.sheet button,.tabbar button,.item{touch-action:manipulation}
+.rhead .rh{min-width:0;flex:1}
+.rhead .rh b{display:block;font-size:17px;font-weight:800;line-height:1.35}
+.rhead .rh small{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rform textarea{min-height:46px;line-height:1.6;resize:none}
+.rform .picks{gap:6px 5px}
+.rform .pick{padding:10px 9px;min-width:38px;line-height:1.35}
+.rform .fillc{padding:10px 11px;font-size:13px;line-height:1.35}
+.rcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 14px 16px;margin-top:10px;box-shadow:var(--sh)}
+.rwho{display:inline-block;margin-top:13px;font-size:13px;font-weight:800;color:var(--or-d);background:var(--or-s);border-radius:8px;padding:3px 10px}
+.rq{padding-top:15px}
+.rform .stusw{top:58px;padding-top:6px}
+.rqh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:15px;font-weight:800;line-height:1.35}
+.rqh i{flex:0 0 22px;height:22px;border-radius:50%;background:var(--or-s);color:var(--or-d);font-style:normal;font-size:12px;display:grid;place-items:center}
+.rq.ok .rqh i{background:var(--green);color:#fff;font-size:0}
+.rq.ok .rqh i::before{content:"✓";font-size:13px}
+.rqh small{font-size:12.5px;font-weight:600;color:var(--muted);margin-left:auto;text-align:right}
+.rq .picks+textarea{margin-top:9px}
+.qrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:flex-start}
+.qkc,.qkp{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.qkc{gap:5px}
+.qkc:empty{display:none}
+.qc,.qi,.gh{font-family:inherit;cursor:pointer;line-height:1.35}
+.qc{border:0;background:#E9EEF0;color:var(--ink2);border-radius:9px;padding:11px 11px;font-size:13px;font-weight:700}
+.qc.on{background:var(--navy);color:#fff}
+.qkp{padding:10px;background:#E9EEF0;border-radius:12px;margin-top:5px}
+.qi{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;text-align:left}
+.qi.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.gearh{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:13px;font-weight:700;color:var(--or-d)}
+.gh{border:1px dashed var(--or);background:var(--or-s);color:var(--or-d);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700}
+.gmore{margin-top:9px}
+.gmore>summary{cursor:pointer;display:inline-block;padding:8px 0;font-size:13.5px;font-weight:700;color:var(--ink2)}
+.gmore>summary::after{content:" ▾";opacity:.55}.gmore[open]>summary::after{content:" ▴"}
+.gmore small{display:block;margin:8px 0 6px;font-size:12px;font-weight:700;color:var(--muted)}
+.gmore input{margin-top:10px}
+.lastb{background:var(--paper);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13.5px;line-height:1.6;color:var(--ink2);cursor:pointer}
+.lastb small{display:block;font-size:12px;font-weight:700;color:var(--muted)}
+.lastb p{margin:3px 0 0;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.lastb p:first-of-type{-webkit-line-clamp:2}
+.lastb.all p{display:block}
+.lastb b{color:var(--ink);margin-right:7px}
+.rfold{border-top:1px solid var(--line2)}
+.rfold.f1{border-top:0}
+.rfold>summary{cursor:pointer}
+.rfold .sm{display:flex;align-items:center;gap:10px;min-height:50px;font-size:15px;font-weight:700}
+.rfold .sm::after{content:"▾";color:var(--muted);font-size:13px}.rfold[open] .sm::after{content:"▴"}
+.rfold .sv{margin-left:auto;max-width:58%;font-size:13px;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rfold[open]>summary .sv{visibility:hidden}
+.rfb{padding-bottom:16px}
+.rfb>.rf:first-child label{margin-top:4px}
+.rsave{display:block;padding-top:9px}
+.rsave .btn{width:100%;display:flex;align-items:center;justify-content:center;gap:6px}
+.need{display:flex;align-items:center;gap:6px;min-height:34px;overflow-x:auto;margin-bottom:9px;font-size:13px;font-weight:700;color:var(--muted);scrollbar-width:none}
+.need::-webkit-scrollbar{display:none}
+.need span{flex:0 0 auto}
+.need button{flex:0 0 auto;border:0;background:var(--or-s);color:var(--or-d);border-radius:999px;padding:8px 13px;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer}
+.need.ok{color:var(--green)}
+.dbar{display:flex;align-items:center;gap:10px;background:var(--or-s);border:1px solid #FFD4AC;border-radius:12px;padding:8px 8px 8px 13px;margin:4px 0 10px;font-size:13.5px;font-weight:700;line-height:1.5;color:var(--or-d)}
+.dbar span{flex:1;min-width:0}.dbar .btn{flex:0 0 auto}
+.rq.fl{animation:rqfl 1.4s ease-out}@keyframes rqfl{0%,35%{background:var(--or-s);box-shadow:0 0 0 8px var(--or-s)}100%{background:transparent;box-shadow:0 0 0 8px transparent}}
+.stusw button.fin::after{content:" ✓"}
+.linkb{display:block;margin:14px auto 0;background:none;border:0;padding:10px 14px;font-size:13px;font-weight:700;color:var(--muted);text-decoration:underline;font-family:inherit;cursor:pointer}
+.voice{display:none}@media(pointer:coarse){.voice{display:inline}}
+.fillgo{display:inline-block;background:var(--or);color:#fff;border-radius:999px;padding:9px 15px;font-size:13px;font-weight:800;white-space:nowrap}
+.nextbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;z-index:90;display:flex;align-items:center;gap:10px;background:var(--navy);color:#fff;border-radius:14px;padding:12px 8px 12px 16px;box-shadow:0 6px 20px rgba(21,36,46,.25)}
+.nextbar div{min-width:0;flex:1}
+.nextbar b{display:block;font-size:14px;line-height:1.4}.nextbar small{display:block;font-size:12.5px;opacity:.82}
+.nextbar button{font-family:inherit;cursor:pointer;border:0}
+.nextbar .nbgo{flex:0 0 auto;background:var(--or);color:#fff;border-radius:999px;padding:11px 16px;font-size:14px;font-weight:800}
+.nextbar .nbx{flex:0 0 36px;height:40px;background:none;color:#fff;font-size:16px;opacity:.8}
+.tstick{position:sticky;top:46px;z-index:3;background:var(--paper);padding:4px 0 8px}
+.tstick .stusw{position:static;padding:4px 0 8px;margin:0}
+.tnav{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+.tnav::-webkit-scrollbar{display:none}
+.tnav button{flex:1 0 auto;border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:999px;padding:9px 7px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.tnav i{font-style:normal;margin-left:3px;color:var(--green)}
 .apcs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .apcs::-webkit-scrollbar{display:none}
 .apc{flex:0 0 auto;border:1px dashed var(--c,#9AA9B2);background:#fff;color:var(--c,var(--ink2));border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap}
 .apc.used{background:var(--c,#6E8794);color:#fff;border-style:solid}
 .tban{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--or-s);border:1px solid #FFD4AC;border-radius:14px;padding:11px 13px;margin-top:10px}
 .tban b{display:block;color:var(--or-d);font-size:15px}.tban small{display:block;color:var(--or-d);opacity:.85;font-size:12px;margin-top:1px}
+.tban .btn{flex:0 0 auto;white-space:nowrap}
 .tban.ok{background:var(--green-s);border-color:#BBDCC4}.tban.ok b,.tban.ok small{color:var(--green)}
 .tban.soon{background:#FFF8E1;border-color:#F5DE9A}.tban.soon b,.tban.soon small{color:#8A6A00}
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -396,8 +463,6 @@ color:var(--c,var(--ink2));background-color:#fff;background-position:right 11px 
 .pkchk .no b{background:var(--or)}.pkchk span{font-weight:700}.pkchk small{color:var(--muted);font-size:12px;width:100%;padding-left:26px;margin-top:-2px}
 .pxopts{display:grid;gap:2px}.pxopts label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--ink);margin:0;padding:6px 2px}
 .pxopts label.off{color:var(--muted);font-weight:400}.pxopts input{width:18px;height:18px;flex:0 0 auto;margin:0}
-.fq,.fo{font-style:normal;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
-.fq{background:var(--or-s);color:var(--or-d)}.fo{background:var(--line2);color:var(--muted);font-weight:600}
 .tball{background:var(--paper);border-radius:12px;padding:10px 12px;margin:0 0 10px}.tball .rf{margin:8px 0 0}.tbsum{margin:3px 0 0;color:var(--green);font-weight:700}
 .pkdone{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--green-s);font-size:14px}
 .pk{width:720px;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color:#1D2A33;font-size:13px;line-height:1.65;background:#fff;text-align:left}
@@ -464,7 +529,10 @@ color:var(--c,var(--ink2));background-color:#fff;background-position:right 11px 
 .pk-xh b{display:block;font-size:21px;color:#22394A}.pk-xh span{font-size:12.5px;color:#6E8794}
 .pk-sec{margin:0 0 18px}.pk-sec h3{font-size:15.5px;font-weight:800;margin:0 0 8px;padding-left:9px;border-left:4px solid #F08A3C;color:#1D2A33}
 .pk-tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.pk-tr b{display:block;font-size:12.5px}.pk-tr small{display:block;font-size:10.5px;color:#8A97A0}
-.bt{border-collapse:collapse;font-size:13px}.bt th,.bt td{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}.bt th{font-size:12px;color:var(--muted);font-weight:700}.bt input{padding:6px 7px;font-size:15px}
+.btc{padding:9px 14px 14px}.bth{display:flex;align-items:center;justify-content:space-between;min-height:38px}.bth b{font-size:16px}
+.bth button{background:none;border:0;padding:10px 0 10px 14px;font-size:13px;font-weight:700;color:var(--muted);font-family:inherit;cursor:pointer}
+.btc .tgrid{align-items:end}.btc .rf{margin-top:4px}.btc .btin{padding-left:9px;padding-right:9px}
+.bt{border-collapse:collapse;font-size:13px}.bt b,.bt .btn{white-space:nowrap}.bt th,.bt td{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}.bt th{font-size:12px;color:var(--muted);font-weight:700}.bt input{padding:6px 7px;font-size:15px}
 .pk-ph{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:start}.pk-ph .ph{height:160px;overflow:hidden;border-radius:6px;background:#EEE9DD}.pk-ph img{width:100%;display:block}.pk-ph small{display:block;text-align:center;font-size:10.5px;color:#8A97A0;margin-top:2px}
 .pk-qr{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.pk-qr>div{text-align:center}.pk-qr img{width:118px;height:118px;image-rendering:pixelated}.pk-qr small{display:block;font-size:11px;color:#37525F}
 .pk-ol{margin:4px 0;padding-left:22px}.pk-ol li{margin:4px 0}.pk-ol small{color:#8A97A0}
@@ -502,7 +570,8 @@ color:var(--c,var(--ink2));background-color:#fff;background-position:right 11px 
 #upbar.bad{background:#8E2B22}#upbar button{margin-top:8px;border:0;border-radius:8px;padding:5px 12px;font-weight:700;font-family:inherit}
 .qdone{padding:7px 12px;font-size:13px;gap:4px}
 a.btn{text-decoration:none}
-.tplbar{background:var(--or-s);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.tplbar{border:1px solid var(--line);background:#fff;border-radius:14px;padding:6px 14px 14px;margin-top:8px}
+#tplbtn::after{content:" ▾";opacity:.55}#tplbtn.on::after{content:" ▴"}
 .tplh{display:flex;justify-content:space-between;align-items:center;gap:8px}.tplh b{font-size:14px}
 .tplc{background:#fff;color:var(--or-d);border:1px solid var(--or);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
 .mbox,.mthumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
@@ -617,7 +686,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.17c';
+var APPVER='2026.12.25a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -1684,7 +1753,7 @@ var TABS=MODE==='coach'
 var TABKEY=MODE==='coach'?'gh_ctab':'gh_tab';
 var TAB=TABS[0][0];
 try{var lt=localStorage.getItem(TABKEY);if(lt&&TABS.some(function(x){return x[0]===lt;}))TAB=lt;}catch(e){}
-function goTab(t){TAB=t;try{localStorage.setItem(TABKEY,t);}catch(e){}
+function goTab(t){nextHide();TAB=t;try{localStorage.setItem(TABKEY,t);}catch(e){}
  document.querySelectorAll('.tabbar button').forEach(function(x){x.classList.toggle('on',x.dataset.t===t);});
  render();window.scrollTo(0,0);}
 document.getElementById('tabs').innerHTML=TABS.map(function(t){
@@ -2147,14 +2216,19 @@ function vSet(){
 }
 
 /* ============ 表單 ============ */
-function openSheet(h){var sh0=document.getElementById('sheet');sh0.dataset.rec='';sh0.oninput=null;REC_DIRTY=false;sh0.innerHTML='<div class="grip"></div>'+h;sh0.scrollTop=0;
- document.getElementById('modal').classList.add('on');bind();}
+/* 離開目前的表單：還沒存的先留草稿。換成別張表單之前一定要先呼叫，不然會把這張的內容記到別堂 */
+function leaveForm(){keepForm();clearTimeout(DRT);clearTimeout(FTT);FORM_SAVE=null;REC_DIRTY=false;}
+function openSheet(h){var sh0=document.getElementById('sheet');leaveForm();nextHide();sh0.dataset.rec='';sh0.oninput=null;sh0.innerHTML='<div class="grip"></div>'+h;
+ document.getElementById('modal').classList.add('on');sh0.scrollTop=0;bind();}   // 要先顯示再捲回最上面，不然會停在上一張表單捲到的地方
 function closeSheet(force){
- var sh=document.getElementById('sheet');
- if(!force&&sh.dataset.rec&&REC_DIRTY&&!confirm('剛剛填的還沒儲存，確定要關掉嗎？'))return;
- if(sh.dataset.rec&&REC_LID)drDel(REC_LID);clearTimeout(DRT);
+ var sh=document.getElementById('sheet'),kept=false;
+ if(!force&&sh.dataset.rec&&REC_DIRTY){
+  var k=FORM_SAVE?FORM_SAVE():false;kept=k===true;
+  if(k===false&&!confirm('剛剛填的還沒儲存，確定要關掉嗎？'))return;}
+ clearTimeout(DRT);clearTimeout(FTT);FORM_SAVE=null;
  REC_DIRTY=false;sh.dataset.rec='';sh.oninput=null;
- document.getElementById('modal').classList.remove('on');}
+ document.getElementById('modal').classList.remove('on');
+ if(kept){if(MODE==='coach')render();toast('還沒儲存，先留在這支手機，點開可以接著寫',4200);}}
 document.getElementById('modal').onclick=function(e){if(e.target.id==='modal')closeSheet();};
 function head(t){return '<div class="close"><h3>'+t+'</h3><button class="btn sec sm" data-act="close">關閉</button></div>';}
 
@@ -2417,8 +2491,8 @@ function copyText(t,done){
  else fb();
 }
 var TOASTT=0;
-function toast(t){var e=document.getElementById('toast');if(!e)return;e.textContent=t;e.classList.add('on');
- clearTimeout(TOASTT);TOASTT=setTimeout(function(){e.classList.remove('on');},2200);}
+function toast(t,ms){var e=document.getElementById('toast');if(!e)return;e.textContent=t;e.classList.add('on');
+ clearTimeout(TOASTT);TOASTT=setTimeout(function(){e.classList.remove('on');},ms||2200);}
 
 /* ============ 上課紀錄與學員基本資料 ============ */
 /* 學員基本資料存在 s.profile；上課紀錄存在那堂課 l.rec＝{topic[],topicx,menu,gear[],gearx,by,at,stu:{姓名:{issue,parts[],fix,cue,hw,next}}}
@@ -2490,6 +2564,7 @@ function fProfile(sid){
   +(MODE==='coach'?'':'<div class="grid2"><div><label>家長稱呼</label><input id="pf_parent" value="'+esc(s.parent||'')+'"></div>'
   +'<div><label>聯絡電話</label><input id="pf_phone" type="tel" value="'+esc(s.phone||'')+'"></div></div>')+'</div>'
   +'<div class="row" style="margin-top:16px"><button class="btn" data-act="saveProf" data-id="'+sid+'">'+svg('check',16)+' 儲存</button></div>');
+ var sh=document.getElementById('sheet');sh.dataset.rec='1';sh.oninput=function(){REC_DIRTY=true;};   // 打到一半點到旁邊，先問一聲再關
 }
 /* 舊 Excel 匯入、但系統裡找不到那堂課的紀錄，存在學員 s.oldRecs，畫面上當成一堂課顯示 */
 function oldRecsOf(name){var s=stuByName(name);return ((s&&s.oldRecs)||[]).map(function(o,i){
@@ -2498,7 +2573,7 @@ function recsOf(name){return lessonsOf(name).filter(function(l){return !!l.rec&&
  .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?1:-1;});}
 function recWho(){return MODE==='coach'?ME:'行政';}
 function topicText(r){return ((r&&r.topic)||[]).concat(r&&r.topicx?[r.topicx]:[]).join('、');}
-/* ---- 分類快捷選單（點分類 → 下拉選單選項目，選了就帶進欄位） ----
+/* ---- 分類快捷清單（點分類 → 攤開 → 可以連點好幾項） ----
    來源：打擊顧問課 Drill 01–24、投球課表（Driveline）、各教練在舊上課紀錄 Excel 常寫的練法 */
 var QP_TOPIC=[
  ['打擊',['揮棒機制','髖蓄力（髖內旋）','髖屈','後腳外扭','前腳回拉／煞車','肩髖分離','手臂拖延','擊球延伸','攻擊角度／仰角','揮棒軌跡','擊球時機','內外角擊球分區','揮棒決策／選球','揮棒速度','揮棒發力優化','重心維持']],
@@ -2542,21 +2617,77 @@ function qpOrder(cats,ord){
  return cats.slice().sort(function(a,b){
   var ia=ord.some(function(o){return a[0].indexOf(o)===0;})?0:1,ib=ord.some(function(o){return b[0].indexOf(o)===0;})?0:1;return ia-ib;});
 }
-function qsel(id,cats,mode,ord){
- return '<div class="qsel">'+qpOrder(cats,ord).map(function(c){
-  return '<span class="qsw"><select class="qs" data-to="'+id+'" data-m="'+mode+'"><option value="">'+esc(c[0])+'</option>'
-   +c[1].map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('')+'</select></span>';}).join('')+'</div>';
+/* 快捷清單（2026-12-25 改版，取代原本一次只能選一項的下拉選單）：點分類就攤開，可以連點好幾個，再點一次拿掉。
+   一次只攤開一個分類，表單才不會越拉越長；「常用」是這位教練自己以前寫過最多次的 */
+var QK={topicx:[QP_TOPIC,'list'],menu:[QP_DRILL,'num'],issue:[QP_ISSUE,'list'],hw:[QP_HW,'num'],next:[QP_NEXT,'list'],fb:[QP_FB,'list']},QKM={};
+function qk(id,k){return '<div class="qk" data-to="'+id+'" data-k="'+k+'"><div class="qkc"></div><div class="qkp" hidden></div></div>';}
+function qkMine(k){
+ var co=tplOwner(byId(DB.lessons,REC_LID)),key=co+'|'+k;if(QKM[key])return QKM[key];
+ var m={},mode=QK[k][1],shared=k==='topicx'||k==='menu';
+ LES().forEach(function(l){if(l.coach!==co||!l.rec||l.id===REC_LID)return;
+  var st=l.rec.stu||{},seen={},vs=shared?[l.rec[k]]:Object.keys(st).map(function(n){return st[n][k];});
+  vs.forEach(function(v){qpItems(v||'',mode).forEach(function(t){if(!t||t.length>28||seen[t])return;seen[t]=1;
+   var o=m[t]||(m[t]={n:0,d:''});o.n++;if(l.date>o.d)o.d=l.date;});});});
+ return QKM[key]=Object.keys(m).sort(function(a,b){var x=m[a],y=m[b],p=x.n>1?x.n:0,q=y.n>1?y.n:0;
+  return q-p||(x.d<y.d?1:(x.d>y.d?-1:0));}).slice(0,16);
 }
-/* 器材：分類收合，點開來勾 */
-function gearAcc(id,sel,ord){
- sel=(sel||[]).map(function(v){return GEAR_ALIAS[v]||v;}).filter(function(v,i,a){return a.indexOf(v)===i;});var all=[];QP_GEAR.forEach(function(c){all=all.concat(c[1]);});
- var cats=qpOrder(QP_GEAR,ord);var extra=sel.filter(function(v){return all.indexOf(v)<0;});
- if(extra.length)cats=cats.concat([['其他',extra]]);
- return '<div class="picks gaccs" id="'+id+'">'+cats.map(function(c){
-  var n=c[1].filter(function(v){return sel.indexOf(v)>=0;}).length;
-  return '<details class="gacc"'+(n?' open':'')+'><summary>'+esc(c[0])+'<b>'+(n?n:'')+'</b></summary><div class="picks">'
-   +c[1].map(function(v){return '<button type="button" class="pick'+(sel.indexOf(v)>=0?' on':'')+'" data-v="'+esc(v)+'">'+esc(v)+'</button>';}).join('')
-   +'</div></details>';}).join('')+'</div>';
+function qkCats(k){var c=qpOrder(QK[k][0],picked('r_topic')),m=/^(topicx|menu|hw|next)$/.test(k)?qkMine(k):[];
+ return m.length>=4?[['常用',m]].concat(c):c;}
+function qkDraw(box){
+ var k=box.dataset.k,mode=QK[k][1],cs=qkCats(k),tg=document.getElementById(box.dataset.to);
+ if(cs.length<2)box.dataset.open=cs[0][0];
+ var c=cs.filter(function(x){return x[0]===box.dataset.open;})[0],p=box.querySelector('.qkp');
+ box.querySelector('.qkc').innerHTML=cs.length<2?'':cs.map(function(x){
+  return '<button type="button" class="qc'+(x===c?' on':'')+'" data-c="'+esc(x[0])+'">'+esc(x[0])+'</button>';}).join('');
+ p.hidden=!c;
+ p.innerHTML=c?c[1].map(function(v){return '<button type="button" class="qi'+(qpHas(tg,v,mode)?' on':'')+'" data-v="'+esc(v)+'">'+esc(v)+'</button>';}).join(''):'';
+}
+function qkMark(box){var tg=document.getElementById(box.dataset.to),mode=QK[box.dataset.k][1];
+ [].forEach.call(box.querySelectorAll('.qi'),function(b){b.classList.toggle('on',qpHas(tg,b.dataset.v,mode));});}
+/* 打開一類，別的先收起來；上面收掉多少就把捲動位置補回來，畫面不會跳走 */
+function qkTap(b){
+ var box=b.closest('.qk'),sh=document.getElementById('sheet'),c=b.dataset.c,y=box.getBoundingClientRect().top;
+ [].forEach.call(sh.querySelectorAll('.qk[data-open]'),function(x){if(x!==box&&x.querySelector('.qc')){x.removeAttribute('data-open');qkDraw(x);}});
+ if(box.dataset.open===c)box.removeAttribute('data-open');else box.dataset.open=c;
+ qkDraw(box);sh.scrollTop+=box.getBoundingClientRect().top-y;
+}
+/* 勾了主類別：每一格的清單把那一類排到前面，細項直接攤開 */
+function qkTopic(v,on){
+ var bx=document.querySelector('#q_topic .qk'),c=v==='肌力體能'?'體能':v;
+ if(bx&&on&&QP_TOPIC.some(function(x){return x[0]===c;}))bx.dataset.open=c;
+ [].forEach.call(document.querySelectorAll('#sheet .qk'),qkDraw);
+}
+/* 選項按鈕；舊紀錄裡有、現在選單沒有的也留著，重新儲存才不會不見（例如早期寫的「頭部」「腳步」） */
+function chipsK(id,opts,sel,one){var s=typeof sel==='string'?(sel?[sel]:[]):(sel||[]);
+ return chips(id,opts.concat(s.filter(function(v){return v&&opts.indexOf(v)<0;})),s,one);}
+/* 器材（2026-12-25 改版）：這位教練最常用的 10 樣直接列出來，其他收在「其他器材」 */
+var GEAR_ALL=QP_GEAR.reduce(function(a,c){return a.concat(c[1]);},[]);
+function gearTop(l,n){var co=tplOwner(l),m={};
+ LES().forEach(function(x){if(!x.rec)return;var w=x.coach===co?1000:1;
+  (x.rec.gear||[]).forEach(function(v){v=GEAR_ALIAS[v]||v;if(GEAR_ALL.indexOf(v)>=0)m[v]=(m[v]||0)+w;});});
+ return Object.keys(m).sort(function(a,b){return m[b]-m[a];}).slice(0,n);}
+function gearBox(id,l,r){
+ var sel=(r.gear||[]).map(function(v){return GEAR_ALIAS[v]||v;}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}),top=gearTop(l,10);
+ var first=top.concat(sel.filter(function(v){return top.indexOf(v)<0;}));
+ var bt=function(v){return '<button type="button" class="pick'+(sel.indexOf(v)>=0?' on':'')+'" data-v="'+esc(v)+'">'+esc(v.replace(/（(T座|Bosu|Blast Motion)）$/,''))+'</button>';};   // 名字太長的按鈕上只寫前半，存的還是完整名字
+ return '<div id="'+id+'"><div class="picks">'+first.map(bt).join('')+'</div><div class="gearh" id="gearhint" hidden></div>'
+  +'<details class="gmore"'+(r.gearx?' open':'')+'><summary>其他器材</summary>'
+  +QP_GEAR.map(function(c){var a=c[1].filter(function(v){return first.indexOf(v)<0;});
+    return a.length?'<small>'+esc(c[0])+'</small><div class="picks">'+a.map(bt).join('')+'</div>':'';}).join('')
+  +'<input id="r_gearx" value="'+esc(oneLn(r.gearx))+'" placeholder="清單沒有的，自己打"></details></div>';
+}
+/* 菜單裡寫到、器材還沒勾的，提醒一下（用過去的紀錄算過，大約七成是真的有用到，所以只提醒、不自動勾） */
+var GEAR_RX=[['打擊座（T座）',/T\s*座|打擊座|tee/i],['拋球',/拋打|拋球/],['發球機',/發球機/],['藥球',/藥球/],['沙球',/沙球/],['水袋',/水袋|水球/],
+ ['彈力帶',/彈力[帶繩]/],['短棒',/短棒/],['加重棒',/加重棒/],['飛盤',/飛盤/],['水管／PVC',/水管|PVC/i],['九宮格',/九宮格/],['瑜伽球',/瑜[伽珈]球/],
+ ['半圓平衡球（Bosu）',/bosu|半圓/i],['敏捷梯',/敏捷梯|繩梯/],['角錐',/角錐/],['小欄架',/欄架/],['跳箱',/跳箱/],['椅子／板凳',/椅|板凳/],
+ ['軟球／襪子球',/襪子球|軟球/],['數字球／顏色球',/數字球|顏色球|多色球/],['擋網',/擋網/],['繩棒',/繩棒/],['捕手小手套',/小手套/],
+ ['兩三塊本壘板',/本壘板/],['小槓片',/槓片/],['揮棒感測器（Blast Motion）',/blast|感測器/i],['測速槍',/測速/],['錄影／慢動作',/錄影|慢動作/]];
+function gearHint(){
+ var e=document.getElementById('gearhint');if(!e)return;
+ var t=val('r_menu'),gx=val('r_gearx'),on=picked('r_gear');
+ var h=GEAR_RX.filter(function(g){return g[1].test(t)&&on.indexOf(g[0])<0&&!g[1].test(gx);}).slice(0,6).map(function(g){return g[0];}),k=h.join('|');
+ if(e.dataset.k===k)return;e.dataset.k=k;e.hidden=!h.length;
+ e.innerHTML='<span>菜單有寫到</span>'+h.map(function(v){return '<button type="button" class="gh" data-v="'+esc(v)+'">＋ '+esc(v)+'</button>';}).join('');
 }
 /* 快捷選單：沒有就加進去；已經有（同一項）就拿掉，編號自動重排 */
 function qpItems(txt,mode){return mode==='num'?txt.split('\n').map(function(x){return x.replace(/^\s*\d+[\.、\)）]\s*/,'').trim();})
@@ -2574,11 +2705,6 @@ function qpAppend(tg,v,mode){
  else tg.value=cur?cur+'、'+v:v;
  REC_DIRTY=true;
 }
-/* 打開下拉選單前，把已經選的項目前面打 ✓ */
-function qsMark(q){var tg=document.getElementById(q.dataset.to);if(!tg)return;
- [].forEach.call(q.options,function(o){if(!o.value)return;var on=qpHas(tg,o.value,q.dataset.m);o.textContent=(on?'✓ ':'')+o.value;});}
-['focusin','mousedown','touchstart'].forEach(function(ev){document.addEventListener(ev,function(e){
- var q=e.target&&e.target.closest&&e.target.closest('select.qs');if(q)qsMark(q);},true);});
 /* 帶入上一堂：同一位學員上一次有填的紀錄 */
 function prevRec(l,name){
  return lessonsOf(name).filter(function(x){return x.rec&&(x.date+x.start)<(l.date+l.start)&&(x.rec.stu||{})[name];}).pop()||null;
@@ -2731,16 +2857,19 @@ function appsScript(tok){
 function tplOwner(l){return MODE==='coach'?ME:((l&&l.coach)||'');}
 function tplsOf(c){return (DB.coachdata||[]).filter(function(r){return !r.del&&r.k==='tpl'&&r.coach===c;})
  .sort(function(a,b){return (a.name||'')<(b.name||'')?-1:1;});}
-function tplBar(l){var ts=tplsOf(tplOwner(l));
- return '<div class="tplbar" id="tplbar"><div class="tplh"><b>常用菜單</b><button type="button" class="btn sec sm" data-act="tplSave" data-id="'+l.id+'">＋ 把這次存成常用菜單</button></div>'
+function tplBtn(l,open){var n=tplsOf(tplOwner(l)).length;
+ return '<button type="button" class="btn sec sm'+(open?' on':'')+'" id="tplbtn" data-act="tplTog">常用菜單'+(n?'（'+n+'）':'')+'</button>';}
+function tplBar(l,open){var ts=tplsOf(tplOwner(l));
+ return '<div class="tplbar" id="tplbar"'+(open?'':' hidden')+'>'
  +(ts.length?'<div class="fills">'+ts.map(function(t){return '<button type="button" class="tplc" data-act="tplUse" data-id="'+l.id+'" data-t="'+t.id+'">'+esc(t.name)+'</button>';}).join('')+'</div>'
-  :'<div class="mini" style="margin:4px 0 0">把常用的一組主題、Drill、器材和回家功課存起來，下次點一下就帶入。</div>')+'</div>';}
+  :'<div class="mini" style="margin:4px 0 0">把常用的一組主題、菜單、器材和回家功課存起來，下次點一下就帶入。</div>')
+ +'<button type="button" class="btn sec sm" style="margin-top:10px" data-act="tplSave" data-id="'+l.id+'">＋ 把這次寫的存成常用菜單</button></div>';}
 function tplListHTML(){var ts=tplsOf(ME);
  return '<div class="sec-t">我的常用菜單</div><div class="card">'+(ts.length?ts.map(function(t){
    return '<div class="kv" style="align-items:center"><b style="flex:0 1 auto;max-width:42%;color:var(--ink);font-size:14px;padding:0">'+esc(t.name)+'</b>'
    +'<span style="font-size:12px;color:var(--muted)">'+esc([(t.topic||[]).join('、'),(t.menu||'').split('\n')[0]].filter(Boolean).join('　'))+'</span>'
    +'<button class="btn sec sm" data-act="tplDel" data-t="'+t.id+'">刪除</button></div>';}).join('')
-  :'<div class="mini" style="margin:0">填上課紀錄時，在「訓練主題與核心內容」按「＋ 把這次存成常用菜單」，下次點一下就能帶入。</div>')+'</div>';}
+  :'<div class="mini" style="margin:0">填上課紀錄時，點「常用菜單」再按「＋ 把這次寫的存成常用菜單」，下次點一下就能帶入。</div>')+'</div>';}
 
 /* 照片／短影片：存在 Supabase Storage 的 media（公開讀取，路徑是亂數），紀錄裡存 {p:路徑,t:'i'照片|'v'影片} */
 var MEDIA_B='media',REC_MEDIA={},REC_LID='';
@@ -2908,6 +3037,7 @@ window.addEventListener('beforeunload',function(e){if(upBusy()){e.preventDefault
 /* 傳完：補進那堂課的紀錄並存檔；如果那一堂的表單正開著，也一起顯示 */
 function attachMedia(lid,n,m){
  var l=byId(DB.lessons,lid);if(!l)return;
+ var had=drHas(l);
  var open=document.getElementById('sheet').dataset.rec&&REC_LID===lid&&REC_NS.indexOf(n)>=0&&document.getElementById('mb'+REC_NS.indexOf(n));
  if(open){REC_MEDIA[n]=(REC_MEDIA[n]||[]).filter(function(x){return mKey(x)!==mKey(m);}).concat([m]);}
  var rec=l.rec?JSON.parse(JSON.stringify(l.rec)):{topic:[],topicx:'',menu:'',gear:[],gearx:'',stu:{}};
@@ -2915,6 +3045,8 @@ function attachMedia(lid,n,m){
  x.media=(x.media||[]).filter(function(y){return mKey(y)!==mKey(m);}).concat([m]);
  if(!rec.at){rec.by=recWho();rec.at=Date.now();}
  setRec(l,rec);persist();pushRec(l,[n]);
+ var dr=had?drGet(lid):null;if(dr){var ds=dr.rec.stu=dr.rec.stu||{},dx=ds[n]=ds[n]||{};   // 這堂還有沒儲存的草稿：照片影片也補進去，時間往後推，草稿才不會被當成舊的
+  dx.media=(dx.media||[]).filter(function(y){return mKey(y)!==mKey(m);}).concat([m]);dr.at=Date.now()+1;drPut(lid,dr);}
  if(open)mbRefresh(REC_NS.indexOf(n));else if(!document.getElementById('sheet').dataset.rec)render();
 }
 function jobTxt(j){return (j.ph||'上傳中')+'<br>'+Math.floor(j.pct*100)+'%';}
@@ -3056,102 +3188,178 @@ function nthOf(l,name){
  return '第'+(u||1)+'堂';}
 function recSec(n,title,cls,body){return '<section class="rsec '+cls+'"><h4><i>'+n+'</i>'+title+'</h4>'+body+'</section>';}
 function fld(label,html){return '<div class="rf"><label>'+label+'</label>'+html+'</div>';}
-/* 填到一半手機切走、被關掉，內容留在這支手機，下次打開同一堂可以帶回來（2026-12-17） */
-var DRT=0;
+/* 寫到一半的內容自動留在這支手機（2026-12-17 開始；2026-12-25 改成關掉也會留、下次打開直接接著填，不用再按帶回來） */
+var DRT=0,FTT=0,FORM0='',FORM_SAVE=null;   // FORM0＝剛打開時的樣子，沒改到東西就不留草稿； FORM_SAVE＝目前這張表單怎麼留草稿：true 留好了、'none' 沒東西要留、false 留不了
 function drKey(lid){return 'ghc_draft_'+lid;}
+function drPut(lid,d){try{localStorage.setItem(drKey(lid),JSON.stringify(d));return true;}catch(e){return false;}}
 function drSave(){var sh=document.getElementById('sheet');
- if(!sh||sh.dataset.rec!=='1'||!REC_DIRTY||!REC_LID||!document.getElementById('r_topicx'))return;
- try{var r=readRecForm();if(recHas(r))localStorage.setItem(drKey(REC_LID),JSON.stringify({at:Date.now(),rec:r}));}catch(e){}}
+ if(!sh||sh.dataset.rec!=='1'||!REC_DIRTY||!REC_LID||!document.getElementById('r_topicx'))return 'none';
+ var r=readRecForm(),l=byId(DB.lessons,REC_LID)||{},st=val('r_start'),en=val('r_end'),tm=!!((l.start&&st!==l.start)||(l.end&&en!==l.end));
+ if(formNow()===FORM0||(!recHas(r)&&!tm)){drDel(REC_LID);return 'none';}
+ return drPut(REC_LID,{at:Date.now(),cur:REC_CUR,rec:r,st:tm?st:'',en:tm?en:''});}
+function formNow(){return JSON.stringify([readRecForm(),val('r_start'),val('r_end')]);}
 function drGet(lid){try{return JSON.parse(localStorage.getItem(drKey(lid))||'null');}catch(e){return null;}}
 function drDel(lid){try{localStorage.removeItem(drKey(lid));}catch(e){}}
-function drSweep(){try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('ghc_draft_')===0){var d=JSON.parse(localStorage.getItem(k)||'null');if(!d||Date.now()-d.at>14*864e5)localStorage.removeItem(k);}}}catch(e){}}
+function drHas(l){var d=drGet(l.id);return !!(d&&d.rec&&!(l.rec&&(l.rec.at||0)>=d.at));}
+function drSweep(){try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&/^ghc_t?draft_/.test(k)){var d=JSON.parse(localStorage.getItem(k)||'null');if(!d||Date.now()-d.at>14*864e5)localStorage.removeItem(k);}}}catch(e){}}
 drSweep();
-document.addEventListener('visibilitychange',function(){if(document.hidden)drSave();});
-window.addEventListener('pagehide',drSave);
-function drBar(l,draft){if(draft)return '';var d=drGet(l.id);if(!d||!d.rec)return '';
- if(l.rec&&(l.rec.at||0)>=d.at){drDel(l.id);return '';}
- return '<div class="warnbar" id="drbar" style="margin:0 0 10px">上次填到一半的內容還在（'+new Date(d.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'）'
-  +'<div class="row" style="margin-top:8px;gap:8px"><button type="button" class="btn sm" data-act="drUse" data-id="'+l.id+'">帶回來繼續填</button><button type="button" class="btn sec sm" data-act="drNo" data-id="'+l.id+'">不用了</button></div></div>';}
+function keepForm(){if(REC_DIRTY&&FORM_SAVE)FORM_SAVE();}
+document.addEventListener('visibilitychange',function(){if(document.hidden)keepForm();});
+window.addEventListener('pagehide',keepForm);
+/* 表單有改動：重算「還沒寫哪幾格」，再把內容留在手機 */
+function formTick(){
+ clearTimeout(FTT);FTT=setTimeout(function(){recTick();tTick();},120);
+ clearTimeout(DRT);DRT=setTimeout(keepForm,900);}
+/* 打字的格子跟著內容長高，不用在小框框裡捲 */
+function grow(t){if(!t||!t.offsetParent)return;var sh=document.getElementById('sheet'),y=sh.scrollTop;
+ t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';sh.scrollTop=y;}
+function growAll(){[].forEach.call(document.querySelectorAll('#sheet .rform textarea'),grow);}
+document.addEventListener('toggle',function(e){if(e.target.closest&&e.target.closest('.rform'))growAll();},true);
+/* 11/22 會議說好要寫的四格，還沒寫的列出來，點了直接跳過去 */
+function recNeed(){
+ var a=[];
+ if(!picked('r_topic').length&&!val('r_topicx').trim())a.push(['主題','q_topic',-1]);
+ if(!val('r_menu').trim())a.push(['菜單','q_menu',-1]);
+ REC_NS.forEach(function(n,i){
+  if(!val('rs'+i+'_issue').trim())a.push(['待修正','q_issue'+i,i]);
+  if(!val('rs'+i+'_cmt').trim())a.push(['評語','q_cmt'+i,i]);});
+ return a;
+}
+function recTick(){
+ var bar=document.getElementById('rneed');if(!bar)return;
+ var nd=recNeed(),miss={};nd.forEach(function(x){miss[x[1]]=1;});
+ [].forEach.call(document.querySelectorAll('#sheet .rq.must'),function(e){e.classList.toggle('ok',!miss[e.id]);});
+ [].forEach.call(document.querySelectorAll('#sheet .stusw button'),function(b){b.classList.toggle('fin',!miss['q_issue'+b.dataset.i]&&!miss['q_cmt'+b.dataset.i]);});
+ var ls=nd;   // 兩個人以上：每個人收成一顆「名字 幾格」，手機一排放得下
+ if(REC_NS.length>1){ls=nd.filter(function(x){return x[2]<0;});REC_NS.forEach(function(n,i){var a=nd.filter(function(x){return x[2]===i;});
+  if(a.length)ls.push([givenName(n)+' '+(a.length>1?a.length+' 格':a[0][0]),a[0][1],i]);});}
+ bar.className='need'+(nd.length?'':' ok');
+ bar.innerHTML=nd.length?'<span>還沒寫</span>'+ls.map(function(x){return '<button type="button" data-q="'+x[1]+'" data-i="'+x[2]+'">'+esc(x[0])+'</button>';}).join(''):'<span>✓ 四格都寫了</span>';
+ [].forEach.call(document.querySelectorAll('#sheet .rfold'),function(d){d.querySelector('.sv').textContent=foldTxt(d.dataset.k,d.dataset.i);});
+ [].forEach.call(document.querySelectorAll('#sheet .qk[data-open]'),qkMark);
+ gearHint();
+}
+function recGo(q,i){
+ if(i>=0&&i!==REC_CUR)recStuSwitch(i);
+ var e=document.getElementById(q);if(!e)return;sheetTo(e);
+ e.classList.remove('fl');void e.offsetWidth;e.classList.add('fl');
+ if(/^q_cmt/.test(q)){var t=e.querySelector('textarea');if(t)t.focus({preventScroll:true});}
+}
+/* 把表單捲到某一格，扣掉上面黏住的標題、學員切換 */
+function sheetTo(e){
+ var sh=document.getElementById('sheet'),top=sh.getBoundingClientRect().top,hd=sh.querySelector('.close'),st=sh.querySelector('.rform>.stusw,.tstick');
+ var off=hd?hd.offsetHeight:0;if(st&&(st.compareDocumentPosition(e)&4))off=(parseFloat(getComputedStyle(st).top)||0)+st.offsetHeight;
+ sh.scrollTop+=e.getBoundingClientRect().top-top-off-(parseFloat(getComputedStyle(sh).paddingTop)||0);}
+/* 收合起來的項目，右邊顯示目前寫了什麼 */
+function foldTxt(k,i){
+ var v=function(x){return val('rs'+i+'_'+x).trim();},c=REC_NS.length?REC_CUR:-1;
+ if(k==='base'){var lv=c<0?'':picked('rs'+c+'_level')[0]||'';return [val('r_start')+'–'+val('r_end'),lv,c<0?'':val('rs'+c+'_nth')].filter(Boolean).join('　');}
+ if(k==='hw'){var h=qpItems(v('hw'),'num').filter(Boolean);return [h.length>1?h[0]+' 等 '+h.length+' 項':h[0]||'',v('freq'),v('reps')].filter(Boolean).join('　');}
+ if(k==='data')return recData({bs:v('bs'),ev:v('ev'),velo:v('velo')});
+ if(k==='media'){var m=(REC_MEDIA[REC_NS[i]]||[]).length;return m?m+' 個':'';}
+ return v(k).replace(/\s+/g,' ');
+}
+/* 這位教練最近 5 堂有 3 堂以上會寫的選填項目，直接攤開，不用每次自己點 */
+function foldHas(k,y){return k==='data'?!!(y.bs||y.ev||y.velo):(k==='media'?!!(y.media||[]).length:(k==='hw'?!!(y.hw||y.freq||y.reps):!!(y[k]||(k==='fix'&&y.cue))));}
+function recHabit(l){
+ var co=tplOwner(l),h={},rs=LES().filter(function(x){return x.coach===co&&x.rec&&x.id!==l.id;})
+  .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?1:-1;}).slice(0,5);
+ ['fix','hw','next','fb','data','media'].forEach(function(k){h[k]=rs.filter(function(x){var st=x.rec.stu||{};
+  return Object.keys(st).some(function(n){return foldHas(k,st[n]);});}).length>=3;});
+ return h;
+}
+function rq(n,id,title,hint,html){return '<div class="rq'+(n?' must':'')+'" id="'+id+'"><div class="rqh">'+(n?'<i>'+n+'</i>':'')+'<b>'+title+'</b>'+(hint?'<small>'+hint+'</small>':'')+'</div>'+html+'</div>';}
+function rfold(k,i,title,open,html){return '<details class="rfold'+(k==='hw'?' f1':'')+'" data-k="'+k+'" data-i="'+i+'"'+(open?' open':'')+'><summary><span class="sm"><b>'+title+'</b><span class="sv"></span></span></summary><div class="rfb">'+html+'</div></details>';}
+/* 上一堂寫了什麼，擺在旁邊對照（點一下看全部） */
+function lastBox(l,n){
+ var p=prevRec(l,n);if(!p)return '';
+ var x=p.rec.stu[n]||{},a=[['待修正',x.issue],['說好這堂要看',x.next],['回家功課',x.hw]].filter(function(y){return y[1];});
+ return a.length?'<div class="lastb"><small>上一堂 '+md(p.date)+(p.coach!==l.coach?'　'+esc(p.coach)+' 教練':'')+'</small>'
+  +a.map(function(y){return '<p><b>'+y[0]+'</b>'+esc(y[1].replace(/\s*\n\s*/g,'　'))+'</p>';}).join('')+'</div>':'';
+}
+function oneLn(v){return (v||'').trim().replace(/\s*\n\s*/g,'　');}   // 舊 Excel 匯入的有換行，單行格子會黏成一串，改成空一格
+function hm2(t){var d=new Date(t),p=function(x){return ('0'+x).slice(-2);},n=new Date();
+ return (d.toDateString()===n.toDateString()?'今天':(d.getMonth()+1)+'/'+d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());}
 function fRec(lid,draft){
  var l=byId(DB.lessons,lid);if(!l)return;
- var r=draft||l.rec||{},ns=(l.students||[]).slice(),has=!!l.rec,grp=ns.length>1;
- if(!draft)REC_CUR=0;REC_NS=ns;if(REC_CUR>=ns.length)REC_CUR=0;REC_LID=lid;
+ var kt=draft&&REC_LID===lid&&document.getElementById('r_start')?[val('r_start'),val('r_end')]:null;   // 帶入上一堂會重畫表單，改過的時間要留著
+ leaveForm();
+ var d0=draft?null:drGet(lid);if(d0&&!drHas(l)){drDel(lid);d0=null;}
+ var r=draft||(d0&&d0.rec)||l.rec||{},ns=(l.students||[]).slice(),has=!!l.rec,grp=ns.length>1;
+ if(!draft)REC_CUR=(d0&&d0.cur)||0;REC_NS=ns;if(REC_CUR>=ns.length)REC_CUR=0;REC_LID=lid;QKM={};
  REC_MEDIA={};ns.forEach(function(n){var y=(r.stu||{})[n];REC_MEDIA[n]=((y&&y.media)||[]).slice();});
  var X=function(n){return (r.stu||{})[n]||{};};
- var nm=function(n){return grp?'<div class="psname">'+esc(n)+'</div>':'';};
  var per=function(fn){return ns.length?ns.map(function(n,i){
-   return '<div class="ps" data-i="'+i+'"'+(i===REC_CUR?'':' hidden')+'>'+nm(n)+fn(n,i,X(n))+'</div>';}).join('')
+   return '<div class="ps" data-i="'+i+'"'+(i===REC_CUR?'':' hidden')+'>'+fn(n,i,X(n))+'</div>';}).join('')
    :'<div class="mini">這堂沒有學員名單。</div>';};
- var ord=r.topic||[],pl=ns.length?prevRec(l,ns[0]):null;
+ var ts=(kt&&kt[0])||(d0&&d0.st)||l.start,te=(kt&&kt[1])||(d0&&d0.en)||l.end;
+ var pl=ns.length?prevRec(l,ns[0]):null,hb=recHabit(l),off=ts!==l.start||te!==l.end;
  var fixV=function(x){return x.cue&&(x.fix||'').indexOf(x.cue)<0?((x.fix?x.fix+'\n':'')+x.cue):(x.fix||'');};
- var h=head(has?'上課紀錄':'填寫上課紀錄')
- +'<div class="card rtop"><div class="row" style="justify-content:space-between;align-items:flex-start">'
- +'<div><div style="font-size:18px;font-weight:800">'+md(l.date)+'（'+DAYN[dowOf(l.date)].slice(1)+'）'+esc(l.start)+'–'+esc(l.end)+'</div>'
- +'<div class="mini" style="margin-top:2px">'+esc(l.coach)+' 教練　'+esc(l.venue||'')+'　'+esc(ns.join('、')||'未填學員')+'</div></div>'
- +(has?'<span class="tag g">已填・可修改</span>':'<span class="tag b">還沒填</span>')+'</div>'
- +(r.at&&has?'<div class="mini">上次儲存：'+esc(l.rec.by||'')+'　'+new Date(l.rec.at).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</div>':'')
- +'</div>'
- +(has?'<div class="row" style="margin:-2px 0 10px"><button type="button" class="btn sec sm" data-act="recPdf" data-id="'+l.id+'">'+svg('file',14)+' 匯出這堂紀錄 PDF（給家長）</button></div><div id="recpdf"></div>':'')
- +(l.date>today()?'<div class="mini" style="margin:0 0 8px">這堂還沒上，可以先把主題、菜單、器材寫好，上完再補其他欄位。</div>':'')
- +drBar(l,draft)
+ var who=function(n){return grp?'<div class="rwho">'+esc(n)+'</div>':'';};
+ /* 時間、層級、堂數：平常不用動，收在最下面；堂數跟上課順序對不上才自動攤開 */
+ var base=per(function(n,i,x){var s=stuByName(n),lv=x.level||(s&&s.profile&&s.profile.level)||'';
+   var P=cycPos(n),p=P[l.id],sn=p?'第'+posTxt(p)+'堂':nthOf(l,n),bad=x.nth&&nthOff(x,p);if(bad)off=true;
+   return who(n)+fld('層級組別',chipsK('rs'+i+'_level',LEVELS,lv,1))
+    +fld('堂數','<input id="rs'+i+'_nth" value="'+esc(oneLn(x.nth)||sn)+'">'
+      +(bad?'<div class="mini nthw" id="nthw'+i+'">照上課順序（含其他教練上的課）這是'+sn+'。<button type="button" class="btn sec sm" data-act="nthSet" data-i="'+i+'" data-v="'+sn+'">改成'+sn+'</button></div>':''))
+    +lesSeqHTML(n,l.id,1);});
+ var h='<div class="close rhead"><div class="rh"><b>'+md(l.date)+'（'+DAYN[dowOf(l.date)].slice(1)+'）'+esc(l.start)+'–'+esc(l.end)+(has?' <span class="tag g">已填</span>':'')+'</b>'
+ +'<small>'+esc([ns.join('、')||'未填學員',MODE==='coach'?'':l.coach+' 教練',l.venue].filter(Boolean).join('　'))+'</small></div><button class="btn sec sm" data-act="close">關閉</button></div>'
+ +'<div class="rform">'
+ +(d0?'<div class="dbar"><span>接著 '+hm2(d0.at)+' 寫到一半的，還沒儲存</span><button type="button" class="btn sec sm" data-act="drNo" data-id="'+l.id+'">'+(has?'不要這份':'清掉重寫')+'</button></div>':'')
+ +(has?'<div class="row" style="justify-content:space-between;margin:2px 0 4px"><span class="mini" style="margin:0">'+(l.rec.at?'上次儲存 '+hm2(l.rec.at)+(l.rec.by&&l.rec.by!==l.coach?'　'+esc(l.rec.by):''):'')+'</span>'
+   +'<button type="button" class="btn sec sm" data-act="recPdf" data-id="'+l.id+'">'+svg('file',14)+' 匯出 PDF 給家長</button></div><div id="recpdf"></div>':'')
  +testBanner(l)
  +(l.vr?vrBanner(l):attBlock(l))
- +(grp?'<div class="stusw">'+ns.map(function(n,i){return '<button type="button" data-act="recStu" data-i="'+i+'" class="'+(i===REC_CUR?'on':'')+'">'+esc(n)+'</button>';}).join('')
-   +'</div><div class="mini" style="margin-top:0">點上面的名字切換學員，第二區是全班共用，其他區每位學員各填一份。</div>':'')
- /* 一、基本資料與課堂屬性 */
- +recSec('一','基本資料與課堂屬性','s1',
-   '<div class="kvs"><div><small>上課日期</small><b>'+l.date.replace(/-/g,'/')+'</b></div><div><small>授課教練</small><b>'+esc(l.coach)+'</b></div></div>'
-   +fld('實際上課時間','<div class="grid2"><select id="r_start">'+timeOpts(l.start)+'</select><select id="r_end">'+endOpts(l.end)+'</select></div>'
-     +'<div class="mini">跟排定的不一樣才需要改，存檔後課表會一起更新。</div>')
-   +per(function(n,i,x){var s=stuByName(n),lv=x.level||(s&&s.profile&&s.profile.level)||'';
-     var P=cycPos(n),p=P[l.id],sn=p?'第'+posTxt(p)+'堂':nthOf(l,n);
-     return fld('層級組別',chips('rs'+i+'_level',LEVELS,lv,1))
-      +fld('堂數','<input id="rs'+i+'_nth" value="'+esc(x.nth||sn)+'">'
-        +(x.nth&&nthOff(x,p)?'<div class="mini nthw" id="nthw'+i+'">照上課順序（含其他教練上的課）這是'+sn+'。<button type="button" class="btn sec sm" data-act="nthSet" data-i="'+i+'" data-v="'+sn+'">改成'+sn+'</button></div>':''))
-      +lesSeqHTML(n,l.id,1);}))
- /* 二、訓練主題與核心內容 */
- +recSec('二','訓練主題與核心內容 (Drills)','s2',
-   tplBar(l)+(pl?'<button type="button" class="btn sec sm prevb" data-act="recPrev" data-id="'+l.id+'" data-from="'+pl.id+'">↺ 帶入上一堂（'+md(pl.date)+'）的主題、菜單、器材和回家功課</button>':'')
-   +'<div class="mini" style="margin:0 0 4px">下拉選單選錯了，<b>再選一次同一項就會拿掉</b>；已經選的項目前面有 ✓。按鈕類的再按一下也會取消。</div>'
-   +fld('訓練主類別',chips('r_topic',REC_TOPIC,r.topic))
-   +fld('專項訓練主題 <em class="fq">建議填</em>','<input id="r_topicx" value="'+esc(r.topicx||'')+'" placeholder="點下面的選項，或自己打">'+qsel('r_topicx',QP_TOPIC,'list',ord))
-   +fld('核心訓練菜單與操作細節 (Drills) <em class="fq">建議填</em>',ta('r_menu',r.menu,'點下面的 Drill 會自動編號。寫白話、具體，讓其他教練看得懂在練什麼、怎麼做，例如「T座外角球，前肩關住、手往投手方向推出」',4)+qsel('r_menu',QP_DRILL,'num',ord))
-   +fld('使用器材 / 輔助道具',gearAcc('r_gear',r.gear,ord)
-     +'<input id="r_gearx" value="'+esc(r.gearx||'')+'" placeholder="其他器材" style="margin-top:8px">'))
- /* 三、動作診斷與修正處方 */
- +recSec('三','動作診斷與修正處方','s3',per(function(n,i,x){
-   var dn=function(k,lab,u){return '<div class="rf tnum"><label>'+lab+'</label><div class="tin"><input id="rs'+i+'_'+k+'" inputmode="decimal" value="'+esc(x[k]||'')+'"><span>'+u+'</span></div></div>';};
-   return fld('當日技術數據抽查（有用儀器才填）','<div class="tgrid t3">'+dn('bs','揮棒速度','mph')+dn('ev','擊球初速','km/h')+dn('velo','投球速度','km/h')+'</div>')
-    +fld('待修正動作細節 / 盲點問題 <em class="fq">建議填</em>',ta('rs'+i+'_issue',x.issue,'點下面常見的問題，或自己描述',3)+qsel('rs'+i+'_issue',QP_ISSUE,'list',ord))
-    +fld('重點修正部位',chips('rs'+i+'_parts',REC_PARTS,x.parts))
-    +fld('教練修正處方 / 提示語 (Coaching Cues) <em class="fo">沒有可以不填</em>',ta('rs'+i+'_fix',fixV(x),'例如 用前腳踩線練習修正；提示語「肚臍最後才轉」',3))
-    +fld('動作照片／短影片','<div class="mbox" id="mb'+i+'">'+mbInner(i)+'</div><div class="mini">存到雲端硬碟：照片放「上課紀錄照片」、影片放「上課影片分享」，各自依學員分資料夾。影片 3 分鐘以內，會先在手機上壓成 720p（幀率照舊，60fps 還是 60fps）再背景上傳：選好就可以先按儲存、關掉這頁，傳完會自動補進這堂紀錄；只要不要離開這個 App 或鎖螢幕。'
-     +'<label class="tall" style="margin-top:6px"><input type="checkbox" class="morig"'+(keepOrig()?' checked':'')+'> 保留原畫質（不壓縮，檔案大、上傳比較久）</label></div>');}))
- /* 四、球員反饋與教練評量 */
- +recSec('四','球員反饋與教練評量','s4',per(function(n,i,x){
-   return fld('球員課堂反饋與自評 <em class="fo">沒有可以不填</em>',ta('rs'+i+'_fb',x.fb,'例如 覺得揮棒比較輕鬆')+qsel('rs'+i+'_fb',QP_FB,'list'))
-    +fld('教練課堂綜合評語 <em class="fq">建議填</em>',ta('rs'+i+'_cmt',x.cmt,'例如 理解快，需要多練習內化；下次要再確認前腳煞車',3))
-    +fld('當日掌握度評分',chips('rs'+i+'_score',SCORES,x.score,1));}))
- /* 五、自主練習與後續進度銜接 */
- +recSec('五','自主練習與後續進度銜接','s5',per(function(n,i,x){
-   return fld('回家功課 / 自主訓練菜單 <em class="fo">沒有可以不填</em>',ta('rs'+i+'_hw',x.hw,'點下面的項目，再補上次數',3)+qsel('rs'+i+'_hw',QP_HW,'num',ord))
-    +fld('建議自主頻率','<input id="rs'+i+'_freq" value="'+esc(x.freq||'')+'" placeholder="例如 一週 3 次">'
-      +'<div class="fills">'+FREQS.map(function(f){return '<button type="button" class="fillc" data-to="rs'+i+'_freq" data-v="'+esc(f)+'">'+esc(f)+'</button>';}).join('')+'</div>')
-    +fld('次數／組數','<input id="rs'+i+'_reps" value="'+esc(x.reps||'')+'" placeholder="例如 10 下 × 3 組">'
-      +'<div class="fills">'+REPS.map(function(f){return '<button type="button" class="fillc" data-to="rs'+i+'_reps" data-v="'+esc(f)+'">'+esc(f)+'</button>';}).join('')+'</div>')
-    +fld('下堂課銜接與觀察重點',ta('rs'+i+'_next',x.next,'例如 下次加入發球機，觀察手肘位置')+qsel('rs'+i+'_next',QP_NEXT,'list'));}))
- +'<div class="savebar">'
- +(has?'<button class="btn sec sm" data-act="recDel" data-id="'+l.id+'">清除</button>':'')
- +'<button class="btn" data-act="saveRec" data-id="'+l.id+'">'+svg('check',16)+(has?' 儲存修改':' 儲存紀錄')+'</button></div>'
- +'<div class="mini" style="text-align:center">全部都是選填，有寫的就會存。存了之後點這堂課就能再修改。</div>';
+ +(l.date>today()?'<div class="mini" style="margin:0 2px">這堂還沒上，主題、菜單、器材可以先寫。</div>':'')
+ +'<div class="qrow">'+(pl?'<button type="button" class="btn sec sm" data-act="recPrev" data-id="'+l.id+'" data-from="'+pl.id+'">↺ 帶入上一堂（'+md(pl.date)+'）</button>':'')+tplBtn(l)+'</div>'+tplBar(l)
+ /* 全班共用 */
+ +'<div class="rcard">'+(grp?'<div class="rwho">'+(ns.length===2?'兩位':'全班')+'共用</div>':'')
+ +rq(1,'q_topic','訓練主題','',chipsK('r_topic',REC_TOPIC,r.topic)+ta('r_topicx',r.topicx,'細項，例如 前腳煞車、擊球時機',1)+qk('r_topicx','topicx'))
+ +rq(2,'q_menu','核心訓練菜單','別的教練看得懂怎麼做',ta('r_menu',r.menu,'點下面的項目會自動編號，或自己寫，例如 T座外角球，前肩關住、手往投手方向推出',3)+qk('r_menu','menu'))
+ +rq('','q_gear','使用器材','',gearBox('r_gear',l,r))+'</div>'
+ /* 每位學員各一份 */
+ +(grp?'<div class="stusw">'+ns.map(function(n,i){return '<button type="button" data-act="recStu" data-i="'+i+'" class="'+(i===REC_CUR?'on':'')+'">'+esc(n)+'</button>';}).join('')+'</div>':'')
+ +'<div class="rcard"'+(grp?' style="margin-top:2px"':'')+'>'+per(function(n,i,x){
+   return who(n)+lastBox(l,n)
+    +rq(3,'q_issue'+i,'待修正動作','',ta('rs'+i+'_issue',x.issue,'點下面常見的問題，或自己描述',2)+qk('rs'+i+'_issue','issue'))
+    +rq('','q_parts'+i,'修正部位','',chipsK('rs'+i+'_parts',REC_PARTS,x.parts))
+    +rq(4,'q_cmt'+i,'教練綜合評語','<span class="voice">按鍵盤的麥克風，用講的比較快</span>',ta('rs'+i+'_cmt',x.cmt,'例如 理解快，需要多練習內化；下次要再確認前腳煞車',3))
+    +rq('','q_score'+i,'當日掌握度','',chipsK('rs'+i+'_score',SCORES,x.score,1));})+'</div>'
+ /* 選填：平常會寫的自動攤開，其他收合 */
+ +'<div class="rcard"><div class="mini" style="margin-top:12px">以下有需要再寫</div>'+per(function(n,i,x){
+   var op=function(k){return hb[k]||foldHas(k,x);};
+   var dn=function(k,lab,u){return '<div class="rf tnum"><label for="rs'+i+'_'+k+'">'+lab+'</label><div class="tin"><input id="rs'+i+'_'+k+'" inputmode="decimal" value="'+esc(x[k]||'')+'"><span>'+u+'</span></div></div>';};
+   var fl=function(k,a){return '<div class="fills">'+a.map(function(f){return '<button type="button" class="fillc" data-to="rs'+i+'_'+k+'" data-v="'+esc(f)+'">'+esc(f)+'</button>';}).join('')+'</div>';};
+   return who(n)
+    +rfold('hw',i,'回家功課',op('hw'),ta('rs'+i+'_hw',x.hw,'點下面的項目，再補上次數',2)+qk('rs'+i+'_hw','hw')
+      +'<div class="grid2">'+fld('多久練一次','<input id="rs'+i+'_freq" value="'+esc(oneLn(x.freq))+'" placeholder="一週 3 次">')
+      +fld('次數、組數','<input id="rs'+i+'_reps" value="'+esc(oneLn(x.reps))+'" placeholder="10 下 × 3 組">')+'</div>'+fl('freq',FREQS)+fl('reps',REPS)
+      +(grp?'<button type="button" class="btn sec sm" style="margin-top:12px" data-act="cpMate" data-i="'+i+'">'+(ns.length===2?esc(ns[1-i])+' 也是一樣的功課':'其他人也是一樣的功課')+'</button>':''))
+    +rfold('fix',i,'修正處方、提示語',op('fix'),ta('rs'+i+'_fix',fixV(x),'例如 用前腳踩線練習修正；提示語「肚臍最後才轉」',2))
+    +rfold('media',i,'照片、影片',op('media')||UPQ.some(function(j){return j.st==='up'&&j.lid===lid&&j.stu===n;}),'<div class="mbox" id="mb'+i+'">'+mbInner(i)+'</div>'
+      +'<div class="mini">選好就可以先按儲存、關掉這頁，傳完會自動補進這堂紀錄，只要不離開這個 App 或鎖螢幕。影片 3 分鐘以內，會先壓成 720p 再上傳。'
+      +'<label class="tall" style="margin-top:6px"><input type="checkbox" class="morig"'+(keepOrig()?' checked':'')+'> 保留原畫質（檔案大、上傳比較久）</label></div>')
+    +rfold('next',i,'下堂課重點',op('next'),ta('rs'+i+'_next',x.next,'例如 下次加入發球機，觀察手肘位置',2)+qk('rs'+i+'_next','next'))
+    +rfold('fb',i,'球員反饋',op('fb'),ta('rs'+i+'_fb',x.fb,'例如 覺得揮棒比較輕鬆',2)+qk('rs'+i+'_fb','fb'))
+    +rfold('data',i,'當日數據',op('data'),'<div class="tgrid t3">'+dn('bs','揮棒速度','mph')+dn('ev','擊球初速','km/h')+dn('velo','投球速度','km/h')+'</div>');})
+ +rfold('base','','上課時間、層級、堂數',off,'<div class="grid2">'+fld('開始','<select id="r_start">'+timeOpts(ts)+'</select>')+fld('結束','<select id="r_end">'+endOpts(te)+'</select>')+'</div>'
+   +'<div class="mini">跟排定的不一樣才需要改，存檔後課表會一起更新。</div>'+base)
+ +'</div>'
+ +(has?'<button type="button" class="linkb" data-act="recDel" data-id="'+l.id+'">清除這堂的紀錄</button>':'')
+ +'</div>'
+ +'<div class="savebar rsave"><div class="need" id="rneed"></div><button class="btn" data-act="saveRec" data-id="'+l.id+'">'+svg('check',16)+(has?' 儲存修改':' 儲存紀錄')+'</button></div>';
  openSheet(h);
- var sh=document.getElementById('sheet');sh.dataset.rec='1';REC_DIRTY=!!draft;
- sh.oninput=function(){REC_DIRTY=true;clearTimeout(DRT);DRT=setTimeout(drSave,900);};
- mbBind();
+ var sh=document.getElementById('sheet');sh.dataset.rec='1';REC_DIRTY=!!(draft||d0);FORM_SAVE=drSave;
+ [].forEach.call(sh.querySelectorAll('.qk'),qkDraw);
+ sh.oninput=function(e){var t=e.target;REC_DIRTY=true;
+  if(t.id==='r_topicx'&&t.value.indexOf('\n')>=0)t.value=t.value.replace(/\s*\n\s*/g,'、').replace(/^、|、$/g,'');   // 主題細項只有一行
+  if(t.tagName==='TEXTAREA')grow(t);formTick();};
+ mbBind();growAll();recTick();if(!draft)FORM0=d0?'':formNow();
 }
 function readRecForm(){
  var rec={topic:picked('r_topic'),topicx:val('r_topicx').trim(),menu:val('r_menu').trim(),
-  gear:picked('r_gear'),gearx:val('r_gearx').trim(),stu:{}};
+  gear:picked('r_gear').sort(function(x,y){var i=GEAR_ALL.indexOf(x),j=GEAR_ALL.indexOf(y);return (i<0?999:i)-(j<0?999:j);}),gearx:val('r_gearx').trim(),stu:{}};   // 按鈕是照常用排的，存的順序照清單，跟以前一樣
  REC_NS.forEach(function(n,i){
   rec.stu[n]={level:picked('rs'+i+'_level')[0]||'',nth:val('rs'+i+'_nth').trim(),
    issue:val('rs'+i+'_issue').trim(),parts:picked('rs'+i+'_parts'),fix:val('rs'+i+'_fix').trim(),cue:'',
@@ -3165,16 +3373,18 @@ function recStuSwitch(i){
  REC_CUR=i;
  document.querySelectorAll('#sheet .ps').forEach(function(p){p.hidden=+p.dataset.i!==i;});
  document.querySelectorAll('#sheet .stusw button').forEach(function(b){b.classList.toggle('on',+b.dataset.i===i);});
+ growAll();recTick();
 }
 /* 出缺席：一對一整堂改；團班可以單獨標某位學員請假（從名單拿掉、之後補課） */
 /* 2026-12-17：建廷決定教練端不用勾有沒有上課、也不送請假（常有人誤按），日期過了系統自動算已完成；
    沒上課或學員請假，教練直接傳 LINE 給行政，由行政改課表。行政端的按鈕照舊 */
 function attReqLines(l){return reqsOf(l.id).filter(function(r){return r.type!=='done';}).slice(-3).map(function(r){return '<div class="mini" style="margin:6px 0 0;color:'+(r.st==='pending'?'var(--or-d)':(r.st==='ok'?'var(--green)':'var(--red)'))+'">'
    +(r.st==='pending'?'⏳ 已送出，等行政確認：':(r.st==='ok'?'✓ 行政已同意：':'✕ 行政沒有同意：'))+esc(REQ_T[r.type]||r.type)+(r.nm?' '+esc(r.nm):'')+(r.type==='time'&&r.to?' '+esc(r.to.start+'–'+r.to.end):'')+'</div>';}).join('');}
-function attNote(l){return '<div class="attb" id="attbox">'
- +(l.status==='請假改期'?'<div style="font-size:14px;font-weight:700;color:var(--red)">這堂已經請假，等行政安排補課。</div>':'')
- +((l.leave||[]).length?'<div class="mini" style="margin:0 0 4px">請假：'+esc(l.leave.map(function(x){return x.n;}).join('、'))+'</div>':'')
- +'<div class="mini" style="margin:0">不用勾有沒有上課，日期過了系統會自動算。<b>沒上課、學員請假或要改期，直接傳 LINE 給建廷</b>，由行政改課表。</div>'+attReqLines(l)+'</div>';}
+function attNote(l){
+ var a=(l.status==='請假改期'?'<div style="font-size:14px;font-weight:700;color:var(--red)">這堂已經請假，等行政安排補課。</div>':'')
+ +((l.leave||[]).length?'<div class="mini" style="margin:0">請假：'+esc(l.leave.map(function(x){return x.n;}).join('、'))+'</div>':'')+attReqLines(l);
+ return '<div id="attbox">'+(a?'<div class="attb">'+a+'</div>':'')
+  +'<div class="mini" style="margin:2px 2px 0">沒上課、請假或要改期，直接傳 LINE 給建廷。</div></div>';}
 function attBlock(l){
  if(MODE==='coach')return attNote(l);
  var t0=today(),fut=l.date>t0,ns=l.students||[],grp=ns.length>1||(l.leave||[]).length,st=l.status;
@@ -3232,13 +3442,26 @@ function saveRec(id,silent){
   else{L2.start=st;L2.end=en;touch('lessons',L2);}}
  if(!recHas(rec)){   /* 什麼都沒填：不存成紀錄（之前誤存的空白紀錄也一併拿掉） */
   var cr0=cdRow('rec:'+L2.id);if(cr0&&!cr0.del){var dn0=Object.keys((cr0.rec&&cr0.rec.stu)||{});setRec(L2,null);if(!L2.vr)pushRec(L2,dn0);}
-  persist();REC_DIRTY=false;if(silent)return true;closeSheet(true);render();toast('還沒有填內容，這次先不存');return;}
+  persist();drDel(L2.id);REC_DIRTY=false;if(silent)return true;closeSheet(true);render();toast('還沒有填內容，這次先不存');return;}
  if(MODE!=='coach'&&L2.date<=today()&&L2.status==='已排定'){L2.status='已完成';touch('lessons',L2);}
  setRec(L2,rec);persist();if(!L2.vr)pushRec(L2);drDel(L2.id);clearTimeout(DRT);
- REC_DIRTY=false;if(silent)return true;closeSheet(true);render();
- var miss=[];if(!rec.topic.length&&!rec.topicx)miss.push('訓練主題');if(!rec.menu&&!REC_NS.some(function(n){return rec.stu[n].menu;}))miss.push('訓練菜單');
- if(REC_NS.some(function(n){return !rec.stu[n].issue;}))miss.push('待修正動作');if(REC_NS.some(function(n){return !rec.stu[n].cmt;}))miss.push('教練課堂綜合評語');
+ REC_DIRTY=false;if(silent){FORM0=formNow();var dbr=document.querySelector('#sheet .dbar');if(dbr)dbr.remove();return true;}
+ closeSheet(true);render();
+ var miss=[];if(!rec.topic.length&&!rec.topicx)miss.push('主題');if(!rec.menu&&!REC_NS.some(function(n){return rec.stu[n].menu;}))miss.push('菜單');
+ if(REC_NS.some(function(n){return !rec.stu[n].issue;}))miss.push('待修正');if(REC_NS.some(function(n){return !rec.stu[n].cmt;}))miss.push('評語');
+ if(MODE==='coach'&&nextBar(L2,miss))return;
  toast(miss.length?'已儲存。還可以補：'+miss.join('、'):'已儲存，之後點這堂課可以再修改');
+}
+/* 存好一堂，還有沒填的就直接接下一堂（2026-12-25） */
+var NBT=0;
+function nextHide(){clearTimeout(NBT);var e=document.getElementById('nextbar');if(e)e.remove();}
+function nextBar(l,miss){
+ var a=coachTodo().filter(function(x){return x.id!==l.id;}),k=l.date+l.start;if(!a.length)return false;
+ var n=a.filter(function(x){return x.date+x.start>k;})[0]||a[0],e=document.createElement('div');nextHide();
+ e.id='nextbar';e.className='nextbar';e.setAttribute('role','status');
+ e.innerHTML='<div><b>已儲存'+(miss.length?'，還沒寫：'+miss.join('、'):'')+'</b><small>'+(a.length>1?'還有 '+a.length+' 堂沒填，':'')+'下一堂 '+md(n.date)+' '+esc(n.start)+'　'+esc((n.students||[]).join('、'))+'</small></div>'
+  +'<button type="button" class="nbgo" data-id="'+n.id+'">填下一堂</button><button type="button" class="nbx" aria-label="關掉">✕</button>';
+ document.body.appendChild(e);NBT=setTimeout(nextHide,12000);return true;
 }
 function recCard(l,name){
  var r=l.rec||{},x=(r.stu||{})[name]||{};
@@ -3281,10 +3504,22 @@ function myStudents(){
 function nextLesOf(name){return lessonsOf(name).filter(function(l){return l.status==='已排定'&&l.date>=today();})[0]||null;}
 function stuLeftTag(n){var b=boughtOf(n),lf=leftOf(n);
  return b>0&&lf<=RENEW_AT?' <span class="tag'+(lf<=0?' r':'')+'">剩 '+lf+' 堂</span>':'';}
+/* 這堂上完了沒（今天的課看結束時間，還沒上完不催） */
+function lesOver(l){var t0=today();if(l.date!==t0)return l.date<t0;var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)>=l.end;}
+/* 只有自動補進來的照片影片、還沒寫字，不算填好 */
+function recTxt(l){var r=l.rec;if(!r)return false;if((r.topic||[]).length||r.topicx||r.menu)return true;
+ var st=r.stu||{};return Object.keys(st).some(function(n){var x=st[n]||{};
+  return ['issue','fix','cue','fb','cmt','score','hw','next','menu'].some(function(k){return x[k];})||(x.parts||[]).length>0;});}
+/* 還要處理的：上完還沒填的，加上寫到一半還沒儲存的；照日期由早到晚 */
+function coachTodo(){var t0=today();return myLes().filter(function(l){
+  return l.date>=addD(t0,-21)&&l.status!=='請假改期'&&((!recTxt(l)&&needRec(l)&&lesOver(l))||drHas(l)||tdHas(l));})
+ .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?-1:1;});}
 function cLesCard(l,showDate){
- var t0=today(),past=l.date<=t0;
+ var t0=today(),over=lesOver(l),half=drHas(l),th=tdHas(l);
  var st=l.status==='請假改期'?'<span class="tag r">待改期</span>'
-  :(l.rec?'<span class="tag g">已填・可修改</span>':(past?(needRec(l)?'<span class="tag r">待填紀錄</span>':'<span class="tag b">團班・可不填</span>'):'<span class="tag b">'+esc(l.status)+'</span>'));
+  :(half||th?'<span class="tag r">'+(half?'寫到一半':'檢測填一半')+'</span><span class="fillgo">接著填</span>'
+  :(recTxt(l)?'<span class="tag g">已填・可修改</span>':(over?(needRec(l)?'<span class="fillgo">填紀錄</span>':'<span class="tag b">團班・可不填</span>')
+  :'<span class="tag b">'+(l.date===t0?'可以先寫菜單':esc(l.status))+'</span>')));
  return '<div class="item'+(l.date===t0?' today':' pl')+'" data-edit="rec" data-id="'+l.id+'"><div class="top"><div>'
  +'<div class="nm">'+(showDate?md(l.date)+'（'+DAYN[dowOf(l.date)].slice(1)+'）':'')+esc(l.start)+'–'+esc(l.end)
  +(unitsOf(l)!==1?' <span class="tag t">'+unitsOf(l)+' 堂</span>':'')+'</div>'
@@ -3317,8 +3552,8 @@ var CW_MORE={},CTSEG='mine';
 function vCoachWeek(){
  var t0=today(),mine=myLes();
  var tdy=mine.filter(function(l){return l.date===t0&&l.status!=='請假改期';}).sort(function(a,b){return a.start<b.start?-1:1;});
- var todo=mine.filter(function(l){return !l.rec&&needRec(l)&&l.date<=t0&&l.date>=addD(t0,-21)&&l.status!=='請假改期';})
-  .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?1:-1;});
+ var todo=coachTodo(),older=todo.filter(function(l){return l.date!==t0;}).reverse();   // 今天的已經列在「今天的課」，下面只列其他天；寫到一半的排最前面
+ older=older.filter(function(l){return drHas(l)||tdHas(l);}).concat(older.filter(function(l){return !drHas(l)&&!tdHas(l);}));
  var rn=myStudents().filter(function(s){var b=boughtOf(s.name);return b>0&&leftOf(s.name)<=RENEW_AT&&!(s.renewOff&&+s.renewOff===b);})
   .sort(function(a,b){return leftOf(a.name)-leftOf(b.name);});
  var tWeek=[];mine.filter(function(l){return l.date>=t0&&l.date<=addD(t0,7);}).sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?-1:1;})
@@ -3331,7 +3566,7 @@ function vCoachWeek(){
  return '<div class="hello"><div><small>'+(+t0.slice(5,7))+' 月 '+(+t0.slice(8))+' 日　'+DAYN[dowOf(t0)]+'</small>'
  +'<h2>'+esc(ME)+' 教練，'+(tdy.length?'今天 '+nUnits(tdy)+' 堂課':'今天沒有課')+'</h2></div></div>'
  +'<div class="todo t3">'
- +chip('sec-cr','edit',todo.length,'待填上課紀錄','red')
+ +chip(older.length?'sec-cr':'sec-ct','edit',todo.length,'待填上課紀錄','red')
  +chip('sec-ctest','check',tWeek.length,'7 天內要檢測','hot')
  +chip('sec-cn','msg',rn.length,'上課時提醒續報','hot')
  +'</div>'
@@ -3339,6 +3574,10 @@ function vCoachWeek(){
  +'<div class="sec-t" id="sec-ct">今天的課</div>'
  +(tdy.length?tdy.map(function(l){return cLesCard(l);}).join('')
    :'<div class="empty">今天沒有排課'+(nxt?'<br><small>下一堂：'+md(nxt.date)+'（'+DAYN[dowOf(nxt.date)].slice(1)+'）'+esc(nxt.start)+'　'+esc((nxt.students||[]).join('、'))+'</small>':'')+'</div>')
+ /* 待填紀錄 */
+ +(older.length?'<div class="sec-t" id="sec-cr">待填上課紀錄（'+older.length+'）</div>'
+   +lim('r',older).map(function(l){return cLesCard(l,true);}).join('')+more('r',older)
+   :'<div id="sec-cr"></div>')
  /* 檢測 */
  +(tWeek.length?'<div class="sec-t" id="sec-ctest">7 天內要做檢測</div>'
    +lim('t',tWeek).map(function(o){return '<div class="item rn" data-edit="rec" data-id="'+o.l.id+'"><div class="top"><div><div class="nm">'+esc(o.n)+'　<span class="tag r">'+o.k+'</span></div>'
@@ -3347,13 +3586,9 @@ function vCoachWeek(){
    :'<div id="sec-ctest"></div>')
  /* 十堂完成 */
  +(pkr.length?'<div class="sec-t">十堂完成，可以給家長成長檔案</div>'
-   +pkr.map(function(o){return '<div class="item rn" data-act="pkOpen" data-sid="'+o.s.id+'" data-k="'+o.k+'"><div class="top"><div><div class="nm">'+esc(o.s.name)+'　<span class="tag g">第 '+o.k+' 期</span></div>'
+   +lim('p',pkr).map(function(o){return '<div class="item rn" data-act="pkOpen" data-sid="'+o.s.id+'" data-k="'+o.k+'"><div class="top"><div><div class="nm">'+esc(o.s.name)+'　<span class="tag g">第 '+o.k+' 期</span></div>'
     +'<div class="meta">後測 '+md(o.post.date)+(o.miss?'　還有 '+o.miss+' 堂沒寫紀錄':'　紀錄都寫好了')+'</div></div>'
-    +'<div class="acts"><span class="go">成長檔案'+svg('chev')+'</span></div></div></div>';}).join(''):'')
- /* 待填紀錄 */
- +(todo.length?'<div class="sec-t" id="sec-cr">待填上課紀錄（'+todo.length+'）</div>'
-   +lim('r',todo).map(function(l){return cLesCard(l,true);}).join('')+more('r',todo)
-   :'<div id="sec-cr"></div>')
+    +'<div class="acts"><span class="go">成長檔案'+svg('chev')+'</span></div></div></div>';}).join('')+more('p',pkr):'')
  /* 提醒續報 */
  +(rn.length?'<div class="sec-t" id="sec-cn">上課時提醒家長續報</div>'
    +lim('n',rn).map(function(s){var nx=nextLesOf(s.name),lf=leftOf(s.name);
@@ -3472,7 +3707,7 @@ function vCoachRec(){
  var t0=today(),from=addD(t0,-150),to=addD(t0,45);
  var all=myLes().filter(function(l){return l.date>=from&&l.date<=to&&(!RECS||(l.students||[]).indexOf(RECS)>=0);});
  var names={};myLes().filter(function(l){return l.date>=from&&l.date<=to;}).forEach(function(l){(l.students||[]).forEach(function(n){names[n]=1;});});
- var sets={todo:all.filter(function(l){return l.date<=t0&&!l.rec&&needRec(l)&&l.status!=='請假改期';}),done:all.filter(function(l){return !!l.rec;}),
+ var sets={todo:all.filter(function(l){return l.status!=='請假改期'&&((!recTxt(l)&&needRec(l)&&lesOver(l))||drHas(l)||tdHas(l));}),done:all.filter(function(l){return !!l.rec;}),
   next:all.filter(function(l){return l.date>t0&&l.status!=='請假改期';}),all:all};
  var ls=(sets[RECF]||all).slice().sort(function(a,b){var x=a.date+a.start,y=b.date+b.start;return RECF==='next'?(x<y?-1:1):(x<y?1:-1);});
  var pages=Math.max(1,Math.ceil(ls.length/20));if(RECPG>pages)RECPG=pages;if(RECPG<1)RECPG=1;
@@ -3672,7 +3907,7 @@ function vCoachData(){
  var list=base.map(function(s){var d=progData(s.name);return {s:s,d:d,last:d.done.length?d.done[d.done.length-1].date:''};})
   .sort(function(a,b){return a.last<b.last?1:(a.last>b.last?-1:0);});
  return '<h2>成長數據</h2><div class="hint">點學員看進步曲線：檢測數據、課堂掌握度、修正重點有沒有改善。</div>'
- +'<button class="btn full" data-act="batch" style="margin:2px 0 10px">'+svg('edit',16)+' 檢測日：多位學員一起填</button>'
+ +'<button class="btn full" data-act="batch" style="margin:2px 0 10px">'+svg('edit',16)+' 檢測日：多位學員一起填'+(btGet()?'（填到一半）':'')+'</button>'
  +'<div class="seg"><button data-act="pdSeg" data-s="mine" class="'+(PDSEG==='mine'?'on':'')+'">我的學員</button>'
  +'<button data-act="pdSeg" data-s="all" class="'+(PDSEG==='all'?'on':'')+'">全部學員</button></div>'
  +(list.length?list.map(function(o){var s=o.s,d=o.d,lv=(s.profile&&s.profile.level)||'',sv=d.recs.filter(function(r){return r.score;}).slice(-8).map(function(r){return r.score;});
@@ -5251,19 +5486,36 @@ function testBanner(l){
   return '';}).join('');
 }
 var TALL=false;
+/* 檢測填到一半也留在手機（2026-12-25）：前測一次要四十分鐘，中間常切去看測速槍、Blast 的 App */
+var FTK='',FT0='',TGS={g1:'活動度',g2:'基礎',g3:'爆發力',g4:'棒球',g6:'投手身體',g5:'評估'};
+function tdKey(sid,t){return 'ghc_tdraft_'+sid+'_'+(t.id||t.kind+'_'+(t.lid||t.date));}
+function tdGet(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
+function tdDel(k){try{localStorage.removeItem(k);}catch(e){}}
+function tNow(){return JSON.stringify([FTEST.t.kind,readTest()]);}
+function tdSave(){if(!REC_DIRTY||!FTEST||!FTK||!document.getElementById('tf_date'))return 'none';
+ var t=Object.assign({},FTEST.t,readTest());if(!Object.keys(t.v).length||tNow()===FT0){tdDel(FTK);return 'none';}
+ try{localStorage.setItem(FTK,JSON.stringify({at:Date.now(),t:t}));return true;}catch(e){return false;}}
+function tdHas(l){return (l.students||[]).some(function(n){var s=stuByName(n);if(!s)return false;var p='ghc_tdraft_'+s.id+'_';
+ return ['前測','後測','檢測'].some(function(k){return !!tdGet(p+k+'_'+l.id);})
+  ||(s.tests||[]).some(function(t){if(t.lid!==l.id)return false;var d=tdGet(p+t.id);return !!(d&&d.at>(t.at||0));});});}
+/* 每一站旁邊顯示已經填了幾項 */
+function tTick(){var nv=document.getElementById('tnav');if(!nv||!FTEST)return;var v=readTest().v;
+ [].forEach.call(nv.querySelectorAll('button'),function(b){b.querySelector('i').textContent=TF.filter(function(f){return f[2]===b.dataset.g&&v[f[0]]!==undefined;}).length||'';});}
 /* 2026-11-28 建廷反映：後測填一半先按儲存，再點進去變成一份新的空白檢測（11/27 一對二兩人各存出 3 份）。
    現在打開檢測時，同一堂（或同一天）同一種檢測已經有了，就打開那一份 */
 function findTest(s,lid,kind,date){return (s.tests||[]).filter(function(t){return t.kind===kind&&((lid&&t.lid===lid)||(date&&t.date===date&&(!lid||!t.lid)));})
  .sort(function(a,b){return (b.at||0)-(a.at||0);})[0]||null;}
 function fTest(sid,tid,kind,lid,draft){
  var s=byId(DB.students,sid);if(!s)return;
- var t=draft||null;if(!t)(s.tests||[]).forEach(function(x){if(x.id===tid)t=x;});
+ leaveForm();
+ var t=draft||null,back=0;if(!t)(s.tests||[]).forEach(function(x){if(x.id===tid)t=x;});
  if(!t&&!tid){var l0=lid?byId(DB.lessons,lid):null;t=findTest(s,lid,kind||'前測',l0?l0.date:'');}
  if(t&&!lid)lid=t.lid;
  var l=lid?byId(DB.lessons,lid):null;
  if(!t){t={kind:kind||'前測',date:l?l.date:today(),level:(s.profile&&s.profile.level)||'',
   nth:l?('第'+((cycInfo(l,s.name)||{}).n||'')+'堂'):'',coach:l?l.coach:(MODE==='coach'?ME:(s.coach||'')),lid:lid||'',v:{}};
   if(t.nth==='第堂')t.nth='';}
+ if(!draft){FTK=tdKey(sid,t);var td=tdGet(FTK);if(td&&td.t&&td.at>(t.at||0)){t=Object.assign({},t,td.t);back=td.at;}else if(td)tdDel(FTK);}
  var v=t.v||{},young=isYoung(t.level);
  var base=testsOf(s.name).filter(function(x){return x.id!==t.id&&x.date<=t.date;}).pop();
  var bv=(base&&base.v)||{};
@@ -5275,15 +5527,19 @@ function fTest(sid,tid,kind,lid,draft){
    +(f[5]?'<span>'+esc(f[5])+'</span>':'')+'</div>'
    +(k==='bat'?'<div class="tin" style="margin-top:6px"><input id="tf_batk" inputmode="decimal" placeholder="km/h"><span>km/h</span></div>':'')
    +(f[7]?'<div class="fills">'+f[7].map(function(o){return '<button type="button" class="fillc" data-to="tf_'+k+'" data-v="'+esc(o)+'">'+esc(o)+'</button>';}).join('')+'</div>':'')+'</div>';};
+ var mates=(l&&(l.students||[]).length>1)?l.students:[],secs=[];
  var body=TG.map(function(g){
   var fs=TF.filter(function(f){return f[2]===g[0]&&show(f);});
   if(!fs.length)return '';
   var nums=fs.filter(function(f){return f[3]==='n'||f[3]==='nt';}),oth=fs.filter(function(f){return f[3]!=='n'&&f[3]!=='nt';});
-  return recSec(g[1].slice(0,1),g[1].slice(2),g[2],tgNote(g[0],fs,v)+(nums.length?'<div class="tgrid">'+nums.map(inp).join('')+'</div>':'')+oth.map(inp).join(''));}).join('');
- var mates=(l&&(l.students||[]).length>1)?l.students:[];
+  secs.push(g[0]);
+  return '<div class="tsec" id="ts_'+g[0]+'">'+recSec(g[1].slice(0,1),g[1].slice(2),g[2],tgNote(g[0],fs,v)+(nums.length?'<div class="tgrid">'+nums.map(inp).join('')+'</div>':'')+oth.map(inp).join(''))+'</div>';}).join('');
  var h=head((t.id?'':'新增')+'檢測　'+esc(s.name))
- +(mates.length?'<div class="stusw" style="margin:4px 0 8px">'+mates.map(function(n){var o=stuByName(n);return o?'<button type="button" data-act="tSw" data-sid="'+o.id+'" class="'+(o.id===sid?'on':'')+'">'+esc(n)+'</button>':'';}).join('')
-   +'</div><div class="mini" style="margin:-4px 0 8px">一對二：點名字切換學員，切換前會自動儲存，兩個人各自只有一份'+esc(t.kind)+'。</div>':'')
+ +(back?'<div class="dbar"><span>接著 '+hm2(back)+' 填到一半的，還沒儲存</span><button type="button" class="btn sec sm" data-act="tdNo">'+(t.at?'不要這份':'清掉重寫')+'</button></div>':'')
+ +'<div class="tstick">'+(mates.length?'<div class="stusw">'+mates.map(function(n){var o=stuByName(n);return o?'<button type="button" data-act="tSw" data-sid="'+o.id+'" class="'+(o.id===sid?'on':'')+'">'+esc(n)+'</button>':'';}).join('')+'</div>':'')
+  +'<div class="tnav" id="tnav">'+secs.map(function(g){return '<button type="button" data-act="tjump" data-g="'+g+'">'+TGS[g]+'<i></i></button>';}).join('')+'</div></div>'
+ +(mates.length?'<div class="mini" style="margin:0 0 8px">點名字切換學員，切換前會自動儲存，兩個人各自只有一份'+esc(t.kind)+'。</div>':'')
+ +(l&&MODE==='coach'?'<button type="button" class="btn sec sm" style="margin:2px 0 10px" data-act="backRec" data-id="'+l.id+'">← 回這堂的上課紀錄</button>':'')
  +'<div class="seg" style="margin-top:6px">'+['前測','後測','檢測'].map(function(k){
    return '<button type="button" data-act="tKind" data-k="'+k+'" class="'+(t.kind===k?'on':'')+'">'+(k==='檢測'?'一般檢測':k)+'</button>';}).join('')+'</div>'
  +(base?'<div class="mini" style="margin-top:-6px">格子裡淡淡的數字是上一次 '+esc(base.kind)+'（'+md(base.date)+'）的成績，方便對照。</div>':'')
@@ -5303,7 +5559,8 @@ function fTest(sid,tid,kind,lid,draft){
  +'<div class="savebar">'+(t.id?'<button class="btn sec sm" data-act="tDel" data-sid="'+sid+'" data-id="'+t.id+'">刪除</button>':'')
  +'<button class="btn" data-act="tSave" data-sid="'+sid+'" data-id="'+(t.id||'')+'" data-lid="'+esc(t.lid||'')+'">'+svg('check',16)+' 儲存檢測</button></div>';
  FTEST={sid:sid,t:t};
- openSheet(h);tbBind();batKBind();var sh=document.getElementById('sheet');sh.dataset.rec='1';sh.oninput=function(){REC_DIRTY=true;};
+ openSheet(h);tbBind();batKBind();var sh=document.getElementById('sheet');sh.dataset.rec='1';FORM_SAVE=tdSave;REC_DIRTY=!!back;tTick();if(!draft)FT0=back?'':tNow();
+ sh.oninput=function(){REC_DIRTY=true;formTick();};
  /* 換受測層級就換成那個層級的模板（例如 U10 的孩子這次用 U12 的項目測） */
  var lvb=document.getElementById('tf_level');if(lvb)lvb.addEventListener('click',function(){setTimeout(function(){var d=readTest();if(d.level===(FTEST.t.level||''))return;
   var nt=Object.assign({},FTEST.t,d);var sc=sh.scrollTop,dirty=true;fTest(sid,nt.id,nt.kind,lid,nt);REC_DIRTY=dirty;document.getElementById('sheet').scrollTop=sc;toast('已換成 '+(d.level||'')+' 的檢測項目');},0);});
@@ -5316,27 +5573,43 @@ var BT_ST=[['hit','打擊站',['bat','aaa','ev']],['pit','投球站',['velo','ve
  ['pow','爆發力站',['bj','mbv','mbs','grip_d','grip_n','sp15']],
  ['rom','活動度站',['sir_l','sir_r','ser_l','ser_r','hir_l','hir_r','tr_l','tr_r']],['body','身高體重',['ht','wt']]];
 var BT={date:'',st:'hit',ns:[]};
+/* 檢測日也留草稿（2026-12-25）：以前換站以後直接關掉，前一站打的數字會不見，也不會提醒 */
+var BTK='ghc_btdraft';
+function btOld(n,k){var t=testsOf(n).filter(function(x){return x.date===BT.date;}).pop();return String(t?tVal(t,k):'');}
+function btNew(){var o={};Object.keys(BT.v||{}).forEach(function(n){Object.keys(BT.v[n]).forEach(function(k){
+  if(BT.v[n][k]!==btOld(n,k))(o[n]=o[n]||{})[k]=BT.v[n][k];});});return o;}   // 只挑跟存好的不一樣的
+function btGet(){try{var d=JSON.parse(localStorage.getItem(BTK)||'null');return d&&d.me===ME&&Date.now()-d.at<14*864e5?d:null;}catch(e){return null;}}
+function btDrop(){try{localStorage.removeItem(BTK);}catch(e){}}
+function btPut(){btKeep();if(!Object.keys(btNew()).length){btDrop();return 'none';}
+ try{localStorage.setItem(BTK,JSON.stringify({at:Date.now(),me:ME,bt:{date:BT.date,st:BT.st,ns:BT.ns,v:BT.v}}));return true;}catch(e){return false;}}
 function btDefault(d){var m={};LES().filter(function(l){return l.date===d&&l.status!=='取消'&&!isGrpPlan(l.plan)&&(MODE!=='coach'||l.coach===ME);})
  .forEach(function(l){(l.students||[]).forEach(function(n){m[n]=1;});});return Object.keys(m);}
 function fBatch(){if(!BT.date){BT.date=today();BT.ns=btDefault(BT.date);}
+ FORM_SAVE=null;var phone=innerWidth<720;   // 內容都已經在 BT 裡，換頁時不要再從舊畫面讀一次（剛移除的學員會跑回來）
+ var bv=function(n,k){return (BT.v&&BT.v[n]&&BT.v[n][k]!==undefined)?BT.v[n][k]:btOld(n,k);};
+ var bi=function(n,f,st){return '<input class="btin" data-n="'+esc(n)+'" data-k="'+f[0]+'" inputmode="decimal" value="'+esc(bv(n,f[0]))+'"'+(st||'')+'>';};
  var st=BT_ST.filter(function(x){return x[0]===BT.st;})[0]||BT_ST[0];
  var F=st[2].map(function(k){return TF.filter(function(f){return f[0]===k;})[0];}).filter(Boolean);
- var cur=function(n,k){var t=testsOf(n).filter(function(x){return x.date===BT.date;}).pop();return t?tVal(t,k):'';};
  var pool=(MODE==='coach'?myStudents():STU()).map(function(s){return s.name;}).filter(function(n){return BT.ns.indexOf(n)<0;}).sort();
  openSheet(head('檢測日：多位學員一起填')
+ +(BT.back?'<div class="dbar"><span>接著 '+hm2(BT.back)+' 填到一半的，還沒儲存</span><button type="button" class="btn sec sm" data-act="btNo">清掉重寫</button></div>':'')
  +'<div class="fbox"><div class="grid2"><div><label>檢測日期</label><input type="date" id="bt_date" value="'+BT.date+'"></div>'
  +'<div><label>加學員</label><select id="bt_add"><option value="">選一位加進來</option>'+pool.map(function(n){return '<option>'+esc(n)+'</option>';}).join('')+'</select></div></div>'
  +'<div class="seg" style="margin:10px 0 4px">'+BT_ST.map(function(x){return '<button type="button" data-act="btSt" data-s="'+x[0]+'" class="'+(x[0]===BT.st?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div>'
  +'<div class="mini">一站測完換下一站，切換前會先暫存。存檔時會併進每位學員同一天的檢測；那天剛好是第 1 堂或期末那堂，就記成前測或後測。</div></div>'
- +(BT.ns.length?'<div style="overflow-x:auto"><table class="bt"><tr><th>學員</th>'+F.map(function(f){return '<th>'+esc(tShort(f))+(f[5]?'<br><small>'+esc(f[5])+'</small>':'')+'</th>';}).join('')+'<th></th></tr>'
-   +BT.ns.map(function(n,i){return '<tr><td><b>'+esc(n)+'</b></td>'+F.map(function(f){var v=(BT.v&&BT.v[n]&&BT.v[n][f[0]]!==undefined)?BT.v[n][f[0]]:cur(n,f[0]);
-     return '<td><input class="btin" data-n="'+esc(n)+'" data-k="'+f[0]+'" inputmode="decimal" value="'+esc(v)+'" style="min-width:64px"></td>';}).join('')
+ +(BT.ns.length&&phone?BT.ns.map(function(n,i){
+   return '<div class="rcard btc"><div class="bth"><b>'+esc(n)+'</b><button type="button" data-act="btDel" data-i="'+i+'">移除</button></div>'
+    +'<div class="tgrid t3">'+F.map(function(f){return '<div class="rf tnum"><label>'+esc(tShort(f))+(f[5]?' '+esc(f[5]):'')+'</label>'+bi(n,f)+'</div>';}).join('')+'</div></div>';}).join('')
+ :BT.ns.length?'<div style="overflow-x:auto"><table class="bt"><tr><th>學員</th>'+F.map(function(f){return '<th>'+esc(tShort(f))+(f[5]?'<br><small>'+esc(f[5])+'</small>':'')+'</th>';}).join('')+'<th></th></tr>'
+   +BT.ns.map(function(n,i){return '<tr><td><b>'+esc(n)+'</b></td>'+F.map(function(f){return '<td>'+bi(n,f,' style="min-width:64px"')+'</td>';}).join('')
      +'<td><button type="button" class="btn sec sm" data-act="btDel" data-i="'+i+'">移除</button></td></tr>';}).join('')+'</table></div>'
    :'<div class="empty">這天沒有排課的學員，用上面「加學員」加進來</div>')
  +'<div class="savebar"><button class="btn" data-act="btSave">'+svg('check',16)+' 全部儲存</button></div>');
- var dd=document.getElementById('bt_date');if(dd)dd.onchange=function(){btKeep();BT.date=dd.value||today();BT.ns=btDefault(BT.date);BT.v={};fBatch();};
+ var dd=document.getElementById('bt_date');if(dd)dd.onchange=function(){btKeep();var nv=btNew();BT.date=dd.value||today();BT.ns=btDefault(BT.date);BT.v=nv;   // 剛打的數字跟著換到新日期
+  Object.keys(nv).forEach(function(n){if(BT.ns.indexOf(n)<0)BT.ns.push(n);});fBatch();};
  var ad=document.getElementById('bt_add');if(ad)ad.onchange=function(){if(!ad.value)return;btKeep();BT.ns.push(ad.value);fBatch();};
- REC_DIRTY=false;var sh=document.getElementById('sheet');if(sh){sh.dataset.rec='1';sh.oninput=function(){REC_DIRTY=true;};}}
+ var sh=document.getElementById('sheet');sh.dataset.rec='1';FORM_SAVE=btPut;REC_DIRTY=Object.keys(btNew()).length>0;if(REC_DIRTY)btPut();
+ sh.oninput=function(){REC_DIRTY=true;formTick();};}
 function btKeep(){BT.v=BT.v||{};[].forEach.call(document.querySelectorAll('.btin'),function(e){var n=e.dataset.n;BT.v[n]=BT.v[n]||{};BT.v[n][e.dataset.k]=e.value.trim();});}
 function btSave(){btKeep();var n0=0;
  Object.keys(BT.v||{}).forEach(function(n){var vals=BT.v[n],ks=Object.keys(vals).filter(function(k){return vals[k]!=='';});
@@ -5350,7 +5623,7 @@ function btSave(){btKeep();var n0=0;
     coach:MODE==='coach'?ME:(l?l.coach:''),lid:l?l.id:'',v:{}};}
   t.v=t.v||{};Object.keys(vals).forEach(function(k){if(vals[k]==='')delete t.v[k];else t.v[k]=vals[k];});
   t.by=recWho();t.at=Date.now();setTest(s,t);pushTest(s,t);n0++;});
- persist();REC_DIRTY=false;BT.v={};closeSheet(true);render();toast(n0?'已儲存 '+n0+' 位學員的檢測':'沒有新的數字要存');}
+ persist();btDrop();REC_DIRTY=false;BT.v={};closeSheet(true);render();toast(n0?'已儲存 '+n0+' 位學員的檢測':'沒有新的數字要存');}
 /* 11/22 會議共識：攻擊仰角標準、穩定度定義、跳遠量法；逐球輸入自動算平均／最高／最低 */
 var TB_LIST=[['bat','bat_l','揮棒速度','mph'],['ev','ev_l','擊球初速','km/h'],['aa','aa_l','攻擊仰角','°'],['velo','velo_l','球速','km/h']];
 var AA_STD='少棒 0°～15°、成棒 4°～16°（教練團 11/22 共識，參考 Blast Motion）。力量好的可以到 14～15°，力量較弱的揮平一點，約 5～8°。';
@@ -5437,7 +5710,7 @@ function saveTest(sid,id,lid,stay,quiet){
  t.kind=FTEST.t.kind;t.date=d.date;t.nth=d.nth;t.level=d.level;t.coach=d.coach;t.lid=lid||t.lid||'';t.v=d.v;t.by=recWho();t.at=Date.now();
  setTest(s,t);
  if(d.level&&!(s.profile&&s.profile.level)){var pp1=JSON.parse(JSON.stringify(s.profile||{}));pp1.level=d.level;setProf(s,pp1);}
- persist();pushTest(s,t);REC_DIRTY=false;
+ persist();pushTest(s,t);tdDel(FTK);REC_DIRTY=false;
  var sh=document.getElementById('sheet'),sc=sh?sh.scrollTop:0;render();
  if(stay===false){closeSheet(true);return t;}
  fTest(sid,t.id,t.kind,t.lid);var sh2=document.getElementById('sheet');if(sh2)sh2.scrollTop=sc;
@@ -6724,20 +6997,26 @@ function bindItems(){
    if(t==='cprog')fProgress(c.dataset.id);};
  });
 }
-document.addEventListener('change',function(e){
- var q=e.target;if(!q.classList||!q.classList.contains('qs')||!q.value)return;
- var tg=document.getElementById(q.dataset.to);if(tg)qpAppend(tg,q.value,q.dataset.m);
- q.value='';q.blur();
-});
 document.addEventListener('click',function(e){
+ var hit=function(c){return e.target.closest?e.target.closest(c):null;},el;
+ if((el=hit('.qc'))){e.preventDefault();qkTap(el);return;}
+ if((el=hit('.qi'))){e.preventDefault();var qb=el.closest('.qk'),qt=document.getElementById(qb.dataset.to),qm=QK[qb.dataset.k][1];if(!qt)return;
+  var y0=el.getBoundingClientRect().top;qpAppend(qt,el.dataset.v,qm);el.classList.toggle('on',qpHas(qt,el.dataset.v,qm));grow(qt);
+  document.getElementById('sheet').scrollTop+=el.getBoundingClientRect().top-y0;formTick();return;}   // 上面的框長高多少就捲回多少，連點才不會點錯
+ if((el=hit('.gh'))){e.preventDefault();[].forEach.call(document.querySelectorAll('#r_gear .pick'),function(x){if(x.dataset.v===el.dataset.v)x.classList.add('on');});
+  REC_DIRTY=true;gearHint();formTick();return;}
+ if((el=hit('.need button'))){recGo(el.dataset.q,+el.dataset.i);return;}
+ if((el=hit('.lastb'))){el.classList.toggle('all');return;}
+ if((el=hit('.nbgo'))){nextHide();fRec(el.dataset.id);return;}
+ if(hit('.nbx')){nextHide();return;}
  var ap=e.target.closest&&e.target.closest('.apc');
  if(ap){var tg=document.getElementById(ap.dataset.to),v=ap.dataset.v;e.preventDefault();if(!tg)return;
   qpAppend(tg,v,ap.dataset.m);ap.classList.toggle('used',qpHas(tg,v,ap.dataset.m));return;}
  var fc=e.target.closest&&e.target.closest('.fillc');
- if(fc){var ti=document.getElementById(fc.dataset.to);if(ti){if(ti.value===fc.dataset.v){ti.value='';toast('已清掉');}else ti.value=fc.dataset.v;REC_DIRTY=true;}e.preventDefault();return;}
+ if(fc){var ti=document.getElementById(fc.dataset.to);if(ti){if(ti.value===fc.dataset.v){ti.value='';toast('已清掉');}else ti.value=fc.dataset.v;REC_DIRTY=true;formTick();}e.preventDefault();return;}
  var p=e.target.closest&&e.target.closest('.pick');if(!p)return;
- if(p.closest('#sheet'))REC_DIRTY=true;
- setTimeout(function(){var ga=p.closest('.gacc');if(ga){var n=ga.querySelectorAll('.pick.on').length;ga.querySelector('summary b').textContent=n||'';}},0);
+ if(p.closest('#sheet')){REC_DIRTY=true;formTick();}
+ if(p.closest('#r_topic'))setTimeout(function(){qkTopic(p.dataset.v,p.classList.contains('on'));},0);
  if(p.parentNode.classList.contains('one')){var was=p.classList.contains('on');
   [].forEach.call(p.parentNode.querySelectorAll('.pick'),function(x){x.classList.remove('on');});if(!was)p.classList.add('on');}
  else p.classList.toggle('on');
@@ -6750,8 +7029,17 @@ function bind(){
    ev.stopPropagation();
    var a=b.dataset.act,id=b.dataset.id;
    if(a==='close')return closeSheet();
-   if(a==='drUse'){var dru=drGet(id);if(!dru)return;fRec(id,dru.rec);toast('已帶回來，填完記得按儲存');return;}
-   if(a==='drNo'){drDel(id);var drb=document.getElementById('drbar');if(drb)drb.remove();return;}
+   if(a==='drNo'){if(!confirm('把這份還沒儲存的內容清掉？'))return;REC_DIRTY=false;drDel(id);fRec(id);render();return;}
+   if(a==='tdNo'){if(!FTEST||!confirm('把這份還沒儲存的檢測清掉？'))return;REC_DIRTY=false;tdDel(FTK);fTest(FTEST.sid,FTEST.t.id||'',FTEST.t.kind,FTEST.t.lid||'');render();return;}
+   if(a==='tjump'){var tj=document.getElementById('ts_'+b.dataset.g);if(tj)sheetTo(tj);return;}
+   if(a==='backRec'){if(REC_DIRTY&&FTEST){var bs=document.querySelector('[data-act=tSave]');saveTest(FTEST.sid,bs?bs.dataset.id:'',FTEST.t.lid||'',true,true);}
+    REC_DIRTY=false;return fRec(id);}
+   if(a==='cpMate'){var ci=+b.dataset.i,ck=['hw','freq','reps'],cv=ck.map(function(k){return val('rs'+ci+'_'+k).trim();}),cd=[];
+    if(!cv.join(''))return toast('先寫 '+REC_NS[ci]+' 的回家功課');
+    REC_NS.forEach(function(n,j){if(j===ci)return;var oh=val('rs'+j+'_hw').trim();
+     if(oh&&oh!==cv[0]&&!confirm(n+' 已經寫了別的功課，要換成一樣的嗎？'))return;
+     ck.forEach(function(k,q){document.getElementById('rs'+j+'_'+k).value=cv[q];});cd.push(n);});
+    if(cd.length){REC_DIRTY=true;formTick();toast(cd.join('、')+' 也填好一樣的功課了');}return;}
    if(a==='openRec')return fRec(id);
    if(a==='saveRec')return saveRec(id);
    if(a==='recStu')return recStuSwitch(+b.dataset.i);
@@ -6769,6 +7057,7 @@ function bind(){
     du.topic=(tp.topic||[]).slice();du.topicx=tp.topicx||'';du.menu=tp.menu||'';du.gear=(tp.gear||[]).slice();du.gearx=tp.gearx||'';
     REC_NS.forEach(function(n){if(!du.stu[n].hw)du.stu[n].hw=tp.hw||'';if(!du.stu[n].freq)du.stu[n].freq=tp.freq||'';if(!du.stu[n].reps&&tp.reps)du.stu[n].reps=tp.reps;});
     var kp=REC_CUR;fRec(lu.id,du);recStuSwitch(Math.min(kp,REC_NS.length-1));REC_DIRTY=true;toast('已帶入「'+tp.name+'」，改一改就好');return;}
+   if(a==='tplTog'){var tgb=document.getElementById('tplbar');if(tgb){tgb.hidden=!tgb.hidden;b.classList.toggle('on',!tgb.hidden);}return;}
    if(a==='tplSave'){var lsv=byId(DB.lessons,id);if(!lsv)return;
     var dsv=readRecForm(),csv=REC_NS[REC_CUR],xsv=(csv&&dsv.stu[csv])||{};
     if(!(dsv.topic.length||dsv.topicx||dsv.menu||dsv.gear.length||xsv.hw))return alert('先填主題、菜單、器材或回家功課，再存成常用菜單');
@@ -6776,7 +7065,7 @@ function bind(){
     var ow=tplOwner(lsv),ex=tplsOf(ow).filter(function(t){return t.name===nmT;})[0];
     if(ex&&!confirm('已經有「'+nmT+'」了，要用這次的內容覆蓋嗎？'))return;
     cdPut(ex?ex.id:'tpl:'+uid(),{k:'tpl',coach:ow,name:nmT,topic:dsv.topic,topicx:dsv.topicx,menu:dsv.menu,gear:dsv.gear,gearx:dsv.gearx,hw:xsv.hw||'',freq:xsv.freq||'',reps:xsv.reps||'',at:Date.now()});
-    persist();var tbar=document.getElementById('tplbar');if(tbar){tbar.outerHTML=tplBar(lsv);bind();}toast('已存成常用菜單「'+nmT+'」');return;}
+    persist();var tbar=document.getElementById('tplbar');if(tbar){tbar.outerHTML=tplBar(lsv,1);var tbn=document.getElementById('tplbtn');if(tbn)tbn.outerHTML=tplBtn(lsv,1);bind();}toast('已存成常用菜單「'+nmT+'」');return;}
    if(a==='tplDel'){var tdl=cdRow(b.dataset.t);if(!tdl||!confirm('刪除常用菜單「'+tdl.name+'」？'))return;cdDel(tdl.id);persist();render();toast('已刪除');return;}
    if(a==='mDel'){var mi=+b.dataset.i,mn=REC_NS[mi];if(!confirm('把這個照片／影片從紀錄拿掉？'))return;
     REC_MEDIA[mn]=(REC_MEDIA[mn]||[]).filter(function(m){return mKey(m)!==b.dataset.p;});REC_DIRTY=true;mbRefresh(mi);return;}
@@ -6856,9 +7145,8 @@ function bind(){
     pushAllSheets().then(function(r){alert('已送出：上課紀錄 '+r.rec+' 筆、檢測 '+r.test+' 筆。');});return;}
    if(a==='openTest'){
     var tl=b.dataset.lid;
-    if(tl&&document.getElementById('r_menu')&&REC_DIRTY){if(!confirm('先把這堂的上課紀錄存起來，再去填檢測？'))return;saveRec(tl,true);}
     return fTest(b.dataset.sid,b.dataset.tid||'',b.dataset.k||'前測',tl||'');}
-   if(a==='tKind'){if(!FTEST)return;var nt=Object.assign({},FTEST.t,readTest());nt.kind=b.dataset.k;fTest(FTEST.sid,nt.id,nt.kind,nt.lid,nt);REC_DIRTY=true;return;}
+   if(a==='tKind'){if(!FTEST)return;var nt=Object.assign({},FTEST.t,readTest());nt.kind=b.dataset.k;REC_DIRTY=false;tdDel(FTK);FTK=tdKey(FTEST.sid,nt);fTest(FTEST.sid,nt.id,nt.kind,nt.lid,nt);REC_DIRTY=true;formTick();return;}
    if(a==='tSave')return saveTest(b.dataset.sid,b.dataset.id,b.dataset.lid);
    if(a==='tSw'){if(!FTEST)return;var to=b.dataset.sid;if(to===FTEST.sid)return;var k9=FTEST.t.kind,l9=FTEST.t.lid||'',lv9=readTest().level;
     if(REC_DIRTY){var sb=document.querySelector('[data-act=tSave]');saveTest(FTEST.sid,sb?sb.dataset.id:'',l9,true,true);}
@@ -6869,7 +7157,8 @@ function bind(){
     var tx=nextPlanText(R9);if(!tx)return alert('這張表的數字還看不出要優先練什麼，可以自己寫。');
     var pe=document.getElementById('tf_plan');if(!pe){TALL=true;var nt9=Object.assign({},FTEST.t,d9);fTest(FTEST.sid,nt9.id,nt9.kind,nt9.lid,nt9);pe=document.getElementById('tf_plan');}
     if(pe){pe.value=(pe.value?pe.value+'\n':'')+tx;REC_DIRTY=true;pe.scrollIntoView({block:'center'});toast('已帶入，可以再改');}return;}
-   if(a==='batch'){BT={date:'',st:'hit',ns:[],v:{}};return fBatch();}
+   if(a==='batch'){var bd=btGet();BT=bd?Object.assign({},bd.bt,{back:bd.at}):{date:'',st:'hit',ns:[],v:{}};return fBatch();}
+   if(a==='btNo'){if(!confirm('把這份還沒儲存的檢測清掉？'))return;btDrop();BT={date:'',st:'hit',ns:[],v:{}};FORM_SAVE=null;REC_DIRTY=false;return fBatch();}
    if(a==='btSt'){btKeep();BT.st=b.dataset.s;return fBatch();}
    if(a==='btDel'){btKeep();var dn=BT.ns.splice(+b.dataset.i,1)[0];if(BT.v)delete BT.v[dn];return fBatch();}
    if(a==='btSave')return btSave();
@@ -6878,7 +7167,7 @@ function bind(){
      rd.onload=function(){var P=blastParse(rd.result);if(!P||!P.rows.length)return alert('看不懂這個檔案。請確認是 Blast 匯出的 CSV（要有 Bat Speed 或 Attack Angle 欄位）。');blastApply(P);};
      rd.readAsText(f);};fi.click();return;}
    if(a==='tDel'){var tsx=byId(DB.students,b.dataset.sid);if(!tsx)return;
-    if(!confirm('刪除這筆檢測？'))return;pushTest(tsx,{id:b.dataset.id},1);delTest(tsx,b.dataset.id);
+    if(!confirm('刪除這筆檢測？'))return;pushTest(tsx,{id:b.dataset.id},1);delTest(tsx,b.dataset.id);tdDel(FTK);
     persist();REC_DIRTY=false;closeSheet(true);render();toast('已刪除');return;}
    if(a==='report'||a==='pkOpen')return fPk(b.dataset.sid,+b.dataset.k||0);
    if(a==='pxOpen')return fPx(b.dataset.sid,+b.dataset.k||0);
@@ -6906,7 +7195,7 @@ function bind(){
       .catch(function(e){alert('匯入失敗\n\n'+String(e.message||e));});};
     fi2.click();return;}
    if(a==='recDel'){var ld=byId(DB.lessons,id);
-    if(ld&&ld.rec&&confirm('清除這堂的上課紀錄？（上課狀態和堂數不受影響）')){var dn=Object.keys(ld.rec.stu||{});setRec(ld,null);pushRec(ld,dn);persist();REC_DIRTY=false;closeSheet(true);render();toast('已清除');}
+    if(ld&&ld.rec&&confirm('清除這堂的上課紀錄？（上課狀態和堂數不受影響）')){drDel(id);var dn=Object.keys(ld.rec.stu||{});setRec(ld,null);pushRec(ld,dn);persist();REC_DIRTY=false;closeSheet(true);render();toast('已清除');}
     return;}
    if(a==='prof')return fProfile(id);
    if(a==='saveProf'){
@@ -6914,7 +7203,7 @@ function bind(){
     var pp=readProf('pf_',ps2.profile),pm=profMissing(pp);
     pp.at=Date.now();pp.by=recWho();setProf(ps2,pp);
     if(MODE!=='coach'&&document.getElementById('pf_parent')){ps2.parent=val('pf_parent').trim();ps2.phone=val('pf_phone').trim();touch('students',ps2);}
-    persist();closeSheet();render();toast('基本資料已儲存');return;}
+    persist();closeSheet(true);render();toast('基本資料已儲存');return;}
    if(a==='pickMe'){setMe(b.dataset.c);CW_MORE={};return goTab('cw');}
    if(a==='unpickMe'){setMe('');return render();}
    if(a==='pinGo'){var pv=val('pin_in').trim();if(!/^\d{4}$/.test(pv))return alert('請輸入 4 位數字');
@@ -6954,7 +7243,7 @@ function bind(){
    if(a==='addRec')return fAddRec();
    if(a==='addRecGo')return addRecGo();
    if(a==='vlesDel'){var rv=vlesReq(id);if(!rv||!confirm('刪除這堂？這堂寫的紀錄也會一起刪掉。'))return;
-    cdPut(rv.id,{st:'no',dec:'教練自己取消',decAt:Date.now()});if(cdRow('rec:'+id))cdDel('rec:'+id);applyCD();persist();closeSheet(true);render();toast('已刪除這堂');return;}
+    cdPut(rv.id,{st:'no',dec:'教練自己取消',decAt:Date.now()});if(cdRow('rec:'+id))cdDel('rec:'+id);drDel(id);applyCD();persist();closeSheet(true);render();toast('已刪除這堂');return;}
    if(a==='recPdf'){if(REC_DIRTY&&!saveRec(id,true))return;var lp=byId(DB.lessons,id);if(!lp||!lp.rec)return alert('這堂還沒有紀錄，先儲存再匯出');REC_DIRTY=false;return recPdf(lp);}
    if(a==='kbPg'){KBPG=+b.dataset.p||1;render();var kh=document.getElementById('kbrec');if(kh)kh.scrollIntoView({block:'start'});return;}
    if(a==='prog')return fProgress(id);
