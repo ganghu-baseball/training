@@ -43,5 +43,5 @@ export function cell(opt) {
     opt.onResult?.(res); return res;
   }
   face();
-  return { box, keys, btn, stat, out, ed, go, busy: () => running, destroy: () => ed.destroy() };
+  return { opt, box, keys, btn, stat, out, ed, go, busy: () => running, destroy: () => ed.destroy() };
 }

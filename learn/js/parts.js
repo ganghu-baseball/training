@@ -1,20 +1,26 @@
 // 學習歷程共用的畫面：記分格、三句話的表單、收進歷程、作品卡和作品內容。
 import { h, icon, dialog, toast, niceDay, copy, save } from "./ui.js";
-import { LANG, I, nameOf } from "./course.js";
+import { LANG, nameOf } from "./course.js";
 import { saveWork, loadWork, editWork, dropWork, shrink } from "./works.js";
+import { hashOf, mins } from "./journey.js";
 
 // 棒球記分本的一格：從本壘出發，每完成一步就往前跑一段，繞回本壘就是得分，整格塗滿。part 是 0 到 1
 const PATH = "M50 93L93 50L50 7L7 50Z", BASE = [[93, 50], [50, 7], [7, 50]];
 export function diamond(part, { size = 44, text = "", big = false } = {}) {
-  const p = Math.max(0, Math.min(1, part || 0)), s = h("span.bp" + (p >= .999 ? ".full" : "") + (big ? ".big" : ""), { style: `--s:${size}px` });
-  const fs = big ? 25 : { 1: 38, 2: 36, 3: 31, 4: 28, 5: 24, 6: 21 }[text.length] || 18;
-  s.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="b" d="${PATH}"/>${p > 0 ? `<path class="p" d="${PATH}" pathLength="100" stroke-dasharray="${(p * 100).toFixed(1)} 200"/>` : ""}${big ? BASE.map(([x, y], i) => `<path class="k${p >= (i + 1) / 4 - .001 ? " on" : ""}" d="M${x} ${y - 6.500}l6.500 6.500-6.500 6.500-6.500-6.500z"/>`).join("") + `<path class="k${p > 0 ? " on" : ""}" d="M44.500 87h11v5.500L50 98l-5.500-5.500z"/>` : ""}</svg>`;
-  if (text) s.append(h("b", { style: `font-size:calc(var(--s)*${fs / 100})` }, text));
-  return s;
+  const s = h("span.bp" + (big ? ".big" : ""), { style: `--s:${size}px` });
+  s.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="b" d="${PATH}"/><path class="p" d="${PATH}" pathLength="100"/>${big ? BASE.map(([x, y]) => `<path class="k" d="M${x} ${y - 7}l7 7-7 7-7-7z"/>`).join("") + `<path class="k" d="M44 86.500h12v6L50 98.500l-6-6z"/>` : ""}</svg>`;
+  if (text) s.append(h("b", { style: `font-size:calc(var(--s)*${({ 1: .42, 2: .38, 3: .33, 4: .28 })[text.length] || .24})` }, text));
+  s.set = (v) => { const p = Math.max(0, Math.min(1, v || 0)); s.classList.toggle("full", p >= .999); s.querySelector(".p").style.strokeDasharray = `${(p * 100).toFixed(1)} 200`; s.querySelectorAll(".k").forEach((k, i) => k.classList.toggle("on", i < 3 ? p >= (i + 1) / 4 - .001 : p > 0)); };
+  s.set(part); return s;
 }
 
+// 一課裡面的每一步：打勾、名稱、分鐘
+export const stepList = (st, f, now) => h("ol.steps", st.map((s) => h("li" + (s.ok ? ".ok" : "") + (now && s.id === now.id ? ".now" : ""), h("a", { href: hashOf(s) }, h("i", s.ok ? icon("check", 15) : ""), h("span", s.t), h("small", `${mins([s], f)} 分`)))));
+// 學習歷程的兩個分頁
+export const jtabs = (on) => h("div.seg", [["plan", "日程"], ["folio", "歷程檔案"]].map(([id, n]) => h("a", { href: "#" + id, "aria-current": id === on ? "page" : null }, n)));
+
 // 三句話：作品旁邊一定要有的說明
-const ASK = [["結論", "一句話說完，裡面要有一個數字"], ["怎麼算的", "資料從哪裡來、有幾筆、怎麼算"], ["要注意什麼", "樣本多少、門檻、還沒考慮的因素"]];
+export const ASK = [["結論", "一句話說完，裡面要有一個數字"], ["怎麼算的", "資料從哪裡來、有幾筆、怎麼算"], ["要注意什麼", "樣本多少、門檻、還沒考慮的因素"]];
 export function threeLines(was = [], onInput) {
   const box = ASK.map(([t, p], i) => { const a = h("textarea", { rows: 2, id: `w-${i}-${Math.random().toString(36).slice(2, 7)}`, placeholder: p }); a.value = was?.[i] || ""; if (onInput) a.addEventListener("input", onInput); return a; });
   return { el: h("div.three", ASK.map(([t], i) => h("label.f", t, box[i]))), get: () => box.map((a) => a.value.trim().slice(0, 1500)), box };
@@ -55,6 +61,6 @@ export const blobOf = (src) => { const [m, d] = src.split(","), b = atob(d), a =
 export function longName(ids) {
   const g = {}; for (const id of new Set(ids)) (g[id[0]] ||= []).push(+id.slice(1, 3));
   const run = (n) => { n.sort((a, b) => a - b); const o = []; for (const x of n) o.length && o.at(-1)[1] === x - 1 ? o.at(-1)[1] = x : o.push([x, x]); return o.map(([a, b]) => a === b ? a : `${a}–${b}`).join("、"); };
-  return [["p", (n) => `Python 第 ${run(n)} 課`], ["r", (n) => `R 第 ${run(n)} 課`], ["x", (n) => n.map((k) => `真實資料作品${"一二三"[k - 1]}`).join("、")]].filter(([k]) => g[k]).map(([k, f]) => f(g[k])).join("，");
+  const say = { p: (n) => `Python 第 ${run(n)} 課`, r: (n) => `R 第 ${run(n)} 課`, x: (n) => n.map((k) => `真實資料作品${"一二三"[k - 1]}`).join("、") };
+  return Object.keys(g).map((k) => say[k](g[k])).join("、");
 }
-export const lessonShort = (id) => I.lessons[id].t.split("：")[0];

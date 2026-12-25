@@ -55,7 +55,8 @@ export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() 
 export const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 export const week = (d) => "星期" + "日一二三四五六"[d.getDay()];
 export const span = (m) => m < 60 ? `${Math.max(1, Math.round(m))} 分鐘` : m % 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分鐘` : `${m / 60} 小時`;
-export const niceDay = (d) => `${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + " 年 " : ""}${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+export const fullDay = (d) => `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+export const niceDay = (d) => Math.abs(d - Date.now()) < 300 * 864e5 ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : fullDay(d);      // 差十個月以內，不寫年份也不會弄錯
 
 // ── Claude 提供的功能。沒有（例如放在一般網站上）就回傳 null ──
 const got = {};

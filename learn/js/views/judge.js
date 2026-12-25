@@ -1,7 +1,7 @@
 // 答辯練習：抽一題，計時回答，請 AI 評審追問，或自己對重點。
 import { h, icon, md, mic, copy, toast } from "../ui.js";
 import { get, put, all, tick } from "../store.js";
-import { I, isDone, order, nameOf, langOf, LANG } from "../course.js";
+import { I, isDone, order, nameOf, langOf, trackOf } from "../course.js";
 import { ask, ready, explain } from "../ai.js";
 import { inline, mdToHtml } from "../parse.js";
 const RULE = (q, pts, a) => `你是棒球數據分析競賽的評審，也是資深的情蒐教練。參賽者正在練習口頭答辯。
@@ -20,11 +20,11 @@ ${pts.map((p) => "- " + p).join("\n")}
 
 參賽者的回答：「${a}」`;
 export default function judge(root) {
-  const ids = [...order("py"), ...order("r")], pool = (f) => ids.filter((id) => f === "all" || (f === "done" ? isDone(id) : langOf(id) === f)).flatMap((id) => I.lessons[id].says.map(([sid, q, pts]) => ({ id: sid, les: id, q, pts })));
+  const ids = [...order("py"), ...order("r"), ...order("x")], pool = (f) => ids.filter((id) => f === "all" || (f === "done" ? isDone(id) : trackOf(id) === f)).flatMap((id) => I.lessons[id].says.map(([sid, q, pts]) => ({ id: sid, les: id, q, pts })));
   let talk = null, from = pool("done").length ? "done" : "all", cur = null, ctl = null, t0 = 0, timer = 0;
   const seg = h("div.seg", { role: "group", "aria-label": "題目範圍" }), box = h("div"); 
   root.append(h("div.wrap", { style: "max-width:820px" }, h("header.hd", h("h1", "答辯練習"), h("p", "圖做得再好，講不出怎麼算的就拿不到分。抽一題，用兩三句話回答，像站在評審面前。")), seg, box));
-  function tabs() { seg.replaceChildren(...[["done", `學過的（${pool("done").length}）`], ["all", `全部（${pool("all").length}）`], ["py", "Python"], ["r", "R"]].map(([k, n]) => h("button", { type: "button", "aria-pressed": String(k === from), disabled: !pool(k).length, onclick: () => { from = k; tabs(); draw(); } }, n))); }
+  function tabs() { seg.replaceChildren(...[["done", `學過的（${pool("done").length}）`], ["all", `全部（${pool("all").length}）`], ["py", "Python"], ["r", "R"], ["x", "作品"]].map(([k, n]) => h("button", { type: "button", "aria-pressed": String(k === from), disabled: !pool(k).length, onclick: () => { from = k; tabs(); draw(); } }, n))); }
   function draw() {
     ctl?.abort(); clearInterval(timer); talk?.stop();
     const P = pool(from), S = all("say"), few = Math.min(...P.map((x) => S[x.id]?.n || 0)), L = P.filter((x) => (S[x.id]?.n || 0) === few && x.id !== cur?.id); cur = (L.length ? L : P)[Math.floor(Math.random() * (L.length || P.length))];

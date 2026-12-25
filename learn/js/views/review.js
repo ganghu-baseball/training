@@ -41,7 +41,7 @@ export default function review(root) {
   }
   function finish() {
     const all = cards(), due = all.filter((c) => c.due), up = all.filter((c) => !c.due).sort((a, b) => a.d < b.d ? -1 : 1), did = tally[0] + tally[1] + tally[2];
-    const nextDay = up[0]?.d, some = order("py").concat(order("r")).filter((id) => isDone(id) && I.lessons[id].cards.length);
+    const nextDay = up[0]?.d, some = [...order("py"), ...order("r"), ...order("x")].filter((id) => isDone(id) && I.lessons[id].cards.length);
     box.replaceChildren(h("div.cardbox", h("div.empty",
       did ? h("h2", "這一輪複習完了") : h("h2", all.length ? "今天沒有要複習的卡" : "還沒有複習卡"),
       did ? h("p", `記得 ${tally[2]} 張，不太確定 ${tally[1]} 張，忘了 ${tally[0]} 張。`) : "",

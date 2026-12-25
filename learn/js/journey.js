@@ -7,6 +7,7 @@ import { day, addDays, parseDay } from "./ui.js";
 export const midnight = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const everything = () => ["py", "r", "x"].flatMap(order);
 const memo = {}, sum = (a) => a.reduce((x, s) => x + s.m, 0);
+export const mins = (st, f) => st.reduce((a, s) => a + (s.k === "v" ? s.m : Math.max(1, Math.round(s.m * f))), 0);      // 畫面上顯示的分鐘，照實際速度換算
 export const steps = (id) => memo[id] ||= I.lessons[id].st.map(([k, t, m]) => ({ id: `${id}-${k}`, les: id, k, t, m }));
 
 // ── 每一步什麼時候完成的，還沒完成就是 0 ──
@@ -57,7 +58,7 @@ export const learnMore = () => setOne("more", { d: day(), n: extra() + 1 });
 export function journey(p = plan()) {
   const T0 = midnight(), t0 = +T0, from = p.s && parseDay(p.s) > T0 ? parseDay(p.s) : T0, f = pace(t0).f, cap = p.d / f;
   const left = seq(p).map((id) => ({ id, st: steps(id).filter((s) => { const w = when(s); return !w || w >= t0; }) })).filter((x) => x.st.length);
-  const need = left.reduce((a, x) => a + sum(x.st.filter((s) => !when(s))), 0) * f / 60;
+  const hours = (t) => left.filter((x) => t.includes(trackOf(x.id))).reduce((a, x) => a + sum(x.st.filter((s) => !when(s))), 0) * f / 60, need = { both: hours(["py", "r"]), x: hours(["x"]) };
   const off = new Set(p.off), on = (d) => (!p.w.length || p.w.includes(d.getDay())) && !off.has(day(d)), days = []; let i = 0;
   // 一天的份量：盡量整課整課排。放不下時，至少要讀完課文並做一題，才會把一課拆成兩天
   const fill = () => {
@@ -78,7 +79,7 @@ export function journey(p = plan()) {
     let n = (on(d) ? 1 : 0) + (+d === t0 ? extra() : 0); if (!n) continue;
     const items = [];
     while (n-- && left[i]) for (const x of fill()) { const same = items.find((y) => y.id === x.id); same ? same.st.push(...x.st) : items.push(x); }
-    days.push({ d, key: day(d), items, m: items.reduce((a, x) => a + sum(x.st), 0) });
+    days.push({ d, key: day(d), items, m: items.reduce((a, x) => a + mins(x.st, f), 0) });
   }
   const dayOf = {}; for (const x of days) for (const y of x.items) if (y.st.some((s) => s.k === "e")) dayOf[y.id] = x.d;
   const at = (id) => isDone(id) ? new Date(get("done", id).t) : dayOf[id] || null;
@@ -93,16 +94,16 @@ export function today(j = journey()) {
   const items = (mine?.items || []).map((x) => ({ id: x.id, st: x.st.map((s) => ({ ...s, ok: !!when(s) })) }));
   const list = [...(due + did ? [{ id: "review", k: "v", t: due ? `複習 ${due} 張卡` : `複習了 ${did} 張卡`, m: Math.max(1, Math.round((due + did) * .4)), ok: !due }] : []), ...items.flatMap((x) => x.st)];
   const over = everything().flatMap(steps).filter((s) => when(s) >= t0 && !list.some((x) => x.id === s.id));                   // 清單以外，今天多做的
-  return { on: !!mine, items, list, over, n: list.length, k: list.filter((s) => s.ok).length, next: list.find((s) => !s.ok) || null, m: sum(list.filter((s) => !s.ok)), after: j.days.find((x) => x.key > key) || null };
+  return { on: !!mine, items, list, over, n: list.length, k: list.filter((s) => s.ok).length, next: list.find((s) => !s.ok) || null, m: mins(list.filter((s) => !s.ok), j.f), after: j.days.find((x) => x.key > key) || null };
 }
 
 // 第幾個學習日：以前有學過的日子，加上今天
 export const dayNo = () => { const t = day(); return history().filter((x) => x.key < t).length + 1; };
-// 「P1–3」「R4、作1」：日曆格子裡用的短名字
+// 「P1–3」「作1、R1–2」：日曆格子裡用的短名字，照那天的先後
 export function brief(ids) {
-  const out = [];
-  for (const [t, s] of [["py", "P"], ["r", "R"], ["x", "作"]]) {
-    const n = [...new Set(ids.filter((i) => trackOf(i) === t).map(numOf))].sort((a, b) => a - b), g = [];
+  const out = [], S = { py: "P", r: "R", x: "作" };
+  for (const t of new Set(ids.map(trackOf))) {
+    const s = S[t], n = [...new Set(ids.filter((i) => trackOf(i) === t).map(numOf))].sort((a, b) => a - b), g = [];
     for (const x of n) g.length && g.at(-1)[1] === x - 1 ? g.at(-1)[1] = x : g.push([x, x]);
     if (g.length) out.push(s + g.map(([a, b]) => a === b ? a : `${a}–${b}`).join("、"));
   }
