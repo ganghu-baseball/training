@@ -22,6 +22,7 @@ const P = {
   bulb: "M9 18h6M10 21h4M12 3a6.2 6.2 0 00-3.7 11.2c.7.6 1 1.2 1 1.8h5.4c0-.6.3-1.2 1-1.8A6.2 6.2 0 0012 3z", chat: "M4 5h16v11H11l-4.5 4v-4H4z", copy: "M9 9h11v11H9zM15 9V4H4v11h5", down: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14", up: "M12 20V9m0 0L7.5 13.5M12 9l4.5 4.5M5 4h14",
   home: "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z", book: "M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-4a2 2 0 00-2 2v14a2 2 0 012-2h4z", cards: "M8 7h12v13H8zM8 16H4V4h12v3", flask: "M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.5-2.5L14 9V3M7.5 15h9", tool: "M5 4h14v16H5zM9 4v16M12 8.5h4M12 12h4",
   next: "M5 12h14m0 0l-5.5-5.5M19 12l-5.5 5.5", back: "M19 12H5m0 0l5.5-5.5M5 12l5.5 5.5", eye: "M2.5 12S6 5.5 12 5.5 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.300a2.700 2.700 0 100 5.400 2.700 2.700 0 000-5.400z", say: "M5 5h14v10h-6l-4 4v-4H5zM9 10h6", mic: "M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4M9 21h6", share: "M12 15V4m0 0L8 8M12 4l4 4M5 12v8h14v-8", search: "M10.5 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20", more: "M5 12h.01M12 12h.01M19 12h.01",
+  path: "M12 3.500L20.500 12 12 20.500 3.500 12zM12 8.200L15.800 12 12 15.800 8.200 12z", flag: "M6 21V4m0 .5h11.500L15 8.500l2.500 4H6", folio: "M4 6h6l2 2.500h8V19H4zM8 13h8", plus: "M12 5v14M5 12h14", trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5", fold: "M6 9.500l6 6 6-6", rest: "M5 9h11v5a5 5 0 01-5 5H10a5 5 0 01-5-5zM16 10h1.500a2.500 2.500 0 010 5H16M9 3v3M12.500 3v3",
 };
 export function icon(name, size = 20) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
@@ -43,10 +44,17 @@ export async function copy(text) {
   catch { toast("這裡不能自動複製，請選取文字後手動複製"); }
 }
 
+export function dialog(title, ...body) {
+  const d = h("dialog", { "aria-label": title }, h("header", h("h2", title), h("button.mini", { type: "button", "aria-label": "關閉", onclick: () => d.close() }, icon("x", 22))), h("div", ...body));
+  d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); d.addEventListener("close", () => d.remove()); document.body.append(d); d.showModal(); return d;
+}
+
 // ── 日期一律用當地時間 ──
 export const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 export const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+export const week = (d) => "星期" + "日一二三四五六"[d.getDay()];
+export const span = (m) => m < 60 ? `${Math.max(1, Math.round(m))} 分鐘` : m % 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分鐘` : `${m / 60} 小時`;
 export const niceDay = (d) => `${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + " 年 " : ""}${d.getMonth() + 1} 月 ${d.getDate()} 日`;
 
 // ── Claude 提供的功能。沒有（例如放在一般網站上）就回傳 null ──
@@ -92,7 +100,8 @@ export function mic(box) {
 }
 
 // ── 程式輸出 ──
-export function output(box, res, { goto, name = "圖" } = {}) {
+// keep(圖) 有給的話，圖旁邊會多一個「收進歷程」
+export function output(box, res, { goto, name = "圖", keep } = {}) {
   const kids = []; let n = 0;
   for (const p of res.parts || []) {
     if (p.k === "text") kids.push(h("pre.otext", p.text.replace(/\n$/, "")));
@@ -101,7 +110,7 @@ export function output(box, res, { goto, name = "圖" } = {}) {
     else if (p.k === "table") kids.push(h("div.scroll.otable", { html: p.html, tabIndex: 0 }), p.note ? h("p.osize", p.note) : "");
     else if (p.k === "img") {
       const file = `${name}${n++ ? n : ""}.png`;
-      kids.push(h("figure.oimg", h("img", { src: p.src, alt: "程式畫出來的圖" }), h("button.mini", { type: "button", title: "下載圖片", "aria-label": "下載圖片", onclick: async () => save(file, await (await fetchData(p.src))) }, icon("down", 18), "PNG")));
+      kids.push(h("figure.oimg", h("img", { src: p.src, alt: "程式畫出來的圖" }), h("button.mini", { type: "button", title: "下載圖片", "aria-label": "下載圖片", onclick: async () => save(file, await (await fetchData(p.src))) }, icon("down", 18), "PNG"), keep ? h("button.mini", { type: "button", onclick: () => keep(p.src) }, icon("folio", 18), "收進歷程") : ""));
     }
   }
   if (res.error) kids.push(errorBox(res.error, goto));

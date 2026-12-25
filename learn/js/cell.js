@@ -19,7 +19,7 @@ export function engineChip(lang) {
   return el;
 }
 
-// opt: {lang, code, label, name(圖檔名), onChange, exec(src) → 執行結果, verb, onResult(res)}
+// opt: {lang, code, label, name(圖檔名), keep(把圖收進歷程), onChange, exec(src) → 執行結果, verb, onResult(res)}
 export function cell(opt) {
   const e = engines[opt.lang], box = h("div.ed"), out = opt.out || h("div.outp", { "aria-live": "polite" }), stat = h("span.stat"), keys = h("div.keys");
   let running = false, tick = 0, blur = 0;
@@ -34,7 +34,7 @@ export function cell(opt) {
     running = true; tick = 0; e.seen = e.got; face(); show(); out.classList.add("old");
     const t = setInterval(() => { tick++; show(); }, 1000); e.addEventListener("state", show);
     let res = null;
-    try { res = await opt.exec(ed.get(), ed); if (res) { opt.draw ? opt.draw(res, out, ed) : output(out, res, { goto: ed.goto, name: opt.name }); } }
+    try { res = await opt.exec(ed.get(), ed); if (res) { opt.draw ? opt.draw(res, out, ed) : output(out, res, { goto: ed.goto, name: opt.name, keep: opt.keep }); } }
     catch (err) {
       out.replaceChildren(err.stopped ? h("p.osize", `已停止。${e.name} 會重新啟動，前面算好的變數要再執行一次。`)
         : errorBox({ zh: e.state === "fail" ? `${e.name} 沒有啟動，多半是網路中斷。檢查連線後再按一次執行。` : "執行環境出了問題，請再按一次執行。", text: String(err.message || err) }));

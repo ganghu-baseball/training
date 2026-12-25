@@ -1,5 +1,5 @@
 // 實作室：自由寫程式。可以用課程資料、上傳自己的檔案，或直接貼上試算表的內容。
-import { h, icon, toast, save, copy, $ } from "../ui.js";
+import { h, icon, toast, save, dialog } from "../ui.js";
 import { code, setCode, one, setOne, all, put, tick } from "../store.js";
 import { engines } from "../engine.js";
 import { cell, engineChip } from "../cell.js";
@@ -8,13 +8,11 @@ import { report } from "./lesson.js";
 import { DATA } from "../ref.js";
 import { TEMPLATES } from "../templates.js";
 import { LANG } from "../course.js";
+import { readUpload } from "../works.js";
+import { collect } from "../parts.js";
 
 const mine = { py: new Map(), r: new Map() };                      // 這次打開後上傳的檔案；引擎重新啟動時要再放一次
 const START = { py: `import pandas as pd\n\np = pd.read_csv("sim_pitches.csv")\np.groupby("pitchType")["velocity"].agg(["count", "mean", "max"]).round(1)\n`, r: `library(readr)\nlibrary(dplyr)\n\np <- read_csv("sim_pitches.csv")\np |> summarise(n = n(), 平均 = mean(velocity, na.rm = TRUE), 最快 = max(velocity, na.rm = TRUE), .by = pitchType)\n` };
-export function dialog(title, ...body) {
-  const d = h("dialog", { "aria-label": title }, h("header", h("h2", title), h("button.mini", { type: "button", "aria-label": "關閉", onclick: () => d.close() }, icon("x", 22))), h("div", ...body));
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); d.addEventListener("close", () => d.remove()); document.body.append(d); d.showModal(); return d;
-}
 export default function lab(root) {
   let lang = one("lab") || (one("track") === "r" ? "r" : "py"), c, chip, last = null, ep = -1, sess = "lab";
   const page = h("div.wrap"); root.append(page);
@@ -25,7 +23,7 @@ export default function lab(root) {
     c?.destroy(); chip?.off(); const e = engines[lang]; root.setAttribute("data-lang", lang); ep = -1; last = null;
     if (pad !== "草稿" && !pads().includes(pad)) pad = "草稿";
     const out = h("div.outp", { "aria-live": "polite" }, h("p.osize", "結果會出現在這裡。選取其中幾行再執行，就只會跑那幾行。")), vars = h("details.vars.hide"), files = h("div.row.hide");
-    c = cell({ lang, code: code(keyOf(pad)) ?? START[lang], label: "實作室程式", out, name: "圖", onChange: (s) => setCode(keyOf(pad), s),
+    c = cell({ lang, code: code(keyOf(pad)) ?? START[lang], label: "實作室程式", out, name: "圖", keep: (img) => collect({ img, lang, code: c.ed.get(), title: pad === "草稿" ? "" : pad }), onChange: (s) => setCode(keyOf(pad), s),
       exec: async (all_, ed) => {
         const { from, to } = ed.view.state.selection.main, part = ed.view.state.sliceDoc(from, to), src = part.trim() ? part : all_, need = DATA.map((d) => d.file).filter((f) => src.includes(f));
         await e.boot(); if (ep !== e.epoch) { ep = e.epoch; for (const [n, b] of mine[lang]) await e.put(n, b.slice()); }
@@ -59,9 +57,8 @@ export default function lab(root) {
   async function add(list) {
     for (const f of list) {
       if (f.size > 40e6) { toast(`${f.name} 超過 40 MB，先在別的地方篩小一點`); continue; }
-      const name = f.name.replace(/[\\/:*?"<>|]/g, "_"); let b = new Uint8Array(await f.arrayBuffer());
-      try { new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { try { b = new TextEncoder().encode(new TextDecoder("big5").decode(b)); toast(`${name} 是 Big5 編碼，已經轉成 UTF-8`); } catch { /* 照原樣放進去 */ } }   // Excel 存的中文 CSV 常是 Big5
-      mine[lang].set(name, b); const e = engines[lang]; if (e.state !== "off" && ep === e.epoch) await e.put(name, b.slice()).catch(() => {}); insert(readCode(name)); toast(`${name} 可以用了`);
+      const { name, bytes: b, big5 } = await readUpload(f);
+      mine[lang].set(name, b); const e = engines[lang]; if (e.state !== "off" && ep === e.epoch) await e.put(name, b.slice()).catch(() => {}); insert(readCode(name)); toast(big5 ? `${name} 是 Big5 編碼，已經轉成 UTF-8，可以用了` : `${name} 可以用了`);
     }
   }
   function paste() {

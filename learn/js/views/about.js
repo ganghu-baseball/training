@@ -1,7 +1,6 @@
 // 關於：進度存在哪裡、備份、資料來源與授權。
-import { h, icon, use, save, toast, day } from "../ui.js";
+import { h, icon, use, save, toast, day, dialog } from "../ui.js";
 import { sync, dump, restore, wipe, onChange } from "../store.js";
-import { dialog } from "./lab.js";
 export default function about(root) {
   const where = h("p"), app = h("div"), draw = () => { where.textContent = { local: "目前只存在這個瀏覽器。清除瀏覽資料會一起消失，記得備份。", wait: "正在連接你的雲端進度…", ok: "已同步到你的 Claude 帳號，只有你看得到。換手機或電腦打開，進度會接上；分享給別人，每個人的進度也是分開的。", off: "現在連不上雲端，進度先存在這個瀏覽器。重新打開頁面會再試一次。" }[sync.state]; };
   draw(); const off = onChange(draw);

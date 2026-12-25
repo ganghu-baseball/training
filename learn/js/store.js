@@ -1,7 +1,7 @@
 // 學習進度。每一筆都有時間 t，兩台裝置的紀錄合併時，較新的那一筆獲勝。
 // 先存在這個瀏覽器；在 Claude 裡登入時，再同步到只有本人看得到的雲端資料。
 import { use, day } from "./ui.js";
-const KEY = "learn-v1", MAPS = ["done", "ex", "quiz", "card", "say", "code", "days", "one"];
+const KEY = "learn-v1", MAPS = ["done", "ex", "quiz", "card", "say", "code", "days", "one", "run", "note", "work"];
 const blank = () => Object.fromEntries(MAPS.map((m) => [m, {}]));
 export function merge(a, b) {
   const out = blank(), cut = Math.max(a?.one?.reset?.t || 0, b?.one?.reset?.t || 0);      // 清除紀錄的時間點以前的，全部不要
@@ -12,6 +12,7 @@ export function merge(a, b) {
   return out;
 }
 let data = blank(), ref = null, ready = false, writing = false, dirty = false, timer = 0, saveT = 0;
+export const cloud = { db: null, id: "" };                                                  // 讀到雲端紀錄之後才有值，作品的圖用它來存
 export const sync = { state: "local", at: 0 };                                               // local 只存這台／wait 連線中／ok 已同步／off 無法同步
 const subs = new Set(), ping = () => subs.forEach((f) => f());
 export const onChange = (f) => { subs.add(f); return () => subs.delete(f); };
@@ -67,13 +68,13 @@ export async function connect() {
     if (there && !snap.metadata.hasPendingWrites) data = merge(data, there);
     if (JSON.stringify(data) !== was) { flushLocal(); ping(); }
     if (!snap.metadata.fromCache && !ready) {                                                // 確定讀到雲端版本之後，才可以寫回去
-      clearTimeout(t); ready = true; sync.state = "ok"; sync.at = Date.now(); ping();
+      clearTimeout(t); ready = true; cloud.db = db; cloud.id = id; sync.state = "ok"; sync.at = Date.now(); ping();
       if (MAPS.some((m) => Object.keys(data[m]).some((k) => (there?.[m]?.[k]?.t || 0) < data[m][k].t))) { dirty = true; push(); }
     }
-  }, () => { clearTimeout(t); ready = false; ref = null; sync.state = "off"; ping(); });
+  }, () => { clearTimeout(t); ready = false; ref = null; cloud.db = null; sync.state = "off"; ping(); });
 }
 
 // ── 備份 ──
-export const dump = () => JSON.stringify({ app: "learn", v: 1, saved: new Date().toString(), data }, null, 1);
-export function restore(text) { const j = JSON.parse(text); if (j.app !== "learn" || !j.data) throw new Error("這不是學習紀錄的備份檔"); data = merge(data, j.data); flushLocal(); later(); ping(); }
+export const dump = (files) => JSON.stringify({ app: "learn", v: 1, saved: new Date().toString(), data, files }, null, 1);
+export function restore(text) { const j = JSON.parse(text); if (j.app !== "learn" || !j.data) throw new Error("這不是學習紀錄的備份檔"); data = merge(data, j.data); flushLocal(); later(); ping(); return j.files || {}; }
 export function wipe() { data = blank(); data.one.reset = { t: Date.now(), v: 1 }; flushLocal(); later(); ping(); }

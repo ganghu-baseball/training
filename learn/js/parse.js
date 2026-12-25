@@ -1,18 +1,19 @@
 // 課文格式解析。瀏覽器和 tools/verify.mjs 用同一份，課文寫錯格式兩邊都會抓到。
 //
 // 檔頭：第一行「# 編號 標題」，接著「鍵: 值」，goals 底下用「- 」列目標，空一行後是正文。
-// 區塊：@run @setup @try @quiz @card @say @note @warn @cmp @svg，一律用單獨一行 @end 收尾。
-// @try 裡面再分 @start @check @hint @sol @why。
+//       tip 是帶路提示（首頁和課文開頭都會出現）；kind 是 project（專題）或 work（用真實資料的作品）。
+// 區塊：@run @setup @try @quiz @card @say @note @warn @cmp @svg @file，一律用單獨一行 @end 收尾。
+// @try 裡面再分 @start @check @hint @sol @why。@file 檔名 欄位：請學習者把自己下載的檔案放進來，沒有這個欄位就提醒選錯檔案。
 
 const TRY_PARTS = new Set(["start", "check", "hint", "sol", "why"]);
-const BLOCKS = new Set(["run", "setup", "try", "quiz", "card", "say", "note", "warn", "cmp", "svg"]);
+const BLOCKS = new Set(["run", "setup", "try", "quiz", "card", "say", "note", "warn", "cmp", "svg", "file"]);
 
 export function parseLesson(text, file = "") {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const bad = (i, why) => { throw new Error(`${file}:${i + 1} ${why}`); };
   const head = /^# (\S+) (.+)$/.exec(lines[0] || "");
   if (!head) bad(0, "第一行要是「# 編號 標題」");
-  const L = { id: head[1], title: head[2].trim(), goals: [], min: 20, need: [], data: [], make: "", must: true, project: false, setup: "", blocks: [], tries: [], quiz: [], cards: [], says: [] };
+  const L = { id: head[1], title: head[2].trim(), goals: [], min: 20, need: [], data: [], make: "", tip: "", lang: "", must: true, project: false, work: false, uploads: [], setup: "", blocks: [], tries: [], quiz: [], cards: [], says: [] };
   let i = 1, inGoals = false;
   for (; i < lines.length && lines[i].trim() !== ""; i++) {
     const g = /^- (.+)$/.exec(lines[i]);
@@ -24,8 +25,8 @@ export function parseLesson(text, file = "") {
     if (kv[1] === "min") L.min = +kv[2];
     else if (kv[1] === "need" || kv[1] === "data") L[kv[1]] = kv[2].split(/[,\s]+/).filter(Boolean);
     else if (kv[1] === "must") L.must = kv[2] !== "no";
-    else if (kv[1] === "make") L.make = kv[2];
-    else if (kv[1] === "kind") L.project = kv[2] === "project";
+    else if (kv[1] === "make" || kv[1] === "tip" || kv[1] === "lang") L[kv[1]] = kv[2];
+    else if (kv[1] === "kind") { L.work = kv[2] === "work"; L.project = L.work || kv[2] === "project"; }
     else bad(i, `不認得的檔頭 ${kv[1]}`);
   }
   let md = [];
@@ -46,6 +47,7 @@ export function parseLesson(text, file = "") {
     if (kind === "setup") L.setup = code(body);
     else if (kind === "run") L.blocks.push({ t: "run", code: code(body), title: arg });
     else if (kind === "svg") L.blocks.push({ t: "svg", svg: code(body), cap: arg });
+    else if (kind === "file") { const [f, c] = arg.split(/\s+/); if (!/^[\w-]+\.\w+$/.test(f)) bad(at, "@file 要寫檔名"); L.uploads.push(f); L.blocks.push({ t: "file", name: f, col: c, text: code(body) }); }
     else if (kind === "note" || kind === "warn" || kind === "cmp") L.blocks.push({ t: kind, title: arg, text: code(body) });
     else if (kind === "try") {
       const ex = { id: `${L.id}-${L.tries.length + 1}`, title: arg, ask: [], start: [], check: [], hints: [], sol: [], why: [] };
@@ -84,6 +86,31 @@ export function parseLesson(text, file = "") {
   }
   flush();
   return L;
+}
+
+// 把一課拆成一步一步，估每一步要幾分鐘，加起來等於課文寫的 min。
+// 回傳 [[代號, 標題, 分鐘]…]：r 讀課文、1 2 3… 練習、f 放進自己的資料、q 小測驗、w 收進歷程、s 換你說、e 收尾。
+// 測驗和口頭問答如果分散在好幾個地方，算在最後出現的位置；第一題練習之後的課文，時間算進下一步。
+export const readRuns = (L) => { const i = L.blocks.findIndex((b) => b.t === "try"); return L.blocks.slice(0, i < 0 ? undefined : i).filter((b) => b.t === "run").length; };
+export function stepsOf(L) {
+  const out = [], len = (t) => t.replace(/```[\s\S]*?```/g, "").replace(/\(https?:[^)]*\)/g, "").length / 300, B = L.blocks, end = (t) => B.findLastIndex((b) => b.t === t), runs = readRuns(L);
+  let wait = 0;                                                    // 還沒算進任何一步的時間，併到下一步
+  const add = (k, t, m) => { out.push([k, t, m + wait]); wait = 0; };
+  const read = () => { if (!out.length) add("r", (B.findIndex((b) => b.t === "file") + 1 || B.length) <= B.findIndex((b) => b.t === "try") ? `放進資料，執行 ${runs} 段範例` : runs ? `讀課文，執行 ${runs} 段範例` : "讀課文", 0); };
+  B.forEach((b, i) => {
+    if (b.t === "md" || b.t === "note" || b.t === "warn" || b.t === "cmp") wait += len(b.text);
+    else if (b.t === "run") wait += 1.2 + b.code.split("\n").length * .06;
+    else if (b.t === "svg") wait += .5;
+    else if (b.t === "file") { wait += 5; if (out.length && !out.some((x) => x[0] === "f")) add("f", "準備資料，放進來", 6); }
+    else if (b.t === "try") { const n = b.ex.id.split("-")[1]; read(); add(n, `練習 ${n}：${b.ex.title}`, 2.5 + len(b.ex.ask) + b.ex.sol.split("\n").length * .5); if (L.project && i === end("try")) out.push(["w", "把成果收進歷程檔案", 5]); }
+    else if (b.t === "quiz") { read(); wait += .8; if (i === end("quiz")) add("q", `小測驗 ${L.quiz.length} 題`, 0); }
+    else if (b.t === "say") { read(); wait += 2; if (i === end("say")) add("s", L.says.length > 1 ? `換你說 ${L.says.length} 題` : "換你說", 0); }
+  });
+  add("e", "寫一句心得，完成這一課", 1);
+  const sum = out.reduce((a, x) => a + x[2], 0); let used = 0;
+  for (const x of out) { x[2] = Math.max(1, Math.round(x[2] / sum * L.min)); used += x[2]; }
+  for (let d = L.min - used; d; d -= Math.sign(d)) { const x = out.reduce((a, b) => b[2] > a[2] ? b : a); x[2] += Math.sign(d); }   // 四捨五入的誤差，由最長的一步吸收
+  return out;
 }
 
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
