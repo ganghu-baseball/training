@@ -22,6 +22,6 @@ export default function about(root) {
       li("逐球、逐打席、盜壘和學員測驗：為課程產生的模擬資料，球隊和人物都是虛構。欄位格式參考", a("https://github.com/rebas-tw/rebas.tw-open-data", "野球革命公開資料"), "（ODC-By）。"),
       li("工具書的大聯盟平均值：由 ", a("https://baseballsavant.mlb.com/", "Baseball Savant"), " 2025 年排行榜計算。"))),
     sec("使用的開放原始碼", h("ul.md", { style: "font-size:16px" },
-      li(a("https://pyodide.org/", "Pyodide"), " 314.0.8（MPL-2.0）與 numpy、pandas、matplotlib、scipy、statsmodels、scikit-learn"), li(a("https://docs.r-wasm.org/webr/latest/", "webR"), " 0.6.1（MIT）、R 4.6（GPL）與 tidyverse、ggplot2、lme4、RSQLite"), li(a("https://codemirror.net/", "CodeMirror"), " 6（MIT）"), li("Noto Sans TC、Barlow Condensed（SIL OFL）")))));
+      li(a("https://pyodide.org/", "Pyodide"), " 314.0.8（MPL-2.0）與 numpy、pandas、matplotlib、scipy、statsmodels、scikit-learn"), li(a("https://docs.r-wasm.org/webr/latest/", "webR"), " 0.6.1（MIT）、R 4.6（GPL）與 tidyverse、ggplot2、lme4、RSQLite"), li("R 與 R 套件的原始碼：", a("https://cran.r-project.org/", "CRAN"), "、", a("https://github.com/r-wasm/webr", "r-wasm/webr"), "。執行檔沒有改過，只拿掉說明文件、換成網頁讀得到的包裝。"), li(a("https://codemirror.net/", "CodeMirror"), " 6（MIT）"), li("Noto Sans TC、Barlow Condensed（SIL OFL）")))));
   return { title: "關於與備份", off };
 }
