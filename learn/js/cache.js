@@ -1,0 +1,30 @@
+// 引擎檔案又大又不會變，下載一次就存進瀏覽器（Cache Storage）。鑰匙用「版本＋檔名」，網址換了也認得。
+const BOX = "learn-engine-1";
+const net = self.fetch.bind(self);
+export const keyOf = (name) => "https://learn.local/" + name;
+
+export async function open() {
+  try {
+    for (const k of await caches.keys()) if (k.startsWith("learn-engine-") && k !== BOX) caches.delete(k);
+    return await caches.open(BOX);
+  } catch { return null; }                       // 私密瀏覽或被擋時，就每次重新下載
+}
+
+// 回傳 Response。onBytes(這次收到幾個位元組) 用來畫進度條；從快取拿就不會叫。
+export async function get(url, name, onBytes) {
+  const box = await open();
+  const hit = box && await box.match(keyOf(name)).catch(() => null);
+  if (hit) return hit;
+  const res = await net(url);
+  if (!res.ok) throw new Error(`下載 ${name} 失敗（${res.status}）`);
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  let body;
+  if (res.body) {
+    const rd = res.body.getReader(), parts = [];
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); onBytes?.(value.length); }
+    body = new Blob(parts, { type });
+  } else body = await res.blob();
+  const out = new Response(body, { headers: { "content-type": type } });
+  await box?.put(keyOf(name), out.clone()).catch(() => {});       // 空間不夠就算了，不影響使用
+  return out;
+}

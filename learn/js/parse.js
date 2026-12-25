@@ -90,7 +90,8 @@ const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">
 
 function inline(s) {
   const keep = [];
-  s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${keep.push(`<code>${esc(c)}</code>`) - 1}\u0000`);
+  // 反引號可以用兩個包起來，裡面才能再放反引號
+  s = s.replace(/(`+)(.+?)\1(?!`)/g, (_, t, c) => `\u0000${keep.push(`<code>${esc(t.length > 1 ? c.replace(/^ | $/g, "") : c)}</code>`) - 1}\u0000`);
   s = esc(s)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
@@ -105,14 +106,14 @@ export function mdToHtml(text) {
     const l = ls[i];
     if (!l.trim()) continue;
     let m;
-    if ((m = /^```(\w*)$/.exec(l))) {
+    if ((m = /^(`{3,})(\w*)$/.exec(l))) {
       const b = [];
-      for (i++; i < ls.length && ls[i] !== "```"; i++) b.push(ls[i]);
-      out.push(`<pre class="static" data-lang="${esc(m[1])}"><code>${esc(b.join("\n"))}</code></pre>`);
+      for (i++; i < ls.length && ls[i] !== m[1]; i++) b.push(ls[i]);
+      out.push(`<pre class="static" data-lang="${esc(m[2])}"><code>${esc(b.join("\n"))}</code></pre>`);
     } else if ((m = /^(#{2,4}) (.+)$/.exec(l))) out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`);
     else if (/^\|/.test(l)) {
       const rows = [];
-      for (; i < ls.length && /^\|/.test(ls[i]); i++) rows.push(ls[i].replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+      for (; i < ls.length && /^\|/.test(ls[i]); i++) rows.push(ls[i].replace(/^\||\|$/g, "").replace(/\\\|/g, "\u0001").split("|").map((c) => c.replace(/\u0001/g, "|").trim()));
       i--;
       const body = rows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
       const [h, ...rest] = body;
