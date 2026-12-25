@@ -18,10 +18,10 @@ GROUPS = {
     "db": ("DBI RSQLite dbplyr", ["core", "tidy"]),
 }
 # 執行時用不到：說明文件、範例、標頭檔、測試
-SKIP = re.compile(r"^[^/]+/(help|html|doc|include|demo|tests|tinytest|examples|po|sparselib|announce|bench|example-code|REFERENCES\.bib|NEWS(\.md|\.Rd)?|INDEX|CITATION|COPYING.*|MD5|Meta/(hsearch|links|demo|vignette|Rd)\.rds)(/|$)")
+SKIP = re.compile(r"^[^/]+/(help|html|doc|include|demo|tests|tinytest|examples|po|sparselib|announce|bench|example-code|REFERENCES\.bib|NEWS(\.md|\.Rd)?|INDEX|CITATION|MD5|Meta/(hsearch|links|demo|vignette|Rd)\.rds)(/|$)")
 BASE = set("R base methods utils stats graphics grDevices datasets tools parallel compiler splines stats4 grid tcltk".split())
 
-out, tmp = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else os.path.join(sys.argv[1], ".tgz")
+out, tmp = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "node_modules", ".r-packages")
 os.makedirs(out, exist_ok=True); os.makedirs(tmp, exist_ok=True)
 curl = lambda url, to: subprocess.run(["curl", "-sSf", "--retry", "3", "--max-time", "120", "-o", to, url], check=True)
 

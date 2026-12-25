@@ -16,6 +16,8 @@
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
+/* 較舊的 Safari（iOS 17.5 以前）不認得 light-dark()，固定用淺色 */
+@supports not (color:light-dark(#000,#fff)){:root,:root[data-theme]{color-scheme:light;--bg:#F7F6F0;--card:#FFFFFF;--soft:#EFEDE3;--ink:#152632;--ink2:#2B4553;--mut:#526A78;--line:#DFDCD0;--line2:#C4C0B0;--or-t:#A94A06;--teal-t:#2F6F60;--ok:#2F6F60;--ok-bg:#E4EFE7;--bad:#B3261E;--bad-bg:#FBE7E1;--warn-bg:#FFF2D3;--out:#F4F2E9;--c-key:#A94A06;--c-str:#2F6F60;--c-num:#1F6FA8;--c-com:#5F7480;--c-fn:#23507A;--c-op:#44606E;--line-on:#F6F3E8;--sel:#FBD9BC}}
 [data-lang=py]{--ac:var(--or);--ac-t:var(--or-t)}
 [data-lang=r]{--ac:#7DB8A6;--ac-t:var(--teal-t)}
 :root{--ac:var(--or);--ac-t:var(--or-t)}
