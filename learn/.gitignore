@@ -1,0 +1,4 @@
+__pycache__/
+# 執行引擎很大，不放進版本庫；用 tools/fetch_engines.mjs 下載
+engine/
+node_modules/

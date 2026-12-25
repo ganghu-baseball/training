@@ -1,0 +1,137 @@
+// 課文格式解析。瀏覽器和 tools/verify.mjs 用同一份，課文寫錯格式兩邊都會抓到。
+//
+// 檔頭：第一行「# 編號 標題」，接著「鍵: 值」，goals 底下用「- 」列目標，空一行後是正文。
+// 區塊：@run @setup @try @quiz @card @say @note @warn @cmp @svg，一律用單獨一行 @end 收尾。
+// @try 裡面再分 @start @check @hint @sol @why。
+
+const TRY_PARTS = new Set(["start", "check", "hint", "sol", "why"]);
+const BLOCKS = new Set(["run", "setup", "try", "quiz", "card", "say", "note", "warn", "cmp", "svg"]);
+
+export function parseLesson(text, file = "") {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const bad = (i, why) => { throw new Error(`${file}:${i + 1} ${why}`); };
+  const head = /^# (\S+) (.+)$/.exec(lines[0] || "");
+  if (!head) bad(0, "第一行要是「# 編號 標題」");
+  const L = { id: head[1], title: head[2].trim(), goals: [], min: 20, need: [], data: [], make: "", must: true, project: false, setup: "", blocks: [], tries: [], quiz: [], cards: [], says: [] };
+  let i = 1, inGoals = false;
+  for (; i < lines.length && lines[i].trim() !== ""; i++) {
+    const g = /^- (.+)$/.exec(lines[i]);
+    if (g && inGoals) { L.goals.push(g[1].trim()); continue; }
+    const kv = /^([a-z]+):\s*(.*)$/.exec(lines[i]);
+    if (!kv) bad(i, "檔頭要是「鍵: 值」");
+    inGoals = kv[1] === "goals";
+    if (inGoals) continue;
+    if (kv[1] === "min") L.min = +kv[2];
+    else if (kv[1] === "need" || kv[1] === "data") L[kv[1]] = kv[2].split(/[,\s]+/).filter(Boolean);
+    else if (kv[1] === "must") L.must = kv[2] !== "no";
+    else if (kv[1] === "make") L.make = kv[2];
+    else if (kv[1] === "kind") L.project = kv[2] === "project";
+    else bad(i, `不認得的檔頭 ${kv[1]}`);
+  }
+  let md = [];
+  const flush = () => { const t = md.join("\n").trim(); if (t) L.blocks.push({ t: "md", text: t }); md = []; };
+  for (; i < lines.length; i++) {
+    const m = /^@([a-z]+)\b ?(.*)$/.exec(lines[i]);
+    if (!m) { md.push(lines[i]); continue; }
+    const kind = m[1], arg = m[2].trim(), at = i;
+    if (!BLOCKS.has(kind)) bad(i, `不認得的區塊 @${kind}`);
+    flush();
+    const body = [];
+    for (i++; i < lines.length && lines[i] !== "@end"; i++) {
+      if (/^@/.test(lines[i]) && !(kind === "try" && TRY_PARTS.has(lines[i].slice(1).trim()))) bad(i, `@${kind} 還沒有 @end`);
+      body.push(lines[i]);
+    }
+    if (i >= lines.length) bad(at, `@${kind} 沒有 @end`);
+    const code = (a) => a.join("\n").replace(/^\n+|\s+$/g, "");
+    if (kind === "setup") L.setup = code(body);
+    else if (kind === "run") L.blocks.push({ t: "run", code: code(body), title: arg });
+    else if (kind === "svg") L.blocks.push({ t: "svg", svg: code(body), cap: arg });
+    else if (kind === "note" || kind === "warn" || kind === "cmp") L.blocks.push({ t: kind, title: arg, text: code(body) });
+    else if (kind === "try") {
+      const ex = { id: `${L.id}-${L.tries.length + 1}`, title: arg, ask: [], start: [], check: [], hints: [], sol: [], why: [] };
+      let into = ex.ask;
+      for (const ln of body) {
+        const p = /^@([a-z]+)$/.exec(ln);
+        if (p) { if (p[1] === "hint") ex.hints.push(into = []); else into = ex[p[1]]; continue; }
+        into.push(ln);
+      }
+      for (const k of ["ask", "start", "check", "sol", "why"]) ex[k] = code(ex[k]);
+      ex.hints = ex.hints.map(code);
+      if (!ex.title || !ex.ask || !ex.check || !ex.sol) bad(at, "@try 缺題目、檢查或解答");
+      L.tries.push(ex); L.blocks.push({ t: "try", ex });
+    } else if (kind === "quiz") {
+      const q = { id: `${L.id}-q${L.quiz.length + 1}`, ask: [], opts: [], why: [] };
+      for (const ln of body) {
+        const o = /^([+-]) (.+)$/.exec(ln), w = /^> ?(.*)$/.exec(ln);
+        if (o) q.opts.push({ ok: o[1] === "+", text: o[2] });
+        else if (w) q.why.push(w[1]);
+        else if (!q.opts.length) q.ask.push(ln);
+        else if (ln.trim()) bad(at, "@quiz 選項後面只能接「> 解說」");
+      }
+      q.ask = code(q.ask); q.why = q.why.join("\n").trim();
+      if (q.opts.filter((o) => o.ok).length !== 1 || q.opts.length < 2 || !q.why) bad(at, "@quiz 要剛好一個正解，並且有解說");
+      L.quiz.push(q); L.blocks.push({ t: "quiz", q });
+    } else if (kind === "card") {
+      const k = body.indexOf("---");
+      if (k < 1) bad(at, "@card 要用 --- 分正反面");
+      L.cards.push({ id: `${L.id}-c${L.cards.length + 1}`, q: code(body.slice(0, k)), a: code(body.slice(k + 1)) });
+    } else if (kind === "say") {
+      const pts = body.filter((x) => /^- /.test(x)).map((x) => x.slice(2).trim());
+      const s = { id: `${L.id}-s${L.says.length + 1}`, ask: code(body.filter((x) => !/^- /.test(x))), pts };
+      if (!s.ask || pts.length < 2) bad(at, "@say 要有問題和至少兩個重點");
+      L.says.push(s); L.blocks.push({ t: "say", s });
+    }
+  }
+  flush();
+  return L;
+}
+
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+function inline(s) {
+  const keep = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => `\u0000${keep.push(`<code>${esc(c)}</code>`) - 1}\u0000`);
+  s = esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[([^\]]+)\]\((#[a-z0-9-]+)\)/g, '<a href="$2">$1</a>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);
+}
+
+// 課文用的小型 Markdown：標題、段落、清單、表格、程式碼區塊、粗體、行內程式碼、連結。
+export function mdToHtml(text) {
+  const out = [], ls = text.split("\n");
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (!l.trim()) continue;
+    let m;
+    if ((m = /^```(\w*)$/.exec(l))) {
+      const b = [];
+      for (i++; i < ls.length && ls[i] !== "```"; i++) b.push(ls[i]);
+      out.push(`<pre class="static" data-lang="${esc(m[1])}"><code>${esc(b.join("\n"))}</code></pre>`);
+    } else if ((m = /^(#{2,4}) (.+)$/.exec(l))) out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`);
+    else if (/^\|/.test(l)) {
+      const rows = [];
+      for (; i < ls.length && /^\|/.test(ls[i]); i++) rows.push(ls[i].replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+      i--;
+      const body = rows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
+      const [h, ...rest] = body;
+      out.push(`<div class="scroll"><table><thead><tr>${h.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rest.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    } else if (/^(- |\d+\. )/.test(l)) {
+      const ol = /^\d/.test(l), items = [];
+      for (; i < ls.length && (/^(- |\d+\. )/.test(ls[i]) || /^ {2,}\S/.test(ls[i])); i++) {
+        if (/^ {2,}/.test(ls[i])) items[items.length - 1] += "\n" + ls[i].trim();
+        else items.push(ls[i].replace(/^(- |\d+\. )/, ""));
+      }
+      i--;
+      out.push(`<${ol ? "ol" : "ul"}>${items.map((x) => `<li>${inline(x).replace(/\n/g, "<br>")}</li>`).join("")}</${ol ? "ol" : "ul"}>`);
+    } else {
+      const p = [l];
+      while (i + 1 < ls.length && ls[i + 1].trim() && !/^(```|#{2,4} |\||- |\d+\. )/.test(ls[i + 1])) p.push(ls[++i]);
+      out.push(`<p>${p.map(inline).join("<br>")}</p>`);
+    }
+  }
+  return out.join("");
+}
+
+export { esc, inline };
