@@ -1,4 +1,4 @@
-// 下載執行引擎，放進 engine/（不進版本庫）。用法：node tools/fetch_engines.mjs [npm 的 node_modules 路徑]
+// 下載執行引擎，放進 engine/（不進版本庫）。用法：先在 tools/ 執行 npm ci，再執行 node tools/fetch_engines.mjs
 // Pyodide 和 webR 來自 npm 官方套件；Python 套件來自 Pyodide 官方 CDN，用鎖定檔裡的 SHA-256 逐一核對；
 // R 套件來自 repo.r-wasm.org，打包成幾個套件包（由 tools/pack_r.py 處理）。
 // Python 的部分會先編譯成 .pyc（由 tools/slim_py.py 處理，要用 Python 3.14）。
@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "engine"), mods = path.resolve(process.argv[2] || path.join(root, "node_modules"));
+const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "engine"), mods = path.resolve(process.argv[2] || path.join(root, "tools", "node_modules"));
 const PY = "314.0.8", R = "0.6.1", WANT = ["numpy", "pandas", "matplotlib", "scipy", "scikit-learn", "statsmodels"];
 const run = promisify(execFile);
 mkdirSync(path.join(out, "py"), { recursive: true }); mkdirSync(path.join(out, "r", "lib"), { recursive: true });

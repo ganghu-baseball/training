@@ -4,7 +4,7 @@ import { get, prune, at, usePacked, open } from "./cache.js";
 const root = new URL("../", import.meta.url).href;
 let man;
 export const manifest = () => man ||= fetch(root + "engine/files.json").then((r) => r.ok ? r.json() : null).catch(() => null).then((m) => { usePacked(m?.packed); return m; });
-const CDN = { py: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", r: "https://webr.r-wasm.org/v0.6.1/" };
+const CDN = { py: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", r: "https://cdn.jsdelivr.net/npm/webr@0.6.1/dist/" };
 const VER = { py: "py314.0.8", r: "r0.6.1" };
 const small = () => matchMedia("(pointer:coarse)").matches;
 
@@ -82,7 +82,7 @@ class R extends Engine {
   async _boot() {
     const m = await manifest(), base = m?.r ? root + m.r.base : CDN.r; this.m = m?.r; this.ver = m?.r ? "r" + m.r.ver : VER.r; await prune(this.ver).catch(() => {}); this.have.clear(); this.libs.clear(); this.x509 = false;
     if (this.m && await open()) await get(base + "R.wasm", this.ver + "/R.wasm", (n) => this.bytes(n));      // 先抓進快取，worker 直接拿來用
-    const { WebR, ChannelType } = await import(base + (this.m ? "webr.js" : "webr.mjs"));
+    const { WebR, ChannelType } = await import(base + "webr.js");
     const w = this.w = new WebR({ baseUrl: base, channelType: ChannelType.PostMessage, interactive: false });
     await w.init();
     await w.evalRVoid(await (await fetch(at(root + "js/helpers.R"))).text());

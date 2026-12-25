@@ -14,7 +14,7 @@ const pack = (data) => {
   return m;
 };
 const RULE = [
-  [/^(tools\/|\.git|js\/r\.worker\.js$|engine\/r\/vfs\/etc\/ssl\/)|__pycache__|\.pyc$|^data\/.*\.png$|^node_modules\//, null],
+  [/^(tools\/|README\.md$|\.git|js\/r\.worker\.js$|engine\/r\/vfs\/etc\/ssl\/)|__pycache__|\.pyc$|^data\/.*\.png$|^node_modules\//, null],
   [/(asm|R)\.wasm$/, (b) => [".gz.pack.wasm", pack(gzipSync(b, { level: 9 }))]],
   [/\.(zip|whl|data\.gz|cache-\d+)$/, (b) => [".pack.wasm", pack(b)]],
   [/\.so$/, (b) => [".wasm", b]], [/\.js\.metadata$/, (b) => [".json", b]], [/\.conf$/, (b) => [".xml", b]],

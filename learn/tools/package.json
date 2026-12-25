@@ -1,0 +1,26 @@
+{
+  "name": "learn-tools",
+  "private": true,
+  "description": "棒球數據教室的製作與檢查工具。網頁本身不需要這些套件。",
+  "type": "module",
+  "scripts": {
+    "engines": "node fetch_engines.mjs",
+    "editor": "node build_editor.mjs",
+    "index": "node build_index.mjs",
+    "serve": "node serve.mjs",
+    "test": "node verify_browser.mjs all && node verify_browser.mjs templates && node e2e.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@lezer/highlight": "1.2.5",
+    "esbuild": "0.28.2",
+    "pyodide": "314.0.8",
+    "webr": "0.6.1"
+  }
+}
