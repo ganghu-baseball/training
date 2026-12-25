@@ -1,6 +1,6 @@
 // 執行引擎：把 Python（Pyodide）和 R（webR）包成同一種用法。
 // 有自備的 engine/ 資料夾就用自己的檔案，沒有就向官方 CDN 要。
-import { get } from "./cache.js";
+import { get, prune } from "./cache.js";
 const root = new URL("../", import.meta.url).href;
 let man;
 export const manifest = () => man ||= fetch(root + "engine/files.json").then((r) => r.ok ? r.json() : null).catch(() => null);
@@ -35,7 +35,8 @@ class Engine extends EventTarget {
 
   // files：課程資料檔名。引擎重開後要重新放一次。
   async files(names) { for (const n of names || []) await this._file(n, root + "data/" + n); }
-  prepare({ src = "", files = [] } = {}) { return this.job(async () => { await this.files(files); await this._need(src); }); }
+  // 趁學習者在讀課文，先把這一課會用到的套件載好
+  prepare({ src = "", files = [] } = {}) { return this.job(async () => { await this.files(files); await this._need(src, true); }); }
   run(o) { return this.job(async () => { await this.files(o.files); return this._run({ kind: "run", ...o }); }); }
   check(o) { return this.job(async () => { await this.files(o.files); return this._run({ kind: "check", ...o }); }); }
 }
@@ -45,7 +46,7 @@ class Py extends Engine {
   constructor() { super("py"); this.wait = new Map(); this.n = 0; }
   call(fn, arg, move) { return new Promise((ok, no) => { const id = ++this.n; this.wait.set(id, { ok, no }); this.w.postMessage({ id, fn, arg }, move || []); }); }
   async _boot() {
-    const m = await manifest(), base = m?.py ? root + m.py.base : CDN.py;
+    const m = await manifest(), base = m?.py ? root + m.py.base : CDN.py, ver = m?.py ? "py" + m.py.ver : VER.py; await prune(ver).catch(() => {});
     this.w = new Worker(new URL("./py.worker.js", import.meta.url), { type: "module" });
     this.w.onmessage = ({ data }) => {
       if (data.got) return this.bytes(data.got);
@@ -53,11 +54,11 @@ class Py extends Engine {
       if (p) "err" in data ? p.no(new Error(data.err)) : p.ok(data.ok);
     };
     const dead = new Promise((_, no) => { this.w.onerror = (e) => no(new Error(e.message || "Python 沒有啟動")); });
-    await Promise.race([this.call("boot", { base, ver: VER.py, root }), dead]);
+    await Promise.race([this.call("boot", { base, ver, root }), dead]);
   }
   _close() { this.w?.terminate(); this.w = null; for (const p of this.wait.values()) p.no(new Stopped()); this.wait.clear(); }
   _file(name, url, bytes) { return this.call("file", { name, url, bytes }); }
-  _need(src) { return this.call("need", { src }); }
+  _need(src, warm) { return this.call("need", { src, warm }); }
   async _run({ kind, sess = "main", src, check, setup }) {
     const r = JSON.parse(await this.call("run", { kind, sess, src, check, setup })), parts = [];
     if (r.stdout) parts.push({ k: "text", text: r.stdout });
@@ -73,11 +74,14 @@ class Py extends Engine {
   take(name) { return this.call("take", { name }); }
 }
 
+// webR 版的 RSQLite 會找兩個用不到的加密函式（X509_free、X509_INFO_free），找不到就整個載入失敗。先放兩個空的給它。
+const X509 = "AGFzbQEAAAAADwhkeWxpbmsuMAEEAAAAAAEFAWABfwADAgEABx4CCVg1MDlfZnJlZQAADlg1MDlfSU5GT19mcmVlAAAKBAECAAs=";
+
 class R extends Engine {
   constructor() { super("r"); this.have = new Set(); this.libs = new Set(); }
   async _boot() {
-    const m = await manifest(), base = m?.r ? root + m.r.base : CDN.r; this.m = m?.r; this.have.clear(); this.libs.clear();
-    if (this.m) await get(base + "R.wasm", VER.r + "/R.wasm", (n) => this.bytes(n));      // 先抓進快取，worker 直接拿來用
+    const m = await manifest(), base = m?.r ? root + m.r.base : CDN.r; this.m = m?.r; this.ver = m?.r ? "r" + m.r.ver : VER.r; await prune(this.ver).catch(() => {}); this.have.clear(); this.libs.clear(); this.x509 = false;
+    if (this.m) await get(base + "R.wasm", this.ver + "/R.wasm", (n) => this.bytes(n));      // 先抓進快取，worker 直接拿來用
     const { WebR, ChannelType } = await import(base + (this.m ? "webr.js" : "webr.mjs"));
     const w = this.w = new WebR({ baseUrl: base, channelType: ChannelType.PostMessage, interactive: false });
     await w.init();
@@ -105,19 +109,24 @@ help <- function(topic, package = NULL, ...) {
     this.have.add(name);
   }
   // 從程式裡找出用到的套件，再把裝著它們的套件包掛上去
-  async _need(src) {
+  async _need(src, warm) {
     const want = new Set([...src.matchAll(/(?:library|require|requireNamespace)\(\s*["']?([A-Za-z0-9.]+)/g), ...src.matchAll(/\b([A-Za-z][A-Za-z0-9.]*)::/g)].map((x) => x[1]));
+    if (!this.x509 && (want.has("RSQLite") || want.has("dbplyr"))) {
+      this.x509 = true; await this.w.FS.writeFile("/tmp/x509.so", Uint8Array.from(atob(X509), (c) => c.charCodeAt(0)));
+      await this.w.evalRVoid('dyn.load("/tmp/x509.so", local = FALSE)');
+    }
+    const load = () => warm && want.size && this.w.evalRVoid("for (p in pk) try(suppressWarnings(suppressMessages(loadNamespace(p))), silent = TRUE)", { env: { pk: [...want] } });
     if (!this.m) {
       const miss = [...want].filter((p) => !this.libs.has(p));
       if (miss.length) { await this.w.installPackages(miss, { quiet: true, mount: true }).catch(() => {}); miss.forEach((p) => this.libs.add(p)); }
-      return;
+      return load();
     }
     const add = async (k) => {
       const lib = this.m.libs[k];
       if (!lib || this.libs.has(k)) return;
       this.libs.add(k);
       for (const d of lib.needs || []) await add(d);
-      const base = root + this.m.base + "lib/", id = `${VER.r}/${lib.v}/${k}`;
+      const base = root + this.m.base + "lib/", id = `${this.ver}/${lib.v}/${k}`;
       const [zip, metadata] = await Promise.all([get(base + k + ".data.gz", id + ".data.gz", (n) => this.bytes(n)), get(base + k + ".json", id + ".json").then((r) => r.json())]);
       const blob = await new Response(zip.body.pipeThrough(new DecompressionStream("gzip"))).blob();
       await this.w.FS.mkdir("/lib-" + k);
@@ -125,6 +134,7 @@ help <- function(topic, package = NULL, ...) {
       await this.w.evalRVoid(`.libPaths(c(.libPaths(), "/lib-${k}"))`);
     };
     for (const [k, lib] of Object.entries(this.m.libs)) if (lib.pkgs.some((p) => want.has(p))) await add(k);
+    await load();
   }
   async _run({ kind, sess = "main", src, check = "", setup = "" }) {
     await this._need([src, check, setup].join("\n"));
@@ -134,7 +144,9 @@ help <- function(topic, package = NULL, ...) {
       const r = JSON.parse(await o.result.toString()), parts = r.parts || [];
       for (const b of o.images.slice(-6)) {
         const c = document.createElement("canvas"); c.width = b.width; c.height = b.height;
-        c.getContext("2d").drawImage(b, 0, 0); b.close(); parts.push({ k: "img", src: c.toDataURL("image/png") });
+        // theme_void() 沒有底色，先鋪一層白的，深色模式才看得清楚
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); b.close();
+        parts.push({ k: "img", src: c.toDataURL("image/png") });
       }
       return { parts, error: r.error, checks: r.checks, passed: r.passed };
     } finally { await sh.purge().catch(() => {}); }

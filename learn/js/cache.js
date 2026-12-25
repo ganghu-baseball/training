@@ -10,6 +10,12 @@ export async function open() {
   } catch { return null; }                       // 私密瀏覽或被擋時，就每次重新下載
 }
 
+// 換了新版本，就把同一種語言的舊檔案清掉
+export async function prune(ver) {
+  const box = await open(), kind = keyOf(ver).match(/\/(py|r)[^/]*$/)?.[1]; if (!box || !kind) return;
+  for (const q of await box.keys()) { const m = /learn\.local\/((py|r)\d[^/]*)\//.exec(q.url); if (m && m[2] === kind && m[1] !== ver) await box.delete(q); }
+}
+
 // 回傳 Response。onBytes(這次收到幾個位元組) 用來畫進度條；從快取拿就不會叫。
 export async function get(url, name, onBytes) {
   const box = await open();

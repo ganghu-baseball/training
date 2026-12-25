@@ -21,11 +21,17 @@ _S = {}
 def _go(kind, sess, src, chk="", setup=""):
     if kind == "check": r = _h.check(src, chk, setup)
     else: r = _h.run(src, _S.setdefault(sess, {"__name__": "__main__"}))
-    return json.dumps(r, ensure_ascii=False, default=str)`);
+    return json.dumps(r, ensure_ascii=False, default=str)
+def _warm(src):
+    import re, importlib
+    for m in dict.fromkeys(re.findall(r"^\\s*(?:from|import)\\s+([\\w.]+)", src, re.M)):
+        try: importlib.import_module(m)
+        except Exception: pass
+    if "matplotlib" in sys.modules and not _h._HELP.get("mpl"): _h._setup_mpl()`);
     box.root = root;
   },
   // 只裝這段程式用得到的套件
-  async need({ src }) {
+  async need({ src, warm }) {
     let s = src;
     if (/\.plot\b|\.hist\(|\.boxplot\(/.test(s)) s += "\nimport matplotlib";
     const heavy = /\b(matplotlib|sklearn|statsmodels)\b/.test(s);
@@ -36,6 +42,7 @@ def _go(kind, sess, src, chk="", setup=""):
       box.font = 1;
       for (const f of ["NotoSansTC.ttf", "NotoSansTC-Bold.ttf"]) py.FS.writeFile("/fonts/" + f, new Uint8Array(await (await get(box.root + "fonts/" + f, "font2/" + f, (n) => say({ got: n }))).arrayBuffer()));
     }
+    if (warm) { const f = py.globals.get("_warm"); f(s); f.destroy(); }
   },
   async file({ name, url, bytes }) {
     if (!bytes && py.FS.analyzePath("/work/" + name).exists) return;

@@ -48,7 +48,7 @@ export default function lab(root) {
       h("div.lab", h("div", { style: "display:grid;gap:12px" },
         h("section.cell", h("header", sel, h("span", { style: "flex:1" }), h("button.mini", { type: "button", onclick: saveAs }, "另存"), h("button.mini", { type: "button", onclick: () => save(`${pad}.${lang === "py" ? "py" : "R"}`, c.ed.get()) }, icon("down", 18), "下載"), pad !== "草稿" ? h("button.mini", { type: "button", onclick: del }, "刪除") : ""), c.box, c.keys,
           h("div.bar", c.btn, h("button.btn", { type: "button", onclick: () => tutor({ lang, title: `實作室（${LANG[lang]}）`, chips: ["解釋這個錯誤訊息", "這段程式在做什麼", "怎麼寫會更簡潔", "下一步可以分析什麼"], facts: () => `學生在自由練習區寫 ${LANG[lang]}。可用資料：${DATA.map((d) => d.file + "（" + d.name + "）").join("、")}${mine[lang].size ? "；自己上傳的：" + [...mine[lang].keys()].join("、") : ""}\n\n學生的程式：\n${c.ed.get()}\n\n執行結果：\n${report(last)}` }) }, icon("chat"), "問助教"), h("button.btn", { type: "button", onclick: async () => { await e.reset(sess).catch(() => {}); vars.classList.add("hide"); toast("變數都清空了"); } }, "清空變數"), c.stat)), vars, files), out));
-    c.ed.view.requestMeasure(); e.boot().catch(() => {});
+    c.ed.view.requestMeasure(); e.prepare({ src: c.ed.get() }).catch(() => {});
   }
   const put2 = (s) => { const was = c.ed.get(), had = was.trim() && was !== START[lang]; c.ed.set(s); c.ed.focus(); if (had) toast("程式已換成範本", ["復原", () => c.ed.set(was)]); };
   const insert = (s) => { const v = c.ed.view, at = v.state.selection.main.head, l = v.state.doc.lineAt(at), pos = l.to; v.dispatch({ changes: { from: pos, insert: (l.length ? "\n" : "") + s }, selection: { anchor: pos + (l.length ? 1 : 0) + s.length } }); v.focus(); };

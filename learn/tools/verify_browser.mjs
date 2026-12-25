@@ -1,5 +1,5 @@
 // 在真正的瀏覽器裡，用平台自己的引擎把課程跑一遍。
-// 用法：node tools/verify_browser.mjs all|p01,r05 [圖片資料夾]
+// 用法：node tools/verify_browser.mjs all|p01,r05|templates [圖片資料夾]
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -10,6 +10,15 @@ const root = path.resolve(import.meta.dirname, ".."), [only = "all", shots = ""]
 const all = ["py", "r"].flatMap((t) => readdirSync(path.join(root, "content", t)).filter((f) => f.endsWith(".md")).sort().map((f) => ({ t, ...parseLesson(readFileSync(path.join(root, "content", t, f), "utf8"), f) }))).filter((l) => !pick || pick.has(l.id));
 const srv = await serve(), b = await chromium.launch(), logs = [];
 let bad = 0;
+if (only === "templates") {                                   // 實作室的範本：每個都要能直接執行
+  const { TEMPLATES } = await import("../js/templates.js"), p = await b.newPage(); await p.goto(srv.url + "tools/blank.html");
+  for (const t of ["py", "r"]) for (const T of TEMPLATES) {
+    const r = await p.evaluate(async ([t, src, files]) => { const { engines } = await import("/js/engine.js"); engines[t === "py" ? "r" : "py"].close(); const r = await engines[t].run({ sess: "T" + Math.random(), src, files }); return { err: r.error?.text, parts: r.parts.map((p) => p.k === "img" ? p.src : p.k) }; }, [t, T[t], T.files]).catch((e) => ({ err: e.message, parts: [] }));
+    if (r.err || !r.parts.length) bad++; console.log(`${r.err ? "✗" : "○"} ${t} ${T.name}：${r.err || r.parts.map((x) => x.slice(0, 5)).join(" ") || "沒有輸出"}`.slice(0, 400));
+    if (shots) r.parts.filter((x) => x.startsWith("data:")).forEach((x, i) => writeFileSync(path.join(shots, `T-${t}-${TEMPLATES.indexOf(T)}-${i}.png`), Buffer.from(x.split(",")[1], "base64")));
+  }
+  await b.close(); srv.close(); console.log(bad ? `有 ${bad} 個問題` : "全部通過"); process.exit(bad ? 1 : 0);
+}
 const page = await b.newPage(); page.on("pageerror", (e) => logs.push(e.message)); page.on("console", (m) => m.type() === "error" && logs.push(m.text().slice(0, 300)));
 await page.goto(srv.url + "tools/blank.html");
 for (const L of all) {
