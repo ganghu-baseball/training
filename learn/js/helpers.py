@@ -253,6 +253,11 @@ def _explain(e, src, ns):
         if "must be same length" in m or "Length of values" in m or "same first dimension" in m:
             return "兩邊的資料數量不一樣，先用 len() 看看各有幾筆。"
         return "型態是對的，但內容不合規定。讀一下最後一行英文，通常會說是哪個值有問題。"
+    if isinstance(e, AssertionError):
+        return "程式裡的檢查站（assert）擋下來了：它後面的條件不成立。先看冒號後面的說明，再回頭檢查資料。"
+    if t in ("DatabaseError", "OperationalError"):
+        near = re.findall(r'near "([^"]+)"', m)
+        return "資料庫看不懂這句 SQL" + (f"，問題出在「{near[0]}」附近。檢查逗號、引號和關鍵字的順序。" if near else "。檢查表格和欄位的名字，還有關鍵字的順序。")
     if isinstance(e, KeyboardInterrupt):
         return "已經停止。"
     return "讀最後一行英文：冒號前面是錯誤種類，後面是原因。看不懂可以按「問助教」。"
