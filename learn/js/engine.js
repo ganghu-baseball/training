@@ -84,6 +84,14 @@ class R extends Engine {
     await w.evalRVoid(await (await fetch(root + "js/helpers.R")).text());
     await w.evalRVoid(`.learn$prepare(); .learn_s <- new.env()
 install.packages <- function(...) message("這裡已經裝好課程要用的套件，不用安裝。在自己的電腦上才需要這一行。")
+help <- function(topic, package = NULL, ...) {
+  t <- substitute(topic); t <- if (is.character(t)) t else deparse(t)[1]; t <- sub("^.*::", "", t)
+  f <- get0(t, envir = globalenv(), mode = "function")
+  if (is.null(f)) message("找不到「", t, "」這個函式。先檢查拼字，套件的函式要先 library() 才查得到。")
+  else { a <- if (is.primitive(f)) args(f) else f; message(paste(c("用法：", sub("^function ", t, head(deparse(args(a)), -1))), collapse = "\n"), "\n\n這裡看得到有哪些參數。完整說明和範例：在 RStudio 打 ?", t, "，或到 rdrr.io 搜尋。") }
+  invisible()
+}
+\`?\` <- function(e1, e2) eval(substitute(help(t), list(t = substitute(e1))))
 .learn_go <- function(kind, sess, src, chk = "", setup = "") {
   if (kind == "check") return(.learn$json(.learn$check(src, chk, setup)))
   if (is.null(.learn_s[[sess]])) .learn_s[[sess]] <- new.env(parent = globalenv())

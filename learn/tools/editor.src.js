@@ -77,7 +77,7 @@ export function paint(code, lang) {
     if (n) out.append("\n");
     const s = new Stream(line); if (s.eol() && p.blankLine) p.blankLine(st, 4);
     while (!s.eol()) {
-      const k = p.token(st.__proto__ ? st : st, s), txt = s.current(); s.start = s.pos; if (!txt) { s.next(); continue; }
+      const k = p.token(s, st), txt = s.current(); s.start = s.pos; if (!txt) { s.next(); continue; }
       const c = cls[(k || "").split(" ")[0]];
       if (c) { const e = document.createElement("span"); e.className = "t-" + c; e.textContent = txt; out.append(e); } else out.append(txt);
     }

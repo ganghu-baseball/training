@@ -1,12 +1,13 @@
-// 把工具書的每一段程式用 Python 和 R 各跑一次，並比對兩邊算出來的數字。
+// 把工具書和實作室範本的每一段程式用 Python 和 R 各跑一次，並比對兩邊算出來的數字。
 // 用法：PYTHON=… RSCRIPT=… node tools/verify_ref.mjs
 import { writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { STATS, SHEET, SHEET_PRE, TABLES } from "../js/ref.js";
+import { TEMPLATES } from "../js/templates.js";
 const root = path.resolve(import.meta.dirname, ".."), tmp = mkdtempSync(path.join(tmpdir(), "ref-"));
-const jobs = [...STATS.filter((s) => s.py).map((s) => ({ id: s.abbr, set: "stats", py: s.py, r: s.r })), ...SHEET.flatMap(([g, rows]) => rows.map(([id, py, r]) => ({ id: `${g}／${id}`, set: "sheet", py, r })))];
+const jobs = [...STATS.filter((s) => s.py).map((s) => ({ id: s.abbr, set: "stats", py: s.py, r: s.r })), ...SHEET.flatMap(([g, rows]) => rows.map(([id, py, r]) => ({ id: `${g}／${id}`, set: "sheet", py, r }))), ...TEMPLATES.map((t) => ({ id: "範本／" + t.name, set: "tpl", py: t.py, r: t.r }))];
 writeFileSync(path.join(tmp, "jobs.json"), JSON.stringify({ jobs, tables: TABLES, pre: SHEET_PRE }));
 writeFileSync(path.join(tmp, "v.py"), `
 import ast, json, sys, os, warnings; warnings.simplefilter("ignore")

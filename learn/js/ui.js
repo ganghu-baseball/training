@@ -28,6 +28,8 @@ export function icon(name, size = 20) {
   for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", class: "ic ic-" + name })) s.setAttribute(k, v);
   p.setAttribute("d", P[name]); s.append(p); return s;
 }
+// 標題照標點分段，換行時不會斷在詞中間
+export const phr = (t) => t.split(/(?<=[：、，？])/).map((x) => h("span.nb", x));
 export const md = (text, cls = "") => h("div.md" + (cls && "." + cls), { html: mdToHtml(text) });
 
 let toastEl, toastT;
