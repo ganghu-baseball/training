@@ -28,8 +28,8 @@ async function send(id) {                                          // 送一份�
     const w = get("work", id), b = !w.x && await kv("works", "get", id);
     if (w.x) { await doc(id).delete(); put("work", id, { x: 1, u: 1 }, true); }
     else if (b) { await doc(id).set(b); if (get("work", id)?.v === b.v) put("work", id, { ...get("work", id), u: 1 }, true); }
-  } catch { /* 離線或空間滿了，先留在這台 */ }
-  sending.delete(id);
+    sending.delete(id); if ((get("work", id)?.v || 0) > (w.v || 0) || get("work", id)?.x && !w.x) send(id);      // 傳到一半又改了，再傳一次新的
+  } catch { sending.delete(id); /* 離線或空間滿了，先留在這台 */ }
 }
 let sent = false;
 onChange(() => { if (!cloud.db) sent = false; else if (!sent) { sent = true; for (const [id, w] of Object.entries(all("work"))) if (!w.u) send(id); } });

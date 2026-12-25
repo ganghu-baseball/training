@@ -4,7 +4,9 @@
 
 - Python：38 課、80 題練習，從 `print` 到盜壘模型與對戰情蒐報告
 - R：31 課、69 題練習，從 `<-` 到 ggplot2、混合模型與捕手評估報告
-- 另外有：間隔複習、自由寫程式的實作室、數據工具書（Python 與 R 對照）、學習計畫、口頭答辯練習
+- 真實資料作品：3 件、22 題，學習者自己從 Baseball Savant 下載大聯盟官方資料，做成可以放進作品集的分析
+- 學習歷程：照每天能學的時間，把課程排成一天一天、一步一步；做過的作品、心得和每天的紀錄會整理成歷程檔案，可以匯出
+- 另外有：間隔複習、自由寫程式的實作室、數據工具書（Python 與 R 對照）、口頭答辯練習
 
 這個資料夾是一般的靜態網站，沒有伺服器程式。放在 GitHub Pages 上就能用，網址是網站根目錄加上 `/learn/`。在 claude.ai 上的版本多了 AI 助教、跨裝置同步和語音輸入。
 
@@ -12,9 +14,9 @@
 
 | 位置 | 內容 |
 |---|---|
-| `content/` | 課文。一課一個 `.md` 檔，格式見 `js/parse.js` 開頭；改完要執行 `node tools/build_index.mjs` |
+| `content/` | 課文。一課一個 `.md` 檔，格式見 `js/parse.js` 開頭；`py/`、`r/` 是課程，`x/` 是真實資料作品。改完要執行 `node tools/build_index.mjs` |
 | `data/` | 課程資料。`mlb_`、`tw_` 開頭是真實成績，`sim_` 開頭是模擬資料 |
-| `js/` | 網頁程式。`engine.js` 負責執行 Python 和 R，`helpers.py`、`helpers.R` 負責批改 |
+| `js/` | 網頁程式。`engine.js` 負責執行 Python 和 R，`helpers.py`、`helpers.R` 負責批改，`journey.js` 推算每天的步驟，`works.js` 存作品 |
 | `vendor/` | 打包好的 CodeMirror 編輯器 |
 | `tools/` | 製作、檢查和發佈用的工具，網頁不會用到 |
 
@@ -26,6 +28,7 @@ node tools/fetch_engines.mjs           # 下載執行引擎到 engine/（約 120
 node tools/serve.mjs                   # 在本機打開來看
 node tools/verify_browser.mjs p05,r12  # 在瀏覽器裡執行這幾課的範例和解答；all 是全部
 node tools/verify_browser.mjs templates  # 實作室的 20 個範本
+REAL=資料夾 node tools/verify_browser.mjs x01,x02,x03   # 真實資料作品，要先自己下載資料，檔名見工具開頭
 node tools/e2e.mjs                     # 像學習者一樣操作整個平台
 ```
 
@@ -40,5 +43,6 @@ node tools/e2e.mjs                     # 像學習者一樣操作整個平台
 ## 資料來源與授權
 
 - 大聯盟年度成績：[Lahman Baseball Database](https://sabr.org/lahman-database/)（1871–2025，Sean Lahman，CC BY-SA 3.0），經 R 套件 Lahman 14.0-0 整理；`mlb_`、`tw_` 檔案採用同樣的授權
+- 真實資料作品用的 Baseball Savant 檔案由學習者自己下載，只留在自己的裝置，這裡沒有收錄
 - `sim_` 開頭的逐球、逐打席、盜壘和測驗資料由 `tools/build_sim.py` 產生，球隊和人物都是虛構；欄位格式參考[野球革命公開資料](https://github.com/rebas-tw/rebas.tw-open-data)（ODC-By）
 - Pyodide（MPL-2.0）、webR 與 R 的執行檔（GPL-3，全文在 `engine/r/LICENSE.md`）、CodeMirror（MIT）、Noto Sans TC（SIL OFL）。各套件的授權檔都保留在原本的位置

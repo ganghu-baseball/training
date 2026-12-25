@@ -42,9 +42,10 @@ export default async function view(root, { id }) {
       const { bytes } = await readUpload(f), head = new TextDecoder().decode(bytes.slice(0, 20000)).replace(/^\uFEFF/, "").split(/\r?\n/), cols = (head[0] || "").split(/[,\t]/).map((c) => c.trim().replace(/^"|"$/g, ""));
       if (b.col && !cols.includes(b.col)) return no(`「${f.name}」裡沒有 ${b.col} 這一欄，應該是選到別的檔案了。`);
       if (cols.length < 2 || !head[1]?.trim()) return no(`「${f.name}」看起來不是表格，打開確認一下第一列是不是欄位名稱。`);
-      const x = { bytes, orig: f.name }; el.classList.remove("bad"); have.set(b.name, x); keepFile(b.name, bytes, f.name).catch(() => toast("這台裝置沒有空間存檔案，重新整理後要再放一次"));
-      if (fe === e.epoch) await e.put(b.name, bytes.slice()).catch(() => { fe = -1; }); await e.reset(id).catch(() => {}); ran.clear(); got.clear(); face();      // 換了資料，前面算過的都要重算
-      if (L.uploads.every((y) => have.has(y))) put("run", id + "-f", { v: 1 }); toast(`${b.name} 放好了`);
+      el.classList.remove("bad"); have.set(b.name, { bytes, orig: f.name }); ran.clear(); got.clear(); face(); toast(`${b.name} 放好了`);      // 換了資料，前面算過的都要重算
+      keepFile(b.name, bytes, f.name).catch(() => toast("這台裝置沒有空間存檔案，重新整理後要再放一次"));
+      if (L.uploads.every((y) => have.has(y))) put("run", id + "-f", { v: 1 });
+      if (e.state === "off") return; if (fe === e.epoch) await e.put(b.name, bytes.slice()).catch(() => { fe = -1; }); await e.reset(id).catch(() => {}); ran.clear(); got.clear();
     }
     face(); el.append(h("h4", icon("down"), h("span", "放進 ", h("code", b.name))), paintAll(md(b.text), lang), h("div.row", { style: "margin-top:12px" }, btn, inp, st)); slots.set(b.name, el);
     toc.push({ sub: el.id.slice(2), el, name: `放進 ${b.name}`, ok: () => have.has(b.name) }); return el;

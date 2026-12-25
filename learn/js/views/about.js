@@ -20,11 +20,12 @@ export default function about(root) {
     sec("哪些資料會離開這台裝置", h("ul.md", { style: "font-size:16px" },
       li("你在實作室上傳或貼上的資料檔：不會。只放在這個畫面，重新整理就消失。"),
       li("真實資料作品裡放進來的檔案：不會。存在這台裝置的瀏覽器，下次打開還在。"),
-      li("學習紀錄、寫過的程式、心得、口頭練習的回答，還有收進歷程檔案的作品（圖、程式、三句話）：在 Claude 裡打開時，會存進你自己的雲端進度。在一般網站打開時，只存在這個瀏覽器。"),
+      li("學習紀錄、寫過的程式、心得、口頭練習的回答，還有收進歷程檔案的作品（圖、程式、三句話）：在 Claude 裡打開時，會存進你自己的雲端進度。在一般網站打開時，只存在這個瀏覽器。作品最多存 60 件。"),
       li("按「問助教」或「請 AI 評審講評」時：題目、你的程式或回答，還有畫面上的執行結果，會送給 Claude。用含有姓名等個資的檔案時，先看一下執行結果再按。"))),
     sec("資料來源", h("ul.md", { style: "font-size:16px" },
       li("大聯盟年度成績：", a("https://sabr.org/lahman-database/", "Lahman Baseball Database"), "（1871–2025，Sean Lahman，CC BY-SA 3.0），經 R 套件 Lahman 14.0-0 整理成課程用的欄位。整理後的檔案採用同樣的授權。"),
       li("逐球、逐打席、盜壘和學員測驗：為課程產生的模擬資料，球隊和人物都是虛構。欄位格式參考", a("https://github.com/rebas-tw/rebas.tw-open-data", "野球革命公開資料"), "（ODC-By）。"),
+      li("真實資料作品：由你自己從 Baseball Savant 下載，這裡沒有收錄。"),
       li("工具書的大聯盟平均值：由 ", a("https://baseballsavant.mlb.com/", "Baseball Savant"), " 2025 年排行榜計算。"))),
     sec("使用的開放原始碼", h("ul.md", { style: "font-size:16px" },
       li(a("https://pyodide.org/", "Pyodide"), " 314.0.8（MPL-2.0）與 numpy、pandas、matplotlib、scipy、statsmodels、scikit-learn"), li(a("https://docs.r-wasm.org/webr/latest/", "webR"), " 0.6.1 與 R 4.6（執行檔為 GPL-3，", a("https://cdn.jsdelivr.net/npm/webr@0.6.1/LICENSE.md", "授權全文"), "）、tidyverse、ggplot2、lme4、RSQLite"), li("R 與 R 套件的原始碼：", a("https://cran.r-project.org/", "CRAN"), "、", a("https://github.com/r-wasm/webr", "r-wasm/webr"), "。執行檔沒有改過，只拿掉說明文件、換成網頁讀得到的包裝。"), li(a("https://codemirror.net/", "CodeMirror"), " 6（MIT）"), li("Noto Sans TC、Barlow Condensed（SIL OFL）")))));

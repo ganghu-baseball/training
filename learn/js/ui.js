@@ -65,10 +65,11 @@ export const inClaude = !!window.claude?.use;
 
 // 存檔。在 Claude 裡面只能存特定副檔名，所以程式碼會改成 .txt
 export async function save(name, data) {
+  name = name.replace(/[\\/:*?"<>|\n]/g, "_");
   const d = await use("downloads");
   if (d) {
     try { await d.save({ filename: name.replace(/\.(py|R|qmd|tsv)$/, ".txt"), data }); }
-    catch (e) { if (e?.code !== "declined") toast(e?.code === "rejected_extension" ? "這種檔案不能從這裡下載" : "這次沒有存成功，等一下再試一次"); }
+    catch (e) { if (e?.code !== "declined") toast({ rejected_extension: "這種檔案不能從這裡下載", rate_limited: "按太快了，等一下再試一次" }[e?.code] || (/unavailable|not_granted|disabled|removed/.test(e?.code) ? "這個 App 不能存檔案，改用瀏覽器打開就可以" : "這次沒有存成功，等一下再試一次")); }
     return;
   }
   if (window.top !== window) return toast("這個畫面不能下載檔案，請在瀏覽器打開");

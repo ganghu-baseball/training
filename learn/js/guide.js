@@ -33,7 +33,7 @@ export function guide(id, find) {
     const jump = !seen ? link("帶我過去", go) : "", pass = left.length > 1 && !/^[ref]$/.test(cur.k) ? link("先跳過", () => { skip.add(cur.id); draw(); }, ".link") : "";
     if (cur.k === "r") {
       const runs = I.lessons[id].runs, rest = runs - ranOf(id), read = link("讀完了", () => put("run", id + "-r", { v: 1 }), rest ? ".link" : ".btn.pri");
-      if (runs) small.textContent += `，範例跑了 ${runs - rest} / ${runs} 段`; acts.replaceChildren(rest ? jump : "", read);
+      if (rest < runs) title.textContent = cur.t.replace(/執行 \d+ 段範例/, `範例跑了 ${runs - rest} / ${runs} 段`); acts.replaceChildren(rest ? jump : "", read);
     } else acts.replaceChildren(jump, seen ? pass : "");
   }
   draw();

@@ -1,7 +1,7 @@
 {
   "name": "棒球數據教室",
   "short_name": "數據教室",
-  "description": "從零開始學 Python 和 R，用棒球資料練到可以上工。",
+  "description": "從零開始學 Python 和 R，每天一步一步帶著做，用棒球資料練到可以上工。",
   "lang": "zh-Hant-TW",
   "start_url": "./index.html",
   "scope": "./",
