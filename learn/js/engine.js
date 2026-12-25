@@ -1,9 +1,9 @@
 // 執行引擎：把 Python（Pyodide）和 R（webR）包成同一種用法。
 // 有自備的 engine/ 資料夾就用自己的檔案，沒有就向官方 CDN 要。
-import { get, prune } from "./cache.js";
+import { get, prune, at, usePacked, open } from "./cache.js";
 const root = new URL("../", import.meta.url).href;
 let man;
-export const manifest = () => man ||= fetch(root + "engine/files.json").then((r) => r.ok ? r.json() : null).catch(() => null);
+export const manifest = () => man ||= fetch(root + "engine/files.json").then((r) => r.ok ? r.json() : null).catch(() => null).then((m) => { usePacked(m?.packed); return m; });
 const CDN = { py: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", r: "https://webr.r-wasm.org/v0.6.1/" };
 const VER = { py: "py314.0.8", r: "r0.6.1" };
 const small = () => matchMedia("(pointer:coarse)").matches;
@@ -54,7 +54,7 @@ class Py extends Engine {
       if (p) "err" in data ? p.no(new Error(data.err)) : p.ok(data.ok);
     };
     const dead = new Promise((_, no) => { this.w.onerror = (e) => no(new Error(e.message || "Python 沒有啟動")); });
-    await Promise.race([this.call("boot", { base, ver, root }), dead]);
+    await Promise.race([this.call("boot", { base, ver, root, packed: m?.packed }), dead]);
   }
   _close() { this.w?.terminate(); this.w = null; for (const p of this.wait.values()) p.no(new Stopped()); this.wait.clear(); }
   _file(name, url, bytes) { return this.call("file", { name, url, bytes }); }
@@ -81,11 +81,11 @@ class R extends Engine {
   constructor() { super("r"); this.have = new Set(); this.libs = new Set(); }
   async _boot() {
     const m = await manifest(), base = m?.r ? root + m.r.base : CDN.r; this.m = m?.r; this.ver = m?.r ? "r" + m.r.ver : VER.r; await prune(this.ver).catch(() => {}); this.have.clear(); this.libs.clear(); this.x509 = false;
-    if (this.m) await get(base + "R.wasm", this.ver + "/R.wasm", (n) => this.bytes(n));      // 先抓進快取，worker 直接拿來用
+    if (this.m && await open()) await get(base + "R.wasm", this.ver + "/R.wasm", (n) => this.bytes(n));      // 先抓進快取，worker 直接拿來用
     const { WebR, ChannelType } = await import(base + (this.m ? "webr.js" : "webr.mjs"));
     const w = this.w = new WebR({ baseUrl: base, channelType: ChannelType.PostMessage, interactive: false });
     await w.init();
-    await w.evalRVoid(await (await fetch(root + "js/helpers.R")).text());
+    await w.evalRVoid(await (await fetch(at(root + "js/helpers.R"))).text());
     await w.evalRVoid(`.learn$prepare(); .learn_s <- new.env()
 install.packages <- function(...) message("這裡已經裝好課程要用的套件，不用安裝。在自己的電腦上才需要這一行。")
 help <- function(topic, package = NULL, ...) {

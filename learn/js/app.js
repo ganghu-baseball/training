@@ -54,6 +54,7 @@ async function start(saved) {
   if (saved?.y) scrollTo(0, saved.y);
   connect();
 }
+if (!inClaude) document.head.append(h("link", { rel: "manifest", href: "manifest.webmanifest" }));      // 一般網站可以「加到主畫面」
 $("#foot").append(...[...MORE, ["py", "Python 課程"], ["r", "R 課程"]].map(([a, b]) => h("a", { href: "#" + a }, b)));
 window.claude?.hot?.snapshot?.(() => { flushLocal(); return { y: scrollY }; });
 const hot = window.claude?.hot;

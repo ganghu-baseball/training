@@ -1,10 +1,11 @@
 // Python 引擎：在背景執行 Pyodide，不會卡住畫面。
-import { get } from "./cache.js";
+import { get, at, usePacked } from "./cache.js";
 let py, box = {}, q = Promise.resolve();
 const net = self.fetch.bind(self), say = (m) => postMessage(m);
 
 const api = {
-  async boot({ base, ver, root }) {
+  async boot({ base, ver, root, packed }) {
+    usePacked(packed);
     // Pyodide 自己會用 fetch 抓檔案，這裡換成有快取、有進度的版本
     self.fetch = (u, o) => {
       const url = String(u?.url || u);
@@ -13,7 +14,7 @@ const api = {
     const { loadPyodide } = await import(base + "pyodide.mjs");
     py = await loadPyodide({ indexURL: base, env: { HOME: "/work", LEARN_FONTS: "/fonts", MPLCONFIGDIR: "/tmp/mpl", TZ: "Asia/Taipei" }, stdout() {}, stderr() {} });
     py.FS.mkdirTree("/lib/learn"); py.FS.mkdirTree("/fonts"); py.FS.mkdirTree("/work");
-    py.FS.writeFile("/lib/learn/learn_helpers.py", await (await net(root + "js/helpers.py")).text());
+    py.FS.writeFile("/lib/learn/learn_helpers.py", await (await net(at(root + "js/helpers.py"))).text());
     py.runPython(`import sys, os, json
 sys.path.insert(0, "/lib/learn"); os.chdir("/work")
 import learn_helpers as _h
