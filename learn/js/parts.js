@@ -25,7 +25,7 @@ export function threeLines(was = [], onInput) {
   const box = ASK.map(([t, p], i) => { const a = h("textarea", { rows: 2, id: `w-${i}-${Math.random().toString(36).slice(2, 7)}`, placeholder: p }); a.value = was?.[i] || ""; if (onInput) a.addEventListener("input", onInput); return a; });
   return { el: h("div.three", ASK.map(([t], i) => h("label.f", t, box[i]))), get: () => box.map((a) => a.value.trim().slice(0, 1500)), box };
 }
-const went = () => toast("已收進歷程", ["看歷程檔案", () => { location.hash = "#folio"; }]);
+const went = () => location.hash === "#folio" ? toast("已收進歷程") : toast("已收進歷程", ["看歷程檔案", () => { location.hash = "#folio"; }]);
 
 // 把一張圖收進歷程（課文的圖、實作室的圖、自己上傳的圖都用這個）
 export function collect({ img = "", code = "", out = "", les = "", lang = "", title = "" }) {

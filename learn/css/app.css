@@ -105,6 +105,8 @@ main{display:block}main:focus-visible{outline:none}
 a.sign:hover span{text-decoration:underline;text-underline-offset:4px}
 .dirt{height:11px;background:linear-gradient(#B8683A,#D58C58)}.turf{height:13px;background:repeating-linear-gradient(90deg,#5E9A73 0 70px,#6BA780 70px 140px)}
 @media(max-width:1010px){.tower{display:none}}
+/* 筆電這種矮螢幕：計分板縮小，一打開就看得到今天要做什麼 */
+@media(min-width:700px) and (max-height:820px){.tower{height:96%}.park .wrap{padding-top:13px}.board{padding-block:6px 10px;border-width:4px 4px 6px}.line.head{font-size:16px;line-height:1.4}.line.head span{font-size:13px;line-height:1.7}.line+.line{margin-top:6px}.line.head+.line{margin-top:2px}.pl{height:46px;font-size:36px}.fence{margin-top:20px}.fence .wrap{padding:10px 0 6px}.sign{font-size:13px;line-height:1.35}.sign b{font-size:33px}.post{height:36px;bottom:-34px}.dirt{height:8px}.turf{height:9px}.today{padding-top:22px}}
 @media(max-width:939px){.fence{--w:33.333vw;--s:33.333vw}}
 @media(max-width:619px){
   .park .wrap{padding-inline:8px}
