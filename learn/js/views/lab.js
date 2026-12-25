@@ -66,7 +66,7 @@ export default function lab(root) {
   }
   function paste() {
     const t = h("textarea", { id: "paste", rows: 9, placeholder: "姓名\t前測\t後測\n學員01\t98.2\t101.5", "aria-label": "貼上表格", style: "font-family:var(--mono);font-size:15px" });
-    const d = dialog("貼上表格", h("p.mut", "在 Excel 或 Google 試算表選取範圍（含標題列），複製後貼在下面。資料只留在這個畫面，不會上傳到別的地方。"), t, h("div", h("button.btn.pri", { type: "button", onclick: () => { if (!t.value.trim()) return t.focus(); d.close(); add([new File([t.value.replace(/\r/g, "").trim() + "\n"], "paste.tsv")]); } }, "變成資料表")));
+    const d = dialog("貼上表格", h("p.mut", "在 Excel 或 Google 試算表選取範圍（含標題列），複製後貼在下面。資料只留在這個畫面；按「問助教」時，只會送出程式和執行結果。"), t, h("div", h("button.btn.pri", { type: "button", onclick: () => { if (!t.value.trim()) return t.focus(); d.close(); add([new File([t.value.replace(/\r/g, "").trim() + "\n"], "paste.tsv")]); } }, "變成資料表")));
     t.focus();
   }
   function saveAs() {

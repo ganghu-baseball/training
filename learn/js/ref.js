@@ -194,7 +194,7 @@ export const SHEET_PRE = {
 };
 
 // ── 資料說明 ───────────────────────────────────────────────────
-const LAH = "Lahman Baseball Database（1871–2025），經 R 套件 Lahman 14.0-0（GPL）整理", SIM = "平台自己產生的模擬資料。球隊和球員都是虛構的，欄位照野球革命公開資料的格式設計";
+const LAH = "Lahman Baseball Database（1871–2025，CC BY-SA 3.0），經 R 套件 Lahman 14.0-0 整理", SIM = "平台自己產生的模擬資料。球隊和球員都是虛構的，欄位照野球革命公開資料的格式設計";
 export const DATA = [
   { file: "mlb_batting.csv", name: "大聯盟打擊成績", real: true, rows: 2595, src: LAH, what: "2021–2025 年，每位打者每一季一列。只收打席數達到門檻的打者，約占全聯盟安打的 96%。",
     cols: [["year", "年份"], ["playerID", "球員代碼，合併資料用它"], ["name", "姓名"], ["team、lg", "球隊代碼（季中轉隊以主要球隊計）、聯盟 AL／NL"], ["G、PA、AB", "出賽、打席、打數"], ["R、H、RBI", "得分、安打、打點"], ["doubles、triples、HR", "二壘安打、三壘安打、全壘打"], ["SB、CS", "盜壘成功、被阻殺"], ["BB、IBB、SO", "保送（含故意四壞）、故意四壞、三振"], ["HBP、SF、SH", "觸身球、高飛犧牲打、犧牲觸擊"]] },

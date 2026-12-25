@@ -31,6 +31,7 @@ try { execFileSync(p314, ["-I", path.join(root, "tools", "slim_py.py"), path.joi
 
 const d = path.join(mods, "webr", "dist");
 for (const f of ["R.js", "R.wasm", "libRblas.so", "libRlapack.so", "webr.js"]) cpSync(path.join(d, f), path.join(out, "r", f));
+cpSync(path.join(mods, "webr", "LICENSE.md"), path.join(out, "r", "LICENSE.md"));
 cpSync(path.join(d, "webr-worker.js"), path.join(out, "r", "webr-core.js"));
 cpSync(path.join(root, "js", "r.worker.js"), path.join(out, "r", "webr-worker.js"));
 rmSync(path.join(out, "r", "vfs"), { recursive: true, force: true });

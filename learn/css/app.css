@@ -168,7 +168,7 @@ a.sign:hover span{text-decoration:underline;text-underline-offset:4px}
 .goals p{font-weight:800;margin-bottom:6px}.goals ul{list-style:none;display:grid;gap:4px}.goals li{padding-left:24px;position:relative}.goals li::before{content:"";position:absolute;left:4px;top:.68em;width:8px;height:8px;border-radius:2px;background:var(--ac);transform:rotate(45deg)}
 .body>*{margin-block:20px}
 .md{font-size:17px;line-height:1.85}.md>*+*{margin-top:14px}.md h2{margin-top:34px;scroll-margin-top:90px}.md>h2:first-child{margin-top:22px}.md h3{margin-top:22px}
-.md ul,.md ol{padding-left:1.5em;display:grid;gap:6px}.md li::marker{color:var(--ac-t);font-weight:700}
+ul.md,.md ul,.md ol{padding-left:1.5em;display:grid;gap:6px}.md li::marker{color:var(--ac-t);font-weight:700}
 .md code,.zh code{font:.89em/1.5 var(--mono);padding:.12em .38em;border-radius:5px;background:var(--soft);overflow-wrap:anywhere}
 .md a{color:var(--ac-t);text-underline-offset:4px}
 .md strong{font-weight:800}

@@ -1,4 +1,4 @@
-# 產生真實資料（Lahman Baseball Database，1871–2025，經 R 套件 Lahman 14.0-0，GPL）
+# 產生真實資料（Lahman Baseball Database，1871–2025，CC BY-SA 3.0，經 R 套件 Lahman 14.0-0）
 # 用法：LC_ALL=C.UTF-8 Rscript tools/build_real.R   （在 learn/ 資料夾執行；少了 UTF-8 中文名字會變亂碼）
 suppressMessages({library(Lahman); library(dplyr); library(readr)})
 ppl <- People |> transmute(playerID, name = trimws(paste(nameFirst, nameLast)),

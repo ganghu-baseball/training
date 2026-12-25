@@ -28,7 +28,7 @@ export function tutor(ctx, first) {
   open?.();
   let turns = [], ctl = null;
   const back = document.activeElement, msgs = h("div.msgs", { role: "log", "aria-live": "polite", tabIndex: 0 }), box = h("textarea", { id: "tutor-q", rows: 2, placeholder: "想問什麼？例如：為什麼這裡要用兩層中括號", "aria-label": "問助教" });
-  const send = h("button.btn.pri", { type: "submit" }, "送出"), foot = h("p.mut.small");
+  const send = h("button.btn.pri", { type: "submit" }, "送出"), foot = h("p.mut.small", { style: "flex:1;min-width:0" });
   const chips = h("div.chips", (ctx.chips || ["給我一個提示", "解釋這個錯誤訊息", "我的寫法可以怎麼改進", "這在實際工作會怎麼用"]).map((c) => h("button", { type: "button", onclick: () => put(c) }, c)));
   const prompt = (q) => `${RULES(ctx.lang)}\n\n${ctx.facts()}\n\n學生的問題：${q}`;
   async function put(q) {
@@ -50,7 +50,7 @@ export function tutor(ctx, first) {
     }
     ctl = null; send.textContent = "送出"; send.classList.add("pri");
   }
-  const form = h("form", { onsubmit: (e) => { e.preventDefault(); ctl ? ctl.abort() : put(box.value); } }, box, h("div.row", foot, h("span", { style: "flex:1" }), send));
+  const form = h("form", { onsubmit: (e) => { e.preventDefault(); ctl ? ctl.abort() : put(box.value); } }, box, h("div.row", { style: "flex-wrap:nowrap" }, foot, send));
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); form.requestSubmit(); } });
   const el = h("aside.tutor", { "aria-label": "助教", "data-lang": ctx.lang }, h("header", h("h2", "助教"), h("button.mini", { type: "button", "aria-label": "關閉助教", onclick: () => shut() }, icon("x", 22))), msgs, form);
   const esc = (e) => { if (e.key === "Escape") shut(); };
@@ -58,6 +58,6 @@ export function tutor(ctx, first) {
   open = shut; addEventListener("keydown", esc);
   msgs.append(h("p.mut.small", ctx.title), chips);
   document.body.append(el); box.focus();
-  ready().then((s) => { foot.textContent = s ? "使用你自己的 Claude 額度" : ""; });
+  ready().then((s) => { foot.textContent = s ? "會送出題目、程式和執行結果，用你的 Claude 額度" : ""; });
   if (first) put(first);
 }

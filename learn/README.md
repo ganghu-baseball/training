@@ -29,7 +29,7 @@ node tools/verify_browser.mjs templates  # 實作室的 20 個範本
 node tools/e2e.mjs                     # 像學習者一樣操作整個平台
 ```
 
-檢查工具需要 Playwright 和 Chromium。電腦上有 Python 3.14 的話，`fetch_engines.mjs` 會先編譯好 Python 套件，載入快三倍；用 `PY314=路徑` 指定位置。
+檢查工具需要 Playwright 和 Chromium。電腦上有 Python 3.14 的話，`fetch_engines.mjs` 會先編譯好 Python 套件，載入快很多；用 `PY314=路徑` 指定位置。
 
 沒有 `engine/` 資料夾時，網頁會改向 jsDelivr 和 repo.r-wasm.org 下載引擎，功能一樣，所以 GitHub Pages 上不需要放。
 
@@ -39,6 +39,6 @@ node tools/e2e.mjs                     # 像學習者一樣操作整個平台
 
 ## 資料來源與授權
 
-- 大聯盟年度成績：[Lahman Baseball Database](https://sabr.org/lahman-database/)（1871–2025），經 R 套件 Lahman 14.0-0（GPL）整理
+- 大聯盟年度成績：[Lahman Baseball Database](https://sabr.org/lahman-database/)（1871–2025，Sean Lahman，CC BY-SA 3.0），經 R 套件 Lahman 14.0-0 整理；`mlb_`、`tw_` 檔案採用同樣的授權
 - `sim_` 開頭的逐球、逐打席、盜壘和測驗資料由 `tools/build_sim.py` 產生，球隊和人物都是虛構；欄位格式參考[野球革命公開資料](https://github.com/rebas-tw/rebas.tw-open-data)（ODC-By）
-- Pyodide（MPL-2.0）、webR（MIT）、R（GPL）、CodeMirror（MIT）、Noto Sans TC（SIL OFL）。各套件的授權檔都保留在原本的位置
+- Pyodide（MPL-2.0）、webR 與 R 的執行檔（GPL-3，全文在 `engine/r/LICENSE.md`）、CodeMirror（MIT）、Noto Sans TC（SIL OFL）。各套件的授權檔都保留在原本的位置
