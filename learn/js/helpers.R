@@ -65,7 +65,7 @@ local({
   table_html <- function(d) {
     g <- if (inherits(d, "grouped_df")) setdiff(names(attr(d, "groups")), ".rows") else NULL
     n <- nrow(d); at <- if (n > 16) c(1:8, (n - 7):n) else seq_len(n)
-    rn <- attr(d, "row.names"); rn <- if (is.character(rn)) rn[at] else at
+    rn <- attr(d, "row.names")[at]
     cols <- as.list(d)[seq_len(min(ncol(d), 40))]
     num <- vapply(cols, function(x) is.numeric(x) && !inherits(x, c("Date", "POSIXct", "factor")), NA)
     txt <- lapply(cols, function(x) { v <- cell_text(x[at]); ifelse(is.na(v), "<i class=\"na\">NA</i>", html(v)) })
@@ -89,11 +89,13 @@ local({
       code <- gsub("(\"[^\"]*\"|'[^']*'|#.*)", "", ln)
       hit <- names(CJK)[vapply(names(CJK), grepl, NA, x = code, fixed = TRUE)]
       if (length(hit)) return(sprintf("這一行有全形符號「%s」。程式只認得半形的 %s，把輸入法切到英文再打一次。", hit[1], CJK[[hit[1]]]))
+      if (has("pipe operator requires a function call")) return(if (grepl("^\\s*\\.\\.\\.", code)) "程式裡還有 ... 沒有換掉，把它改成你的答案。" else "|> 的後面要接函式，而且要有括號，例如 |> head()。")
       if (has("unexpected end of input")) return("程式沒寫完：有括號或引號只開沒關，或最後一行以 |>、+、逗號結尾。")
       if (has("INCOMPLETE_STRING")) return("文字的引號只有開頭沒有結尾，補上另一個引號。")
       if (has("unexpected '\\)'|unexpected '\\}'|unexpected '\\]'")) return("右括號多了一個，或前面少了東西，例如逗號後面忘了寫內容。")
       if (has("unexpected ','")) return("逗號出現在不該有的地方，常見原因是前面的括號已經關起來了。")
       if (has("unexpected '='")) return("這裡不能用 =。想比較有沒有相等要用 ==；想存東西用 <-。")
+      if (has("<text>:[0-9]+:[1-9]: unexpected (symbol|numeric constant|string constant)") && !is.na(line) && line > 1) return("問題通常在上一行：少了右括號、逗號，或那一行還沒寫完。")
       if (has("unexpected (symbol|numeric constant|string constant)")) return("兩個東西中間少了逗號或運算符號，或兩句程式寫在同一行。")
       if (has("unexpected '\\+'|unexpected '\\|>'|unexpected SPECIAL|unexpected 'PIPE'")) return("+、|>、%>% 不能放在一行的開頭，要放在上一行的最後面。")
       if (has("unexpected 'else'")) return("else 要跟前一個 } 寫在同一行：} else {。")
@@ -112,6 +114,7 @@ local({
       x <- pick("object .([^'’]+). not found")
       k <- near(x, c(ls(env), all_cols(env)))
       if (!is.null(k) && k != x) return(sprintf("R 不認得「%s」。最像的名字是 %s，大小寫也要一模一樣。", x, k))
+      if (x %in% all_cols(env) && grepl("\\bfilter\\(", src) && !"package:dplyr" %in% search()) return("忘了先寫 library(dplyr)。R 自己也有一個 filter()，做的是別的事，所以才會說找不到欄位。")
       if (x %in% all_cols(env)) return(sprintf("「%s」是資料表裡的欄位，要用 資料表$%s，或放在 filter()、mutate() 這類函式裡面。", x, x))
       return(sprintf("R 不認得「%s」這個名字。如果它是文字，要加引號；如果是變數，要先用 <- 存過才能用。", x))
     }
@@ -152,6 +155,7 @@ local({
     ex <- tryCatch(parse(text = src, keep.source = TRUE, encoding = "UTF-8"), error = function(e) e)
     if (inherits(ex, "error")) {
       m <- conditionMessage(ex); at <- regmatches(m, regexec("<text>:([0-9]+):[0-9]+: ([^\n]*)", m))[[1]]
+      if (!length(at)) { q <- regmatches(m, regexec("^(.*) \\(<text>:([0-9]+):[0-9]+\\)", m))[[1]]; if (length(q)) at <- c("", q[3], q[2]) }
       ln <- if (length(at)) min(as.integer(at[2]), length(strsplit(src, "\n", fixed = TRUE)[[1]])) else NA
       code <- if (is.na(ln)) "" else trimws(strsplit(src, "\n", fixed = TRUE)[[1]][ln])
       tx <- if (length(at)) paste0("Error: ", at[3]) else m
