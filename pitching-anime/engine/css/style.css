@@ -1,0 +1,52 @@
+/* 投球原理動畫｜運動動畫風：明亮球場、白底卡片、深藍字、橘色重點 */
+:root { --navy: #1f2a3c; --navy2: #2c3444; --or: #f47a22; --or-d: #c85d12; --or-l: #ff9a4d; --yellow: #ffd23f; --cream: #fff8ea; --red: #e5484d; --green: #2f9e6b; --blue: #2f7fd6; --muted: #6b7a90; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #8cc4ee; }
+body { font-family: 'Noto Sans TC', sans-serif; color: var(--navy); -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; }
+#gl { position: absolute; inset: 0; } #gl canvas { display: block; }
+#ov { position: absolute; inset: 0; pointer-events: none; }
+.scene { position: absolute; inset: 0; display: none; } .scene.on { display: block; }
+.abs { position: absolute; }
+.num { font-family: 'Barlow Condensed', 'Noto Sans TC', sans-serif; font-weight: 700; }
+#curtain { position: absolute; inset: 0; background: #fff8ea; opacity: 0; }
+/* 字幕 */
+#subs { position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: center; }
+#subs .sub { max-width: 1600px; padding: 10px 36px 13px; border-radius: 14px; background: rgba(24, 33, 52, 0.82); color: #fff; font-size: 45px; font-weight: 700; line-height: 1.36; letter-spacing: 1.5px; text-align: center; }
+#subs .sub em { font-style: normal; color: var(--yellow); }
+/* 卡片 */
+.card { position: absolute; background: rgba(255, 255, 255, 0.95); border-radius: 22px; padding: 30px 38px 34px 44px; box-shadow: 0 14px 0 rgba(31, 42, 60, 0.16), 0 0 0 4px var(--navy); }
+.card::before { content: ''; position: absolute; left: 0; top: 26px; bottom: 26px; width: 12px; background: var(--or); border-radius: 0 8px 8px 0; }
+.card h3 { font-size: 50px; font-weight: 900; line-height: 1.22; letter-spacing: 1px; margin-bottom: 16px; }
+.card h3 small { display: block; font-size: 26px; font-weight: 900; color: var(--or); letter-spacing: 5px; margin-bottom: 4px; }
+.card .items { display: flex; flex-direction: column; gap: 16px; }
+.item { display: flex; align-items: flex-start; gap: 16px; font-size: 37px; font-weight: 700; line-height: 1.32; }
+.item .ic { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 32px; font-weight: 900; background: var(--navy); color: #fff; }
+.item .ic.ok { background: var(--green); } .item .ic.no { background: var(--red); } .item .ic.or { background: var(--or); }
+.item .ic.n { font-family: 'Barlow Condensed', sans-serif; font-size: 38px; background: var(--or); }
+.item small { display: block; font-size: 27px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.item b, .card b { color: var(--or-d); }
+/* 3D 標籤 */
+.tag { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; padding: 8px 20px 10px; border-radius: 999px; background: #fff; color: var(--navy); font-size: 33px; font-weight: 900; box-shadow: 0 0 0 4px var(--navy), 0 7px 0 rgba(31, 42, 60, 0.18); letter-spacing: 1px; }
+.tag.or { background: var(--or); color: #fff; } .tag.red { background: var(--red); color: #fff; } .tag.green { background: var(--green); color: #fff; } .tag.navy { background: var(--navy); color: #fff; box-shadow: 0 0 0 4px #fff, 0 7px 0 rgba(31, 42, 60, 0.18); }
+.tag small { font-size: 24px; font-weight: 700; opacity: 0.8; margin-left: 8px; }
+/* 大字（關鍵詞） */
+.big { position: absolute; transform: translate(-50%, -50%) skewX(-8deg); white-space: nowrap; font-weight: 900; font-style: italic; letter-spacing: 3px; color: #fff; -webkit-text-stroke: 14px var(--navy); paint-order: stroke fill; text-shadow: 0 10px 0 rgba(31, 42, 60, 0.25); }
+.big.or { color: var(--yellow); } .big .num { font-size: 1.25em; }
+/* 章節卡、片頭 */
+.band { position: absolute; left: -60px; right: -60px; background: var(--or); transform: rotate(-3deg); box-shadow: 0 0 0 10px #fff, 0 0 0 16px var(--navy), 0 30px 0 rgba(31, 42, 60, 0.18); display: flex; align-items: center; justify-content: center; gap: 44px; color: #fff; }
+.band .no { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 220px; line-height: 0.9; letter-spacing: -4px; font-style: italic; -webkit-text-stroke: 10px var(--navy); paint-order: stroke fill; }
+.band .tt { font-size: 92px; font-weight: 900; line-height: 1.16; letter-spacing: 4px; -webkit-text-stroke: 10px var(--navy); paint-order: stroke fill; }
+.band .tt small { display: block; font-size: 36px; letter-spacing: 12px; -webkit-text-stroke: 7px var(--navy); margin-bottom: 4px; color: var(--yellow); }
+.chip { position: absolute; padding: 8px 22px 10px; border-radius: 12px; background: var(--navy); color: #fff; font-size: 30px; font-weight: 900; letter-spacing: 3px; }
+.chip.or { background: var(--or); } .chip.red { background: var(--red); } .chip.green { background: var(--green); }
+.chip .num { font-size: 36px; letter-spacing: 1px; }
+/* 分割畫面的框線與標題 */
+.vframe { position: absolute; border: 6px solid var(--navy); border-radius: 18px; box-shadow: 0 10px 0 rgba(31, 42, 60, 0.16); }
+.vcap { position: absolute; transform: translateX(-50%); white-space: nowrap; padding: 8px 26px 10px; border-radius: 14px; font-size: 38px; font-weight: 900; color: #fff; background: var(--navy); letter-spacing: 2px; }
+.vcap.ok { background: var(--green); } .vcap.no { background: var(--red); }
+/* 階段條 */
+.phase { position: absolute; height: 74px; background: rgba(255, 255, 255, 0.95); border-radius: 18px; box-shadow: 0 0 0 4px var(--navy), 0 9px 0 rgba(31, 42, 60, 0.16); }
+.phase .seg { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-size: 28px; font-weight: 900; color: var(--muted); border-right: 3px solid rgba(31, 42, 60, 0.15); white-space: nowrap; }
+.phase .seg.on { color: #fff; background: var(--or); } .phase .seg:first-child { border-radius: 18px 0 0 18px; } .phase .seg:last-child { border-radius: 0 18px 18px 0; border-right: 0; }
+.phase .cur { position: absolute; top: -12px; bottom: -12px; width: 8px; margin-left: -4px; background: var(--navy); border-radius: 4px; }

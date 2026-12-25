@@ -28,7 +28,7 @@ if (args.first) { const pri = args.first.split(',').map(Number); todo.sort((a, b
 console.log(`${nFrames} frames, ${chunks.length} chunks, ${todo.length} to render`);
 
 const srv = await serve(path.resolve('.'), port);
-const chrome = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+const chrome = '/opt/pw-browsers/chromium';
 const t0 = Date.now();
 let doneFrames = chunks.filter(c => fs.existsSync(c.file + '.done')).reduce((s, c) => s + (c.f1 - c.f0), 0);
 const done0 = doneFrames;

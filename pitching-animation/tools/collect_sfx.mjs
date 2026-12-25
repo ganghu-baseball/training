@@ -5,7 +5,7 @@ import { serve } from './serve.mjs';
 import fs from 'fs';
 const fps = +(process.argv[2] || 30);
 const srv = await serve(process.cwd(), 8797);
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 page.on('pageerror', e => console.log('PAGEERR', e.message));
 await page.goto('http://localhost:8797/engine/index.html');

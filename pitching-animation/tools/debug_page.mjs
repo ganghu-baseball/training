@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { serve } from './serve.mjs';
 import path from 'path';
 const srv = await serve(path.resolve('.'), 8799);
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 page.on('console', m => console.log('CONSOLE', m.type(), m.text().slice(0, 300)));
 page.on('pageerror', e => console.log('PAGEERR', e.message, e.stack?.slice(0, 500)));

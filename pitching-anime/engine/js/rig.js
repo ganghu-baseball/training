@@ -1,0 +1,224 @@
+// 骨架解算（比例取自蒙皮模型 Y Bot，1.80 m）
+// 座標：Y 向上、+X 朝本壘、+Z 為投手右手側（三壘側）
+// yaw：0 = 面向本壘，-90 = 面向三壘（右投固定式準備姿勢）
+import * as THREE from 'three';
+
+const DEG = Math.PI / 180;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const Y_UP = V(0, 1, 0);
+
+// 關節量測值（公尺）。軀幹各段 = [往前, 往上]；鎖骨與肩關節 = [往前, 往上, 往外]
+export const DIM = {
+  hipHalf: 0.0821, thigh: 0.4437, shank: 0.4443, ankleH: 0.0844,
+  ballFwd: 0.1071, heelBack: 0.060, toeLen: 0.0928,
+  upperArm: 0.2784, foreArm: 0.2833,
+  hipsOff: [0.016, 0.0675], spine: [0.0013, 0.1018], spine1: [-0.0100, 0.1008], spine2: [-0.0137, 0.0910],
+  clav: [-0.0263, 0.1095, 0.0457], armOff: [-0.0223, -0.0053, 0.1059],
+  neck: [-0.0252, 0.1667], headJ: [0.0169, 0.0962], headC: [0.02, 0.095],
+  shHalf: 0.1516, shDrop: 0.04,
+};
+
+export function quatYZX(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YZX')); }
+function rotAround(v, axis, ang) { return v.clone().applyAxisAngle(axis, ang); }
+const off2 = (o, q) => V(o[0], o[1], 0).applyQuaternion(q);
+
+// 由姿勢參數求出所有關節位置與各段朝向
+export function solveSkeleton(p) {
+  const S = {};
+  // 骨盆：yaw 繞世界 Y；tilt 前傾；roll 向手套側（左）側傾為正
+  const qP = quatYZX(-(p.pel.roll || 0) * DEG, p.pel.yaw * DEG, -(p.pel.tilt || 0) * DEG);
+  // spin：繞骨盆自己的脊椎軸轉（身體前傾成 T 字時，骨盆「打開／關起來」用）
+  if (p.pel.spin) qP.multiply(new THREE.Quaternion().setFromAxisAngle(Y_UP, p.pel.spin * DEG));
+  const P0 = V(p.pel.x, p.pel.y, p.pel.z);          // 兩個髖關節的中點
+  // 軀幹相對骨盆的扭轉／前屈／側彎，分給腰椎、下胸椎、上胸椎三段
+  const tw = (p.tr.twist || 0) * DEG, fl = (p.tr.flex || 0) * DEG, bd = (p.tr.bend || 0) * DEG;
+  const q1 = qP.clone().multiply(quatYZX(-bd * 0.35, tw * 0.15, -fl * 0.40));
+  const q2 = q1.clone().multiply(quatYZX(-bd * 0.35, tw * 0.35, -fl * 0.35));
+  const qC = q2.clone().multiply(quatYZX(-bd * 0.30, tw * 0.50, -fl * 0.25));
+  const hips = P0.clone().add(off2(DIM.hipsOff, qP));
+  const P1 = hips.clone().add(off2(DIM.spine, qP));
+  const P2 = P1.clone().add(off2(DIM.spine1, q1));
+  const Pc = P2.clone().add(off2(DIM.spine2, q2));     // 胸椎最上面一節（Spine2）
+  // P3：兩肩連線中點再往上 shDrop（手的目標位置都以這裡為原點）
+  const shMid = Pc.clone().add(V(DIM.clav[0] + DIM.armOff[0], DIM.clav[1] + DIM.armOff[1], 0).applyQuaternion(qC));
+  const P3 = shMid.clone().add(V(0, DIM.shDrop, 0).applyQuaternion(qC));
+  S.qP = qP; S.q1 = q1; S.q2 = q2; S.qL = q1; S.qC = qC; S.P0 = P0; S.hips = hips; S.P1 = P1; S.P2 = P2; S.Pc = Pc; S.P3 = P3;
+  const F = V(1, 0, 0).applyQuaternion(qC), U = V(0, 1, 0).applyQuaternion(qC), R = V(0, 0, 1).applyQuaternion(qC);
+  S.F = F; S.U = U; S.R = R;
+  S.pF = V(1, 0, 0).applyQuaternion(qP); S.pR = V(0, 0, 1).applyQuaternion(qP); S.pU = V(0, 1, 0).applyQuaternion(qP);
+
+  // ── 手臂（胸廓座標系內的角度）──
+  S.rArm = solveArm(p.ra, +1, S);
+  S.lArm = solveArm(p.la, -1, S);
+
+  // ── 雙腳 ──
+  const hipR = P0.clone().add(V(0, 0, DIM.hipHalf).applyQuaternion(qP));
+  const hipL = P0.clone().add(V(0, 0, -DIM.hipHalf).applyQuaternion(qP));
+  const ground = p.ground || (() => 0);
+  S.rLeg = solveLeg(hipR, p.rf, p.rk || {}, ground);
+  S.lLeg = solveLeg(hipL, p.lf, p.lk || {}, ground);
+
+  // ── 頸與頭：看向目標（本壘好球帶），轉動角度有生理限制 ──
+  const N1 = Pc.clone().add(off2(DIM.neck, qC));       // 頸根
+  S.N0 = P3; S.N1 = N1;
+  let qH;
+  if (p.head && p.head.rel) {
+    // 頭跟著胸口（躺下、身體前傾時用）：只在胸口座標系內加上偏轉
+    qH = qC.clone().multiply(quatYZX(0, (p.head.yawOff || 0) * DEG, (p.head.pitchOff || 0) * DEG));
+  } else {
+    let look = p.head && p.head.look ? V(...p.head.look) : V(18.4, 0.9, 0);
+    if (p.head && p.head.lookChest) look = P3.clone().add(V(F.x, 0, F.z).normalize().multiplyScalar(5)).setY(P3.y + 0.05);
+    const d = look.clone().sub(N1).normalize();
+    const chestYaw = Math.atan2(-F.z, F.x);
+    let yaw = Math.atan2(-d.z, d.x);
+    let rel = wrapPi(yaw - chestYaw);
+    const lim = ((p.head && p.head.lim) || 85) * DEG;
+    rel = Math.max(-lim, Math.min(lim, rel));
+    yaw = chestYaw + rel + ((p.head && p.head.yawOff) || 0) * DEG;
+    const pitch = Math.max(-35 * DEG, Math.min(30 * DEG, Math.asin(d.y) + ((p.head && p.head.pitchOff) || 0) * DEG));
+    const tilt = (U.z * Math.cos(yaw) + U.x * Math.sin(yaw)) * 0.45; // 跟著軀幹側傾一部分
+    qH = quatYZX(tilt, yaw, pitch);
+  }
+  S.qH = qH;
+  S.qN = qC.clone().slerp(qH, 0.45);
+  S.headJ = N1.clone().add(off2(DIM.headJ, S.qN));
+  S.head = S.headJ.clone().add(off2(DIM.headC, qH));
+  return S;
+}
+
+function wrapPi(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+
+// 肩胛帶：手臂往後拉時後收、往前伸時前引、舉高時上提（以鎖骨轉動表現）
+function clavicle(a, side, S) {
+  const hzw = a.hz < -135 ? a.hz + 360 : a.hz;
+  const retr = Math.max(-1, Math.min(1.25, -hzw / 45));
+  const elev = Math.max(0, Math.min(1, (a.abd - 80) / 70));
+  const ay = -side * (retr > 0 ? retr * 15 : retr * 13) * DEG;
+  const ax = -side * (elev * 13 + (a.shrug || 0)) * DEG;
+  const q = S.qC.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(ax, ay, 0, 'YXZ')));
+  const head = S.Pc.clone().add(V(DIM.clav[0], DIM.clav[1], side * DIM.clav[2]).applyQuaternion(S.qC));
+  const sh = head.clone().add(V(DIM.armOff[0], DIM.armOff[1], side * DIM.armOff[2]).applyQuaternion(q));
+  return { q, head, sh };
+}
+
+function solveArm(a, side, S) {
+  const { F, U, R } = S;
+  const abd = a.abd * DEG, hz = a.hz * DEG, er = a.er * DEG, ef = a.ef * DEG;
+  const Rs = R.clone().multiplyScalar(side);
+  const cl = clavicle(a, side, S);
+  const sh = cl.sh;
+  const lat = Rs.clone().multiplyScalar(Math.cos(hz)).add(F.clone().multiplyScalar(Math.sin(hz)));
+  const h = U.clone().multiplyScalar(-Math.cos(abd)).add(lat.clone().multiplyScalar(Math.sin(abd))).normalize();
+  const p0 = F.clone().multiplyScalar(Math.cos(hz)).sub(Rs.clone().multiplyScalar(Math.sin(hz))).normalize();
+  const hx = h.clone().cross(p0);
+  const p = p0.clone().multiplyScalar(Math.cos(er)).add(hx.multiplyScalar(side * Math.sin(er))).normalize();
+  const elbow = sh.clone().add(h.clone().multiplyScalar(DIM.upperArm));
+  const f = h.clone().multiplyScalar(Math.cos(ef)).add(p.clone().multiplyScalar(Math.sin(ef))).normalize();
+  const wrist = elbow.clone().add(f.clone().multiplyScalar(DIM.foreArm));
+  // 前臂「正面」方向（沒有旋前時）：肘關節是鉸鏈，跟著屈曲角度轉
+  const front = p.clone().multiplyScalar(Math.cos(ef)).sub(h.clone().multiplyScalar(Math.sin(ef))).normalize();
+  // 掌心方向：p×h（右手）/ h×p（左手），再依前臂旋前角度繞前臂轉
+  let n0 = side > 0 ? p.clone().cross(h) : h.clone().cross(p);
+  n0.sub(f.clone().multiplyScalar(n0.dot(f))).normalize();
+  const n = rotAround(n0, f, side * (a.pro || 0) * DEG);
+  // 手腕屈伸
+  const wf = (a.wf || 0) * DEG;
+  const hd = f.clone().multiplyScalar(Math.cos(wf)).add(n.clone().multiplyScalar(-Math.sin(wf))).normalize();
+  const n2 = n.clone().multiplyScalar(Math.cos(wf)).add(f.clone().multiplyScalar(Math.sin(wf))).normalize();
+  const hand = wrist.clone().add(hd.clone().multiplyScalar(0.075)).add(n2.clone().multiplyScalar(0.012));
+  const ball = wrist.clone().add(hd.clone().multiplyScalar(0.105)).add(n2.clone().multiplyScalar(0.040));
+  return { sh, elbow, wrist, hand, ball, h, f, hd, n: n2, nf: n, p, front, clavQ: cl.q, clavHead: cl.head, side };
+}
+
+// 由目標位置反求手臂角度（用在雙手抱球、握水袋等姿勢）
+export function armAnglesFromTarget(S, side, target, pole) {
+  // 肩關節位置會跟著手臂角度（肩胛帶）移動：先用中立位置求一次，再代回去修正兩次
+  let ang = armAnglesFrom(S, side, target, pole, null);
+  for (let i = 0; i < 2; i++) ang = armAnglesFrom(S, side, target, pole, clavicle(ang, side, S).sh);
+  return ang;
+}
+function armAnglesFrom(S, side, target, pole, sh0) {
+  const { F, U, R, P3, qC } = S;
+  const Rs = R.clone().multiplyScalar(side);
+  const sh = sh0 || S.Pc.clone().add(V(DIM.clav[0] + DIM.armOff[0], DIM.clav[1] + DIM.armOff[1], side * (DIM.clav[2] + DIM.armOff[2])).applyQuaternion(qC));
+  const L1 = DIM.upperArm, L2 = DIM.foreArm;
+  const toT = target.clone().sub(sh);
+  let d = toT.length();
+  const dn = toT.clone().normalize();
+  d = Math.min(d, L1 + L2 - 1e-4);
+  d = Math.max(d, Math.abs(L1 - L2) + 0.02);
+  const aa = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, L1 * L1 - aa * aa));
+  const pp = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))).normalize();
+  const elbow = sh.clone().add(dn.clone().multiplyScalar(aa)).add(pp.multiplyScalar(hh));
+  const wrist = sh.clone().add(dn.clone().multiplyScalar(d));
+  const h = elbow.clone().sub(sh).normalize();
+  const f = wrist.clone().sub(elbow).normalize();
+  const abd = Math.acos(Math.max(-1, Math.min(1, -h.dot(U))));
+  const hz = Math.atan2(h.dot(F), h.dot(Rs));
+  const ef = Math.acos(Math.max(-1, Math.min(1, h.dot(f))));
+  const p0 = F.clone().multiplyScalar(Math.cos(hz)).sub(Rs.clone().multiplyScalar(Math.sin(hz))).normalize();
+  let pvec = f.clone().sub(h.clone().multiplyScalar(f.dot(h)));
+  let er = 0;
+  if (pvec.length() > 1e-4) {
+    pvec.normalize();
+    const hx = h.clone().cross(p0).multiplyScalar(side);
+    er = Math.atan2(pvec.dot(hx), pvec.dot(p0));
+  }
+  return { abd: abd / DEG, hz: hz / DEG, er: er / DEG, ef: ef / DEG };
+}
+
+function solveLeg(hip, f, k, ground) {
+  const yaw = (f.yaw || 0) * DEG;
+  let pitch = (f.pitch || 0) * DEG;
+  const fw0 = V(Math.cos(yaw), 0, -Math.sin(yaw));
+  const gy = ground(f.x, f.z);
+  const ball = V(f.x, (f.y || 0) + gy, f.z);
+  const ankleAt = pc => ball.clone().add(fw0.clone().multiplyScalar(-DIM.ballFwd * Math.cos(pc) + DIM.ankleH * Math.sin(pc))).add(V(0, DIM.ballFwd * Math.sin(pc) + DIM.ankleH * Math.cos(pc), 0));
+  // 腿打直還搆不到腳踝時，先把腳跟墊起來（繞前腳掌轉），讓小腿和鞋子不會分開
+  // 差 2.5 cm 以內交給下面的微幅拉長（看不出來），超過才墊腳跟，兩者銜接連續、不會跳動
+  const Lmax = DIM.thigh + DIM.shank + 0.025;
+  if (ankleAt(pitch).distanceTo(hip) > Lmax) {
+    // 找腳跟墊多高時腳踝最靠近髖部；搆得到就二分法找剛好搆到的角度，搆不到就停在最近的角度
+    let best = pitch, bestD = 1e9;
+    for (let i = 0; i <= 40; i++) { const pc = pitch + i * 2 * DEG, dd = ankleAt(pc).distanceTo(hip); if (dd < bestD) { bestD = dd; best = pc; } }
+    if (bestD <= Lmax) {
+      let lo = pitch, hi = best;
+      for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (ankleAt(mid).distanceTo(hip) > Lmax) lo = mid; else hi = mid; }
+      pitch = hi;
+    } else pitch = best;
+  }
+  const fw = fw0.clone().multiplyScalar(Math.cos(pitch)).add(V(0, -Math.sin(pitch), 0));
+  const up = V(0, Math.cos(pitch), 0).add(fw0.clone().multiplyScalar(Math.sin(pitch)));
+  let ankle = ball.clone().sub(fw.clone().multiplyScalar(DIM.ballFwd)).add(up.clone().multiplyScalar(DIM.ankleH));
+  // 膝蓋方向：腳尖方向 + 內外角度（kneeYaw>0 表示膝蓋往身體內側倒）
+  const kyaw = (k.yaw || 0) * DEG, kup = (k.up || 0) * DEG;
+  let horiz = rotAround(fw0, Y_UP, kyaw);
+  let pole = horiz.clone().multiplyScalar(Math.cos(kup)).add(V(0, Math.sin(kup), 0)).normalize();
+  if (k.pole) pole = V(...k.pole).normalize();
+  let L1 = DIM.thigh, L2 = DIM.shank;
+  const toA = ankle.clone().sub(hip);
+  let d = toA.length();
+  const dn = toA.clone().normalize();
+  let reach = true;
+  // 只差一點點（< 3.5 cm）時把腿微微拉長，腳踝仍接在鞋子上；差太多才真的搆不到
+  const over = d - (L1 + L2 - 1e-4);
+  if (over > 0 && over < 0.035) { const sc = (d + 1e-4) / (L1 + L2); L1 *= sc; L2 *= sc; }
+  else if (over > 0) { d = L1 + L2 - 1e-4; reach = false; }
+  d = Math.max(d, 0.12);
+  const aa = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+  const hh = Math.sqrt(Math.max(0, L1 * L1 - aa * aa));
+  const pp = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))).normalize();
+  const knee = hip.clone().add(dn.clone().multiplyScalar(aa)).add(pp.multiplyScalar(hh));
+  if (!reach) ankle = hip.clone().add(dn.clone().multiplyScalar(d));
+  // 腳趾：著地時平貼地面
+  const grounded = Math.max(0, Math.min(1, 1 - ((f.y || 0) - 0.004) / 0.03));
+  const gToe = ground(f.x + fw0.x * DIM.toeLen, f.z + fw0.z * DIM.toeLen);
+  const twG = fw0.clone().multiplyScalar(DIM.toeLen).add(V(0, gToe - gy, 0)).normalize();
+  const tw = fw.clone().lerp(twG, grounded).normalize();
+  const toe = ball.clone().add(tw.clone().multiplyScalar(DIM.toeLen));
+  const heel = ball.clone().sub(fw.clone().multiplyScalar(DIM.ballFwd + DIM.heelBack)).add(up.clone().multiplyScalar(0.012));
+  const kneeAng = Math.acos(Math.max(-1, Math.min(1, knee.clone().sub(hip).normalize().dot(ankle.clone().sub(knee).normalize())))) / DEG;
+  return { hip, knee, ankle, ball, toe, heel, fw, up, fw0, tw, reach, kneeAng, pole };
+}
+
