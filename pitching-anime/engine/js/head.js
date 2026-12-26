@@ -1,7 +1,7 @@
 // 動漫風的頭：頭型、臉（表情畫在貼圖上）、耳朵、頭髮、球帽
 // 區域座標：公尺，+Z 朝前、+X 是角色的左邊，原點在頭骨底部的關節
 import * as THREE from 'three';
-import { toonify, toonMat, addOutline } from './toon.js';
+import { toonify, toonMat, addOutline, outlineMaterial } from './toon.js';
 
 const lerp = (a, b, s) => a + (b - a) * s;
 const sm = (a, b, x) => { const s = Math.min(1, Math.max(0, (x - a) / (b - a))); return s * s * (3 - 2 * s); };
@@ -27,7 +27,10 @@ function profile(y) {
 // 頭型表面上的一點：a = 0 是正前方、π/2 是角色左側；inflate = 往外加厚
 export function skullPoint(y, a, inflate = 0, out = new THREE.Vector3()) {
   const [wx, zf, zb] = profile(y), s = Math.sin(a), c = Math.cos(a);
-  return out.set((wx + inflate) * s, y, ZC + ((c >= 0 ? zf : zb) + inflate) * c);
+  // 鼻子：正前方一個小小的隆起（側臉才有輪廓）；只加在皮膚那一層
+  let nose = 0;
+  if (inflate === 0 && c > 0.9) { const da = Math.atan2(s, c) / 0.15, dy = (y - 0.056) / (y > 0.056 ? 0.024 : 0.012); nose = 0.0125 * Math.exp(-da * da) * Math.exp(-dy * dy); }
+  return out.set((wx + inflate) * s, y, ZC + ((c >= 0 ? zf : zb) + inflate + nose) * c);
 }
 // 由 (列, 欄) 函式做出平滑曲面；closed：欄方向首尾相接
 function loft(rows, cols, fn, closed = true) {
@@ -157,8 +160,17 @@ export function buildHead(pal, opts = {}) {
           vec4 k = texture2D(faceTex, uv); diffuseColor.rgb = mix(diffuseColor.rgb, k.rgb, k.a); } }`);
   };
   skin.customProgramCacheKey = () => 'face';
-  const skull = loft(40, 56, (u, v, out) => skullPoint(lerp(-0.012, Y_TOP, Math.pow(u, 0.9)), v * Math.PI * 2, 0, out));
-  mesh(skull, skin);
+  const skull = loft(84, 144, (u, v, out) => { const a = v * Math.PI * 2 - Math.PI, a2 = a - 0.45 * Math.sin(a) ; return skullPoint(lerp(-0.012, Y_TOP, Math.pow(u, 0.9)), a2 + Math.PI, 0, out); });
+  { // 頭型的描邊：下巴底面和後頸那一圈藏在脖子裡，不畫（不然會在脖子上露出小黑線）
+    const m = mesh(skull, skin, false);
+    if (opts.outline !== false) {
+      const og = skull.clone(), P = og.attributes.position, I = og.index, keep = [];
+      const hid = i => P.getY(i) < 0.018 && P.getZ(i) < 0.062;
+      for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(hid(a) && hid(b) && hid(c))) keep.push(a, b, c); }
+      og.setIndex(keep);
+      const o = new THREE.Mesh(og, outlineMaterial(pal.line, 1)); o.renderOrder = -1; m.add(o);
+    }
+  }
   // 耳朵
   const earG = new THREE.SphereGeometry(1, 18, 14);
   for (const s of [-1, 1]) { const e = mesh(earG, skin); e.position.set(s * 0.0985, 0.078, -0.004); e.scale.set(0.011, 0.027, 0.018); e.rotation.set(0, s * -0.35, s * -0.12); }

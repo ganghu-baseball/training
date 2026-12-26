@@ -123,6 +123,21 @@ function makeWeights(pos, src, filter) {
   return { SI, SW };
 }
 
+// 脖子：頭轉向本壘時（相對胸口轉將近 90°），讓扭轉沿著整段脖子平均分散，不要擠在下巴底下形成皺摺
+function neckWeights(pos, w, bn) {
+  const n = pos.length / 3, m = new Map();
+  for (let v = 0; v < n; v++) {
+    const x = pos[v * 3], y = pos[v * 3 + 1], k = sm(1.455, 1.50, y) * (1 - sm(0.075, 0.115, Math.abs(x)));
+    if (k <= 0) continue;
+    m.clear();
+    for (let j = 0; j < 4; j++) if (w.SW[v * 4 + j] > 0) m.set(w.SI[v * 4 + j], (m.get(w.SI[v * 4 + j]) || 0) + w.SW[v * 4 + j] * (1 - k));
+    const a = sm(1.46, 1.54, y), h = 0.42 * sm(1.54, 1.60, y);      // 胸 → 頸 → 一部分跟著頭
+    for (const [b, ww] of [[bn.Spine2, (1 - a)], [bn.Neck, a * (1 - h)], [bn.Head, a * h]]) if (ww > 1e-4) m.set(b, (m.get(b) || 0) + ww * k);
+    const top = [...m.entries()].sort((p, q) => q[1] - p[1]).slice(0, 4), tot = top.reduce((s2, e) => s2 + e[1], 0) || 1;
+    for (let j = 0; j < 4; j++) { w.SI[v * 4 + j] = top[j] ? top[j][0] : 0; w.SW[v * 4 + j] = top[j] ? top[j][1] / tot : 0; }
+  }
+}
+
 // meshes：原模型的兩個蒙皮網格（權重已處理好）。回傳新的身體幾何；並把原網格裁到只剩手掌和腳
 export function buildBody(meshes) {
   const src = { P: [], I: [], W: [], count: 0 };
@@ -140,8 +155,12 @@ export function buildBody(meshes) {
     [arm(1), (x, y, z) => x > 0.10 && y > 1.25], [arm(-1), (x, y, z) => x < -0.10 && y > 1.25],
   ];
   const pos = [], idx = [], si = [], sw = [];
+  // 骨頭編號（脖子的權重要另外處理）
+  const bn = {}; meshes[0].skeleton.bones.forEach((b, i) => { bn[b.name.replace('mixamorig:', '').replace('mixamorig', '')] = i; });
+  let first = true;
   for (const [g, filter] of parts) {
     const base = pos.length / 3, w = makeWeights(g.pos, src, filter);
+    if (first) { first = false; neckWeights(g.pos, w, bn); }
     for (const p of g.pos) pos.push(p);
     for (const i of g.idx) idx.push(base + i);
     for (const v of w.SI) si.push(v); for (const v of w.SW) sw.push(v);

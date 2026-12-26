@@ -123,7 +123,7 @@ export class Hero {
       m.frustumCulled = false; m.castShadow = true; m.receiveShadow = false;
       m.material = this.matBody;
       if (opts.outline !== false) {
-        const o = new THREE.SkinnedMesh(m.geometry, outlineMaterial(this.pal.line, opts.lineWidth || 1));
+        const o = new THREE.SkinnedMesh(m.geometry, outlineMaterial(this.pal.line, opts.lineWidth || 1, 1.592));
         o.bind(m.skeleton, m.bindMatrix); o.frustumCulled = false; o.renderOrder = -1;
         m.parent.add(o); this.outlines.push(o);
       }

@@ -147,11 +147,13 @@ export function bodyMaterial(pal, opts = {}) {
 }
 
 // 描邊：把網格沿法線往外推一點、只畫背面
-export function outlineMaterial(color = '#2b1c16', width = 1) {
+export function outlineMaterial(color = '#2b1c16', width = 1, clipY = null) {
   const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   m.onBeforeCompile = sh => {
     sh.uniforms.uW = { value: width };
-    sh.vertexShader = 'uniform float uW;\n' + sh.vertexShader
+    // clipY：靜止姿勢高度超過這裡的部分不畫（身體在脖子頂端截斷，描邊也要跟著截斷，不然會在脖子上露出一小段黑線）
+    if (clipY !== null) sh.fragmentShader = 'varying float vBy;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (vBy > ${clipY.toFixed(4)}) discard;`);
+    sh.vertexShader = 'uniform float uW;\n' + (clipY !== null ? 'varying float vBy;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (clipY !== null ? ' vBy = position.y;' : ''))
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         #ifdef USE_SKINNING
           vec3 oN = normalize(objectNormal);
@@ -165,7 +167,7 @@ export function outlineMaterial(color = '#2b1c16', width = 1) {
           float ms = length(modelMatrix[0].xyz);
           transformed += oN * (wpx * uW / max(ms, 1e-5)); }`);
   };
-  m.customProgramCacheKey = () => 'outline' + width;
+  m.customProgramCacheKey = () => 'outline' + width + '_' + clipY;
   return m;
 }
 // 一般（非蒙皮）網格的描邊
