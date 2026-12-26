@@ -211,6 +211,8 @@ export function scene(cfg) {
       else ctx.setCam(evalCam(ctx, st.cam, lt, acts.map(a => a || ref[0])));
       for (const c of st.hud) if (c.update) c.update(lt, ctx, info, st);
       if (cfg.update) cfg.update(lt, ctx, info, st);
+      // 場景在自己的 update 裡才切成分割畫面時，指定了格子（view）的標記要用那一格的鏡頭再定位一次
+      if (!st.views && ctx.views && ctx.views.length) for (const c of st.hud) if (c.update && c.view !== undefined) c.update(lt, ctx, info, st);
     },
   };
 }
@@ -223,7 +225,7 @@ export const chapter = (no, title, small = 'PART') => scene({
 // 接力四棒的顏色：腳、骨盆、軀幹、手臂
 export const RELAY = [[{ legR: 1, legL: 1 }, '#ffd23f'], [{ pelvis: 1 }, '#ff9a4d'], [{ trunk: 1 }, '#58c4ff'], [{ armR: 1 }, '#ff5d73']];
 // 投影（分割畫面時指定第幾格）
-function proj(ctx, st, p, view) { return st.views && view !== undefined ? ctx.projectView(view, p) : ctx.project(p); }
+function proj(ctx, st, p, view) { return (st.views || (ctx.views && ctx.views.length)) && view !== undefined ? ctx.projectView(view, p) : ctx.project(p); }
 const vis = (c, lt, fi = 0.25, fo = 0.25) => win(lt, c._at, c._to, fi, fo);
 
 // ── 畫面元件 ──
