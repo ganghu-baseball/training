@@ -1,4 +1,4 @@
-"""單集成品輸出：1080p（HEVC，單檔 < 29.4 MB，方便傳送與上傳）有旁白版、無旁白版，另附 720p H.264 相容版、字幕、旁白稿。
+"""單集成品輸出：1080p（HEVC，單檔 < 29.4 MB，方便傳送）有旁白版、無旁白版，高畫質上傳版（H.264，原始畫質），另附 720p H.264 相容版、字幕、旁白稿。
 設定檔 content/finalize.json：{"file": "入門_EP1_投球是一場接力賽", "title": "投球原理 EP1｜投球是一場接力賽", "group": "01_入門", "chapters": [["sceneId", "章節名"], ...]}
 先算圖：node tools/render.mjs --out build/master.mp4；混音：python3 tools/mix_audio.py；再執行：python3 tools/finalize_ep.py [--skip-720]"""
 import subprocess, os, json, sys, shutil
@@ -39,6 +39,9 @@ if '--reuse-video' not in sys.argv or not os.path.exists(video):
 for audio, suffix in (('build/mix.wav', ''), ('build/music.wav', '_無旁白版')):
     out = f'{out_dir}/{NAME}{suffix}.mp4'
     run(['-i', video, '-i', audio, '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-tag:v', 'hvc1', '-c:a', 'aac', '-b:a', str(ABR_A), '-shortest', '-movflags', '+faststart', out])
+# 1b) 高畫質上傳版：直接用算圖的原始畫面（H.264 1080p，不再壓縮）配上旁白，給影音平台上傳用（檔案比較大）
+if '--skip-hq' not in sys.argv:
+    run(['-i', 'build/master.mp4', '-i', 'build/mix.wav', '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', f'{out_dir}/{NAME}_高畫質上傳版.mp4'])
 # 2) 720p H.264 相容版（有旁白）
 if '--skip-720' not in sys.argv:
     out = f'{out_dir}/{NAME}_720p相容版.mp4'
