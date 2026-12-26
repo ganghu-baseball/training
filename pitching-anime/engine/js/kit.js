@@ -210,6 +210,14 @@ export function scene(cfg) {
     },
   };
 }
+// 章節卡：背景是投手持續投球
+export const chapter = (no, title, small = 'PART') => scene({
+  actors: [{ time: { loop: { from: -1.3, to: 1.0, rate: 0.5, gap: 0.6 } } }],
+  cam: [{ at: 0, shot: 'front34', zoom: 1.25, dl: [0, 0.2, 0], to: { orbit: 18, zoom: 1.1 } }],
+  hud: [band({ at: 0.25, no, small, title })],
+});
+// 接力四棒的顏色：腳、骨盆、軀幹、手臂
+export const RELAY = [[{ legR: 1, legL: 1 }, '#ffd23f'], [{ pelvis: 1 }, '#ff9a4d'], [{ trunk: 1 }, '#58c4ff'], [{ armR: 1 }, '#ff5d73']];
 // 投影（分割畫面時指定第幾格）
 function proj(ctx, st, p, view) { return st.views && view !== undefined ? ctx.projectView(view, p) : ctx.project(p); }
 const vis = (c, lt, fi = 0.25, fo = 0.25) => win(lt, c._at, c._to, fi, fo);

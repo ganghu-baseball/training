@@ -34,8 +34,14 @@ def spoken_form(s):
     return s.translate(PUNCT)
 
 def split_sentences(s):
-    parts = re.findall(r"[^。！？]+[。！？]?", s)
-    return [p for p in (x.strip() for x in parts) if p]
+    parts = [x.strip() for x in re.findall(r"[^。！？]+[。！？]?", s)]
+    out = []
+    for p in parts:
+        if not p: continue
+        # 只剩引號或標點的片段（例如句號在引號裡面：「……。」）併回前一句
+        if out and not re.search(r"[0-9A-Za-z\u4e00-\u9fff]", p): out[-1] += p
+        else: out.append(p)
+    return out
 
 def trim(x, sr, thr=0.012, pad=0.04):
     a = np.abs(x)
