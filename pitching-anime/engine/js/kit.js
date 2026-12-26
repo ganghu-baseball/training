@@ -267,7 +267,8 @@ export function tag(o) {
       const a = vis(this, lt), A = st.live[o.a || 0];
       if (!A || a <= 0.001) { this.el.style.opacity = 0; this.ln.setAttribute('opacity', 0); this.dot.setAttribute('opacity', 0); return; }
       const p = proj(ctx, st, joint(A, o.joint), o.view), s = easeOut(clamp((lt - this._at) / 0.3, 0, 1));
-      const [x, y] = keepClear(this.el, p.x + (o.dx ?? 150) * s, p.y + (o.dy ?? -90) * s, ctx, true);
+      // pin: [x, y]：標籤固定在畫面上的位置，只有引線跟著關節走（關節動得很大時，標籤才不會蓋到人或跑出格子）
+      const [x, y] = o.pin ? o.pin : keepClear(this.el, p.x + (o.dx ?? 150) * s, p.y + (o.dy ?? -90) * s, ctx, true);
       this.el.style.opacity = a; this.el.style.left = x + 'px'; this.el.style.top = y + 'px';
       for (const [k, v] of [['x1', p.x], ['y1', p.y], ['x2', x], ['y2', y]]) this.ln.setAttribute(k, v);
       this.ln.setAttribute('opacity', a); this.dot.setAttribute('cx', p.x); this.dot.setAttribute('cy', p.y); this.dot.setAttribute('opacity', a);

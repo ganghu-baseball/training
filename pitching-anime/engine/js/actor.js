@@ -51,6 +51,7 @@ export class Actor {
     else if (kind === 'waterbag') h.grip.r = 'fist';
     else h.grip.r = o.gripR || 'open';
     h.grip.l = h.gloveOn ? 'glove' : (kind === 'medball' || kind === 'chest') ? 'hold' : kind === 'waterbag' ? 'fist' : 'open';
+    if (m.props.band) h.grip.r = h.grip.l = 'fist';      // 拉彈力帶：雙手握住握把
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);
