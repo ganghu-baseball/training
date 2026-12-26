@@ -21,8 +21,15 @@ document.getElementById('gl').appendChild(world.renderer.domElement);
 const ovRoot = document.getElementById('ov');
 const subsEl = document.getElementById('subs');
 const curtain = document.getElementById('curtain');
+const brandEl = document.getElementById('brand');
 
 const timeline = await (await fetch('../build/timeline.json', { cache: 'no-store' })).json();
+// 左上角的標誌旁：這一集的等級與集數
+try {
+  const fin = await (await fetch('../content/finalize.json', { cache: 'no-store' })).json(), b = document.getElementById('brand');
+  b.querySelector('.lv').textContent = (fin.group || '').replace(/^\d+_/, '') || '教學';
+  b.querySelector('.tt').textContent = (/EP\d+/.exec(fin.file || fin.title || '') || [''])[0];
+} catch (e) { /* 沒有設定檔就只顯示標誌 */ }
 // 線條圖示（lucide-static，ISC 授權）：先全部預載
 const ICON_NAMES = ['anchor', 'bow-arrow', 'footprints', 'hand', 'activity', 'zap', 'gauge', 'timer', 'car', 'car-front', 'bus', 'bike', 'target', 'eye', 'brain', 'moon',
   'utensils', 'heart-pulse', 'thermometer', 'shield-check', 'triangle-alert', 'check', 'x', 'repeat', 'shuffle', 'rewind', 'undo-2', 'dumbbell',
@@ -255,7 +262,7 @@ function renderViews() {
   const wbVis = actors.map(a => a.waterbag ? a.waterbag.visible : false);
   // 先清掉整個畫面（分割格子沒有蓋滿時，空白處才不會留著上一格的殘影）
   r.setScissorTest(false);
-  const cc = r.getClearColor(new THREE.Color()).clone(); r.setClearColor(ctx.viewBg || '#fff8ea');
+  const cc = r.getClearColor(new THREE.Color()).clone(); r.setClearColor(ctx.viewBg || '#141d36');
   r.clear();
   r.setScissorTest(true);
   r.setClearColor(cc);
@@ -321,6 +328,7 @@ window.renderAt = (t) => {
   { const a0 = actors.find(a => a.used && a.S); if (a0) world.setFocus(ctx.focus || a0.S.P0); }
   drawFx();
   KIT.frame(ctx, t, lt);
+  brandEl.style.opacity = ctx.views && ctx.views.length ? 0 : 1;      // 分割畫面時把左上角的標誌收起來（會蓋到格子的標題）
   if (ctx.views && ctx.views.length) renderViews(); else world.render();
   window.__tRender = performance.now() - pq1;
   return true;

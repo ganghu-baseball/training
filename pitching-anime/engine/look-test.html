@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../node_modules/@fontsource/noto-sans-tc/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/noto-sans-tc/900.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#222;overflow:hidden}canvas{display:block}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 82% at 50% 44%, rgba(8,18,40,0) 46%, rgba(8,18,40,0.50) 100%), linear-gradient(to bottom, rgba(10,16,30,0) 70%, rgba(10,16,30,0.62) 100%)}</style></head><body>
+<div id="gl"></div><div id="vig"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createWorld } from './js/world.js';
+import { loadHero, Hero } from './js/hero.js';
+import * as MO from './js/motions.js';
+import { solveSkeleton } from './js/rig.js';
+import { makeBaseball } from './js/props.js';
+const qs = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight;
+await document.fonts.load("700 40px 'Noto Sans TC'", '港湖'); await document.fonts.load("900 40px 'Noto Sans TC'", '港湖');
+await loadHero();
+const world = createWorld(W, H); document.getElementById('gl').appendChild(world.renderer.domElement);
+if (qs.get('vig') === '0') document.getElementById('vig').style.display = 'none';
+world.setStage(qs.get('stage') || 'field');
+const hero = new Hero({ cap: qs.get('cap') === '1' }); world.scene.add(hero.group);
+const ball = makeBaseball(hero.pal); world.scene.add(ball);
+const cam = world.camera;
+const pitch = MO.makePitch();
+const FLAT = () => 0;
+// shots: "t,camx,camy,camz,lookx,looky,lookz,fov;..."（t = 'T' 表示 T 字靜止姿勢；第 9 欄 'H' = 以頭為準、'B' = 以球為準）
+const shots = (qs.get('shots') || '0,5,1.2,3,0.8,1.0,0,30').split(';').map(s => s.split(','));
+window.shot = i => {
+  const s = shots[i % shots.length];
+  if (s[0] === 'T') {
+    for (const b of Object.values(hero.bones)) b.quaternion.identity();
+    hero.bones.Hips.position.set(0, 103.99, 2.076); hero.glove.visible = false; ball.visible = false;
+    world.mound.visible = false; world.rubber.visible = false;
+  } else {
+    const pose = MO.poseAt(pitch, +s[0]); if (qs.get('flat')) pose.ground = FLAT;
+    hero.gloveOn = true; hero.update(solveSkeleton(pose));
+    world.scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = +s[0] < 0.145;
+    world.setFocus(hero.S.P0);
+  }
+  if (qs.get('face')) hero.head.setFace(qs.get('face'));
+  world.scene.updateMatrixWorld(true);
+  let o = [0, 0, 0];
+  if (s[8] === 'H') { const p = hero.bonePos('Head'); o = [p.x, p.y, p.z]; }
+  if (s[8] === 'B') { const p = hero.ballPos(); o = [p.x, p.y, p.z]; }
+  cam.position.set(o[0] + +s[1], o[1] + +s[2], o[2] + +s[3]); cam.fov = +(s[7] || 30); cam.updateProjectionMatrix();
+  cam.lookAt(o[0] + +s[4], o[1] + +s[5], o[2] + +s[6]); cam.updateMatrixWorld();
+  world.render();
+};
+window.hero = hero; window.world = world; window.shot(0); window.ready = true;
+</script></body></html>

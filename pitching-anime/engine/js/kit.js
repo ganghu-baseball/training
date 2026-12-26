@@ -8,7 +8,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const div = (cls, html, parent, css) => { const e = document.createElement('div'); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (css) e.style.cssText = css; if (parent) parent.appendChild(e); return e; };
 const V3 = (a) => a && a.isVector3 ? a : new THREE.Vector3(...a);
-const INK = '#1f2a3c', OR = '#f47a22', YEL = '#ffd23f';
+const INK = '#1b2540', OR = '#f47a22', YEL = '#ffd23f';
 
 export function init(g) {
   G = g;
@@ -27,7 +27,7 @@ function drawSpeed(kind, cx, cy, phase) {
   let d = '';
   if (kind === 'side') { for (let i = 0; i < 46; i++) { const y = rnd() * G.H, x = rnd() * G.W * 1.2 - 200, len = 200 + rnd() * 700, w = 2 + rnd() * 7; d += `M${x},${y} L${x + len},${y - w} L${x + len},${y + w} Z `; } }
   else { for (let i = 0; i < 70; i++) { const a = rnd() * Math.PI * 2, r0 = 330 + rnd() * 260, r1 = 1300, w = 0.006 + rnd() * 0.02; d += `M${cx + Math.cos(a) * r0},${cy + Math.sin(a) * r0 * 0.8} L${cx + Math.cos(a - w) * r1},${cy + Math.sin(a - w) * r1} L${cx + Math.cos(a + w) * r1},${cy + Math.sin(a + w) * r1} Z `; } }
-  G.speed.innerHTML = `<path d="${d}" fill="#ffffff" opacity="0.9"/>`;
+  G.speed.innerHTML = `<path d="${d}" fill="#ffffff" opacity="0.42"/>`;
 }
 export function frame(ctx, t) {
   const r = G.req; G.req = {};
@@ -226,10 +226,10 @@ function proj(ctx, st, p, view) { return st.views && view !== undefined ? ctx.pr
 const vis = (c, lt, fi = 0.25, fo = 0.25) => win(lt, c._at, c._to, fi, fo);
 
 // ── 畫面元件 ──
-// 片頭／章節：斜的橘色色帶
+// 片頭／章節：橫的深藍色帶（上下橘色邊）
 export function band(o) {
   return { ...o, build(el) { this.el = div('band', `${o.no ? `<div class="no">${o.no}</div>` : ''}<div class="tt">${o.small ? `<small>${o.small}</small>` : ''}${o.title}</div>`, el, `top:${o.y ?? 330}px;height:${o.h ?? 330}px;opacity:0`); },
-    update(lt) { const a = vis(this, lt, 0.35, 0.3), s = easeOut(clamp((lt - this._at) / 0.5, 0, 1)); this.el.style.opacity = a; this.el.style.transform = `rotate(-3deg) translateX(${(1 - s) * -260}px)`; } };
+    update(lt) { const a = vis(this, lt, 0.35, 0.3), s = easeOut(clamp((lt - this._at) / 0.5, 0, 1)); this.el.style.opacity = a; this.el.style.transform = `translateX(${(1 - s) * -120}px)`; } };
 }
 // 卡片：標題＋條列（每一條可以有自己的出現時間）
 export function card(o) {
@@ -246,8 +246,8 @@ export function card(o) {
 // 釘在關節上的標籤（含引線與圓點）
 export function tag(o) {
   return { ...o, build(el, ctx, info, st) {
-      this.ln = svgEl('line', { stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0 }, st.svg);
-      this.dot = svgEl('circle', { r: 11, fill: o.color || OR, stroke: '#fff', 'stroke-width': 5, opacity: 0 }, st.svg);
+      this.ln = svgEl('line', { stroke: '#ffffff', 'stroke-width': 3.5, 'stroke-linecap': 'round', opacity: 0, style: 'filter:drop-shadow(0 1px 3px rgba(8,16,36,.55))' }, st.svg);
+      this.dot = svgEl('circle', { r: 9, fill: o.color || (/green/.test(o.cls || '') ? '#22a565' : OR), stroke: '#fff', 'stroke-width': 4, opacity: 0, style: 'filter:drop-shadow(0 1px 3px rgba(8,16,36,.55))' }, st.svg);
       this.el = div('tag ' + (o.cls || ''), o.text, el, 'opacity:0');
     },
     update(lt, ctx, info, st) {
@@ -315,11 +315,11 @@ export function arrow(o) {
 // 大字（關鍵詞、數字）
 export function big(o) {
   return { ...o, build(el) { this.el = div('big ' + (o.cls || ''), o.text, el, `left:${o.x ?? 960}px;top:${o.y ?? 300}px;font-size:${o.size || 150}px;opacity:0`); },
-    update(lt) { const a = vis(this, lt, 0.12, 0.25), u = clamp((lt - this._at) / 0.3, 0, 1), s = u < 0.6 ? 1.35 - 0.45 * (u / 0.6) : 0.9 + 0.1 * ((u - 0.6) / 0.4); this.el.style.opacity = a; this.el.style.transform = `translate(-50%,-50%) skewX(-8deg) scale(${s})`; } };
+    update(lt) { const a = vis(this, lt, 0.12, 0.25), u = clamp((lt - this._at) / 0.3, 0, 1), s = u < 0.6 ? 1.35 - 0.45 * (u / 0.6) : 0.9 + 0.1 * ((u - 0.6) / 0.4); this.el.style.opacity = a; this.el.style.transform = `translate(-50%,-50%) scale(${s})`; } };
 }
 // 小標（角落）
 export function chip(o) {
-  return { ...o, build(el) { this.el = div('chip ' + (o.cls || ''), o.text, el, `${o.right !== undefined ? `right:${o.right}px` : `left:${o.x ?? 70}px`};top:${o.y ?? 60}px;opacity:0`); },
+  return { ...o, build(el) { this.el = div('chip ' + (o.cls || ''), o.text, el, `${o.right !== undefined ? `right:${o.right}px` : `left:${o.x ?? 44}px`};top:${o.y ?? (o.right !== undefined ? 60 : 130)}px;opacity:0`); },
     update(lt) { this.el.style.opacity = vis(this, lt); } };
 }
 // 投球階段條：游標跟著動作時間走
@@ -340,14 +340,14 @@ export function phase(o) {
 // 步驟列：一排膠囊，依時間一個一個亮起來（目前那個最亮）
 export function steps(o) {
   return { ...o, build(el, ctx, info) {
-      this.el = div('', o.items.map((it, i) => `<div class="chip" style="position:static;display:flex;align-items:center;gap:12px;background:#fff;color:#1f2a3c;box-shadow:0 0 0 4px #1f2a3c,0 7px 0 rgba(31,42,60,.16);font-size:${o.size || 32}px;padding:10px 24px 12px"><span class="num" style="font-size:${(o.size || 32) + 10}px;color:#f47a22">${it.n ?? i + 1}</span>${it.text}</div>`).join(''), el,
+      this.el = div('', o.items.map((it, i) => `<div class="chip" style="position:static;display:flex;align-items:center;gap:12px;background:#fff;color:#1b2540;border-radius:999px;box-shadow:0 8px 20px rgba(8,16,36,.30),0 1px 4px rgba(8,16,36,.22);font-size:${o.size || 32}px;padding:10px 24px 12px"><span class="num" style="font-size:${(o.size || 32) + 10}px;color:#f47a22">${it.n ?? i + 1}</span>${it.text}</div>`).join(''), el,
         `position:absolute;left:0;right:0;top:${o.y ?? 64}px;display:flex;justify-content:center;gap:${o.gap ?? 26}px;opacity:0`);
       this.cs = [...this.el.children]; this.ats = o.items.map(it => T(info, it.at ?? this._at));
     },
     update(lt) {
       this.el.style.opacity = vis(this, lt);
       let cur = -1; this.ats.forEach((a, i) => { if (lt >= a) cur = i; });
-      this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1f2a3c'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.08 : 1})`; });
+      this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1b2540'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.08 : 1})`; });
     } };
 }
 // 碼表：顯示動作時間（從 t0 起算），停在 t1

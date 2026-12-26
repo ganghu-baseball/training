@@ -1,9 +1,9 @@
-// 主角投手：蒙皮模型（Y Bot 骨架，沿用港湖 3D 人物模組的基底）＋動漫風著色
+// 主角投手：蒙皮模型（Y Bot 骨架，沿用港湖 3D 人物模組的基底）＋柔和立體風的材質與服裝
 // 解算好的骨架（rig.js）→ 每根骨頭的世界朝向 → 蒙皮網格
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { bodyMaterial, outlineMaterial, toonMat, addOutline, PALETTES } from './toon.js';
+import { bodyMaterial, toonMat, PALETTES } from './toon.js';
 import { buildHead } from './head.js';
 import { buildBody } from './shape.js';
 import { makeGlove } from './props.js';
@@ -120,13 +120,8 @@ export class Hero {
     this.matBody = bodyMaterial(this.pal, opts);
     this.outlines = [];
     for (const m of this.meshes) {
-      m.frustumCulled = false; m.castShadow = true; m.receiveShadow = false;
+      m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
       m.material = this.matBody;
-      if (opts.outline !== false) {
-        const o = new THREE.SkinnedMesh(m.geometry, outlineMaterial(this.pal.line, opts.lineWidth || 1, 1.592));
-        o.bind(m.skeleton, m.bindMatrix); o.frustumCulled = false; o.renderOrder = -1;
-        m.parent.add(o); this.outlines.push(o);
-      }
     }
     // 關節處的圓球：補上肩膀、手肘、髖、膝、腳踝彎曲時的體積（蒙皮在大角度彎曲時會塌）
     this.joints = [];
@@ -134,7 +129,6 @@ export class Hero {
       const m = new THREE.Mesh(BALL, toonMat(color));
       m.scale.set(r * 100 * sc[0], r * 100 * sc[1], r * 100 * sc[2]); m.position.set(0, y * 100, z * 100); m.castShadow = true;
       this.bones[bone].add(m); this.joints.push(m);
-      if (opts.outline !== false) { const o = addOutline(m, this.pal.line, opts.lineWidth || 1); }
       return m;
     };
     if (opts.shoulderCaps === true) for (const s of ['Left', 'Right']) {
@@ -147,7 +141,7 @@ export class Hero {
     this.grip = { r: 'ball', l: 'glove' };
     this._w = {};
     // 手套：獨立物件，每格依左手的位置與朝向擺放
-    this.glove = makeGlove(this.pal, opts.outline !== false);
+    this.glove = makeGlove(this.pal); this.glove.scale.setScalar(1.12);
     this.group = new THREE.Group(); this.group.add(this.root, this.glove);
     this.gloveOn = true;
   }
@@ -253,7 +247,7 @@ export class Hero {
   setFace(name) { this.head.setFace(name); }
   // 骨頭的世界位置（公尺）
   bonePos(n) { const v = V(); this.bones[n].updateWorldMatrix(true, false); return v.setFromMatrixPosition(this.bones[n].matrixWorld); }
-  setOpacity(a) { this.matBody.transparent = a < 1; this.matBody.opacity = a; for (const o of this.outlines) o.visible = a > 0.95; this.head.setOpacity(a); }
+  setOpacity(a) { this.matBody.transparent = a < 1; this.matBody.opacity = a; this.head.setOpacity(a); }
 }
 Hero.PARENT = {
   Spine: 'Hips', Spine1: 'Spine', Spine2: 'Spine1', Neck: 'Spine2', Head: 'Neck',

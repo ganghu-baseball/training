@@ -1,6 +1,6 @@
 // 身體外型：軀幹、手臂、腿改用自己做的平滑曲面（截面依高度變化），只保留原模型的手掌和腳
 // 新曲面的蒙皮權重取自原模型最近的頂點，所以骨架、動作完全相容
-// 截面數值以港湖 3D 人物模組的輪廓為基礎，再加上運動員的肌肉線條與球衣的層次（袖口、褲腳、皮帶）
+// 截面數值以港湖 3D 人物模組的輪廓為基礎，再加上肌肉線條與衣服的層次（T 恤袖口、短褲褲腳、皮帶、襪口、護腕）
 import * as THREE from 'three';
 
 const prof = pts => y => {
@@ -15,7 +15,7 @@ const sm = (a, b, x) => { const s = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const lerp = (a, b, s) => a + (b - a) * s;
 
 // 軀幹：半寬、半厚、前後中心（依高度）
-const TW = prof([[0.84, 0.150], [0.90, 0.172], [0.96, 0.172], [1.00, 0.160], [1.06, 0.153], [1.15, 0.150], [1.27, 0.168], [1.36, 0.186], [1.41, 0.182], [1.445, 0.160], [1.47, 0.120], [1.495, 0.082], [1.52, 0.063], [1.62, 0.058]]);
+const TW = prof([[0.84, 0.150], [0.90, 0.172], [0.96, 0.172], [1.00, 0.160], [1.06, 0.153], [1.15, 0.150], [1.27, 0.168], [1.36, 0.186], [1.41, 0.182], [1.445, 0.166], [1.47, 0.140], [1.495, 0.100], [1.52, 0.068], [1.62, 0.060]]);
 const TD = prof([[0.84, 0.105], [0.90, 0.128], [0.96, 0.127], [1.00, 0.118], [1.06, 0.112], [1.15, 0.108], [1.27, 0.121], [1.36, 0.127], [1.41, 0.115], [1.445, 0.098], [1.47, 0.080], [1.495, 0.066], [1.52, 0.058], [1.62, 0.055]]);
 const TZ = prof([[0.84, -0.006], [0.92, -0.010], [1.00, 0.000], [1.15, 0.006], [1.35, -0.002], [1.45, -0.022], [1.56, -0.020], [1.62, -0.012]]);
 // 腿：半徑（依高度）
@@ -23,24 +23,38 @@ const LEG = prof([[0.09, 0.040], [0.14, 0.040], [0.20, 0.046], [0.27, 0.055], [0
 // 手臂：半徑（依離身體中線的距離）
 const ARM = prof([[0.12, 0.060], [0.17, 0.066], [0.23, 0.062], [0.30, 0.055], [0.36, 0.050], [0.41, 0.046], [0.43, 0.043], [0.47, 0.046], [0.52, 0.043], [0.58, 0.036], [0.64, 0.030], [0.70, 0.0275], [0.74, 0.027]]);
 const ARM_Y = 1.4378, ARM_Z = -0.0503, LEG_X = 0.082;
-export const HEM = { sleeve: 0.398, pants: 0.365, belt0: 0.992, belt1: 1.03 };
+export const HEM = { sleeve: 0.318, pants: 0.560, sock: 0.262, belt0: 0.992, belt1: 1.03, band0: 0.646, band1: 0.692 };
 
 // 曲面：rows×cols，fn(u, v, out)；closed＝欄方向首尾相接
-function grid(rows, cols, fn) {
+function grid(rows, cols, fn, extra = []) {
   const pos = [], idx = [], v = new THREE.Vector3();
-  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) { fn(i / rows, j / cols, v); pos.push(v.x, v.y, v.z); }
+  // extra：額外加的列（0~1），用在衣服邊緣，落差才清楚
+  const us = []; for (let i = 0; i <= rows; i++) us.push(i / rows);
+  for (const e of extra) if (e > 0.001 && e < 0.999 && !us.some(u => Math.abs(u - e) < 1e-4)) us.push(e);
+  us.sort((a, b) => a - b); rows = us.length - 1;
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) { fn(us[i], j / cols, v); pos.push(v.x, v.y, v.z); }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const a = i * cols + j, b = i * cols + (j + 1) % cols, c = (i + 1) * cols + j, d = (i + 1) * cols + (j + 1) % cols;
     idx.push(a, c, b, b, c, d);
   }
-  return { pos, idx };
+  return { pos, idx, us, cols };
 }
-// 把一段參數重新分配：在 breaks 附近的列比較密（袖口、褲腳這種有落差的地方）
-const ease = (u, k = 1) => u;
+// 衣服邊緣加密的那幾列，蒙皮權重都跟邊緣那一列一樣：關節彎曲時邊緣才不會變成鋸齒
+function lockEdges(g, w, edges, span) {
+  for (const e of edges) {
+    let c = 0; for (let i = 1; i < g.us.length; i++) if (Math.abs(g.us[i] - e) < Math.abs(g.us[c] - e)) c = i;
+    for (let i = 0; i < g.us.length; i++) {
+      if (i === c || Math.abs(g.us[i] - e) > span) continue;
+      for (let j = 0; j < g.cols; j++) for (let k = 0; k < 4; k++) { w.SI[(i * g.cols + j) * 4 + k] = w.SI[(c * g.cols + j) * 4 + k]; w.SW[(i * g.cols + j) * 4 + k] = w.SW[(c * g.cols + j) * 4 + k]; }
+    }
+  }
+}
+// 邊緣附近多加幾列：edge 是高度（或離中線的距離），a、b 是這塊曲面的兩端
+const around = (edge, a, b, w = 0.004) => [-w * 1.5, -w, -w * 0.5, 0, w * 0.5, w, w * 1.5].map(d => (edge + d - a) / (b - a));
 
 function torso() {
   const Y0 = 0.838, Y1 = 1.612;
-  return grid(72, 48, (u, v, out) => {
+  return Object.assign(grid(72, 48, (u, v, out) => {
     const y = lerp(Y0, Y1, u), a = -v * Math.PI * 2;
     let w = TW(y), d = TD(y);
     // 底部收成圓弧（褲襠）
@@ -55,38 +69,42 @@ function torso() {
     const chest = 0.010 * Math.max(0, c) * sm(1.20, 1.30, y) * (1 - sm(1.36, 1.45, y));
     const glute = 0.014 * Math.max(0, -c) * sm(0.86, 0.93, y) * (1 - sm(0.97, 1.03, y)) * k;
     return out.set(sx * w, y, TZ(y) + cz * (d + chest + glute));
-  });
+  }, [...around(HEM.belt0, Y0, Y1, 0.003), ...around(HEM.belt1, Y0, Y1, 0.003)]), { edges: [HEM.belt0, HEM.belt1].map(e => (e - Y0) / (Y1 - Y0)), span: 0.0075 / (Y1 - Y0) });
 }
 function leg(side) {
   const Y0 = 0.092, Y1 = 1.01;
-  return grid(66, 26, (u, v, out) => {
+  return Object.assign(grid(66, 26, (u, v, out) => {
     const y = lerp(Y0, Y1, u), a = -v * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
     const cz = y > 0.53 ? 0.006 : 0.006 - (0.53 - y) * 0.06;
     let r = LEG(y);
     if (y > 0.945) r *= Math.sqrt(Math.max(0, 1 - Math.pow((y - 0.945) / 0.066, 2)));              // 髖部收成圓頂
-    r += 0.0065 * sm(HEM.pants - 0.002, HEM.pants + 0.003, y) * (1 - sm(HEM.pants + 0.03, HEM.pants + 0.09, y));   // 褲腳束口上方微鼓
+    const inPants = sm(HEM.pants - 0.0025, HEM.pants + 0.0015, y);
+    r += inPants * (0.0045 + 0.0085 * (1 - sm(HEM.pants + 0.02, HEM.pants + 0.20, y)));                            // 短褲比腿寬，褲腳最寬
+    r += 0.0032 * (1 - sm(HEM.sock - 0.0015, HEM.sock + 0.0025, y));                                               // 襪子的厚度
     if (y < 0.47) r *= 1 + 0.20 * sm(0.14, 0.31, y) * (1 - sm(0.34, 0.47, y)) * Math.max(0, -c);                  // 小腿肚
     if (y > 0.47 && y < 0.60) r *= 1 + 0.05 * Math.max(0, c) * Math.sin(Math.PI * (y - 0.47) / 0.13);             // 膝蓋
     if (y > 0.56) r *= 1 + 0.07 * Math.max(0, c) * sm(0.56, 0.70, y) * (1 - sm(0.84, 0.95, y));                    // 股四頭肌
     // 大腿內側往上收（不要互相穿插太多）
     const inner = Math.max(0, -s * side) * sm(0.74, 0.92, y) * 0.022;
     return out.set(side * LEG_X + s * (r - inner * (s * side < 0 ? 1 : 0)), y, cz + c * r);
-  });
+  }, [...around(HEM.pants, Y0, Y1), ...around(HEM.sock, Y0, Y1)]), { edges: [HEM.pants, HEM.sock].map(e => (e - Y0) / (Y1 - Y0)), span: 0.0075 / (Y1 - Y0) });
 }
 function arm(side) {
   const X0 = 0.098, X1 = 0.738;
-  return grid(60, 22, (u, v, out) => {
+  return Object.assign(grid(60, 22, (u, v, out) => {
     const ax = lerp(X0, X1, u), a = v * Math.PI * 2 * side, s = Math.sin(a), c = Math.cos(a);
     let r = ARM(ax);
     if (ax < 0.152) r *= Math.sqrt(Math.max(0, 1 - Math.pow((0.152 - ax) / 0.054, 2)));          // 肩頭收成圓頂
-    r += 0.0065 * (1 - sm(HEM.sleeve - 0.003, HEM.sleeve + 0.002, ax)) * sm(HEM.sleeve - 0.10, HEM.sleeve - 0.03, ax);   // 袖口比手臂寬
+    const inSleeve = 1 - sm(HEM.sleeve - 0.0015, HEM.sleeve + 0.0025, ax);
+    r += inSleeve * 0.0125 * sm(HEM.sleeve - 0.14, HEM.sleeve - 0.015, ax);                                    // T 恤袖子比手臂寬，袖口最寬
+    r += 0.0042 * sm(HEM.band0 - 0.002, HEM.band0 + 0.002, ax) * (1 - sm(HEM.band1 - 0.002, HEM.band1 + 0.002, ax));     // 護腕
     if (ax < 0.26) r *= 1 + 0.10 * Math.max(0, s) * sm(0.13, 0.17, ax) * (1 - sm(0.20, 0.26, ax));                       // 三角肌
     if (ax > 0.43 && ax < 0.56) r *= 1 + 0.10 * Math.max(0, -s * 0.6 + c * 0.5) * Math.sin(Math.PI * (ax - 0.43) / 0.13);   // 前臂肌群
     // 手腕：截面從圓形變成扁的（掌心朝下）
     const fl = sm(0.60, 0.72, ax);
     // a=0 朝前（+Z）、s>0 朝上
     return out.set(side * ax, ARM_Y + s * r * (1 - 0.26 * fl), ARM_Z + c * r * (1 + 0.22 * fl));
-  });
+  }, [...around(HEM.sleeve, X0, X1), ...around(HEM.band0, X0, X1, 0.003), ...around(HEM.band1, X0, X1, 0.003)]), { edges: [HEM.sleeve, HEM.band0, HEM.band1].map(e => (e - X0) / (X1 - X0)), span: 0.0075 / (X1 - X0) });
 }
 
 // 由原模型最近的幾個頂點內插蒙皮權重
@@ -161,6 +179,7 @@ export function buildBody(meshes) {
   for (const [g, filter] of parts) {
     const base = pos.length / 3, w = makeWeights(g.pos, src, filter);
     if (first) { first = false; neckWeights(g.pos, w, bn); }
+    if (g.edges) lockEdges(g, w, g.edges, g.span);
     for (const p of g.pos) pos.push(p);
     for (const i of g.idx) idx.push(base + i);
     for (const v of w.SI) si.push(v); for (const v of w.SW) sw.push(v);
@@ -170,9 +189,17 @@ export function buildBody(meshes) {
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   geo.setIndex(idx); geo.computeVertexNormals();
-  // 原網格只留手掌（手腕以外）和腳（腳踝以下）
+  // 原網格只留手掌（手腕以外）和腳（腳踝以下）；腳放大成球鞋的份量（鞋頭圓、鞋底厚）
   for (const m of meshes) {
     const g = m.geometry, P = g.attributes.position, I = g.index, keep = [];
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      if (y > 0.125) continue;
+      const k = 1 - sm(0.095, 0.125, y), cx = Math.sign(x) * 0.089;
+      const toe = sm(0.06, 0.17, z);
+      P.setXYZ(i, cx + (x - cx) * (1 + 0.16 * k), y * (1 + 0.10 * k) + 0.012 * k * toe * sm(0.02, 0.05, y), z * (1 + 0.05 * k) + 0.003 * k);
+    }
+    P.needsUpdate = true;
     const wrist = /Joints/.test(m.name) ? 0.748 : 0.700;      // 手腕的關節球拿掉（手臂曲面會延伸過來接上手掌）
     const ok = i => Math.abs(P.getX(i)) > wrist || P.getY(i) < 0.112;
     for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (ok(a) && ok(b) && ok(c)) keep.push(a, b, c); }
