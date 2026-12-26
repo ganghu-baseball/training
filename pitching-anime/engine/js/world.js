@@ -16,13 +16,16 @@ function skyTexture() {
   gr.addColorStop(0, '#2f7fd6'); gr.addColorStop(0.45, '#5aa9ea'); gr.addColorStop(0.78, '#a9d8f6'); gr.addColorStop(1, '#dff2fb');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
   const r = rng(11);
+  // 積雲：底部平、上面一球一球（很多小圓沿著底線排，中間的比較高）
   const cloud = (cx, cy, s, n) => {
-    const blobs = []; for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5; blobs.push([cx + t * s * 3.2 + (r() - 0.5) * s * 0.5, cy - Math.cos(t * Math.PI) * s * (0.5 + r() * 0.5) - r() * s * 0.3, s * (0.42 + r() * 0.5)]); }
-    const draw = (col, dy, k) => { g.fillStyle = col; g.beginPath(); for (const [x, y, rad] of blobs) { g.moveTo(x + rad * k, y + dy); g.arc(x, y + dy, rad * k, 0, Math.PI * 2); } g.fill(); g.fillRect(cx - s * 1.75, cy + dy - s * 0.12, s * 3.5, s * 0.26); };
-    for (const off of [0, W, -W]) { g.save(); g.translate(off, 0); draw('#b9d3ee', s * 0.16, 1.0); draw('#ffffff', 0, 0.96); draw('#fffdf4', -s * 0.05, 0.8); g.restore(); }
+    const blobs = [];
+    for (let i = 0; i < n; i++) { const t = i / (n - 1) - 0.5, hgt = Math.cos(t * Math.PI); const rad = s * (0.34 + 0.5 * hgt * (0.7 + 0.3 * r())); blobs.push([cx + t * s * 3.4, cy - rad * 0.8 - hgt * s * 0.35 * r(), rad]); }
+    for (let i = 0; i < n * 2; i++) { const t = i / (n * 2 - 1) - 0.5; blobs.push([cx + t * s * 3.6, cy - s * 0.16, s * 0.26]); }
+    const draw = (col, dy, k) => { g.fillStyle = col; g.beginPath(); for (const [x, y, rad] of blobs) { g.moveTo(x + rad * k, y + dy); g.arc(x, y + dy, rad * k, 0, Math.PI * 2); } g.fill(); };
+    for (const off of [0, W, -W]) { g.save(); g.translate(off, 0); g.beginPath(); g.rect(-W, 0, W * 3, cy + s * 0.08); g.clip(); draw('#bcd6f0', s * 0.14, 1.0); draw('#ffffff', 0, 0.97); draw('#fffdf6', -s * 0.06, 0.78); g.restore(); }
   };
-  for (let i = 0; i < 13; i++) cloud(r() * W, H * (0.50 + r() * 0.30), 34 + r() * 60, 5 + Math.floor(r() * 4));
-  for (let i = 0; i < 4; i++) cloud(r() * W, H * (0.30 + r() * 0.16), 80 + r() * 70, 7);
+  for (let i = 0; i < 13; i++) cloud(r() * W, H * (0.52 + r() * 0.30), 30 + r() * 46, 6 + Math.floor(r() * 4));
+  for (let i = 0; i < 5; i++) cloud(r() * W, H * (0.30 + r() * 0.16), 60 + r() * 50, 8);
   // 地平線附近的霧氣
   const hz = g.createLinearGradient(0, H * 0.86, 0, H); hz.addColorStop(0, 'rgba(235,246,252,0)'); hz.addColorStop(1, 'rgba(240,248,252,0.95)');
   g.fillStyle = hz; g.fillRect(0, H * 0.86, W, H * 0.14);

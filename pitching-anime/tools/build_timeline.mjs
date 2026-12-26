@@ -20,7 +20,7 @@ for (const sc of script) {
     L.push({ t0: lt0, t1: lt0 + ln.dur, file: ln.file, text: sc.lines[i].t });
     for (const ch of ln.chunks) subtitles.push({ t0: +(lt0 + ch.t0).toFixed(3), t1: +(lt0 + ch.t1).toFixed(3), text: ch.text });
     t += ln.dur;
-    if (i < lines.length - 1) t += LINE_GAP;
+    if (i < lines.length - 1) t += sc.lines[i].gap ?? LINE_GAP; else t += sc.lines[i].gap ?? 0;
   });
   t += sc.post ?? 0.6;
   if (m.minDur && t - t0 < m.minDur) t = t0 + m.minDur;

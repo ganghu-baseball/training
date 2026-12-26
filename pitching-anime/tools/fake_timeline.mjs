@@ -6,7 +6,7 @@ let meta = {}; try { meta = (await import(pathToFileURL(path.resolve('content/sc
 let t = 0; const scenes = [], subtitles = [];
 for (const sc of SCRIPT) {
   const t0 = t; t += sc.pre ?? 0.4; const L = [];
-  sc.lines.forEach((ln, i) => { const dur = Math.max(1.2, ln.t.replace(/[，。？！、「」：；\s]/g, '').length * 0.235 + 0.3); L.push({ t0: t, t1: t + dur, text: ln.t }); subtitles.push({ t0: t, t1: t + dur, text: ln.t.slice(0, 26) }); t += dur; if (i < sc.lines.length - 1) t += 0.42; });
+  sc.lines.forEach((ln, i) => { const dur = Math.max(1.2, ln.t.replace(/[，。？！、「」：；\s]/g, '').length * 0.235 + 0.3); L.push({ t0: t, t1: t + dur, text: ln.t }); subtitles.push({ t0: t, t1: t + dur, text: ln.t.slice(0, 26) }); t += dur; if (i < sc.lines.length - 1) t += ln.gap ?? 0.42; else t += ln.gap ?? 0; });
   t += sc.post ?? 0.6; const m = meta[sc.id] || {}; if (m.minDur && t - t0 < m.minDur) t = t0 + m.minDur;
   scenes.push({ id: sc.id, t0: +t0.toFixed(3), t1: +t.toFixed(3), lines: L, transition: m.transition || 'dip' });
 }

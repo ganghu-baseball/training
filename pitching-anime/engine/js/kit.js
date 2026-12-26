@@ -273,7 +273,7 @@ export function angle(o) {
       this.el.innerHTML = `${o.label ? o.label + ' ' : ''}<span class="num" style="font-size:42px">${Math.round(o.show ? o.show(deg) : deg)}°</span>`;
     } };
 }
-// 箭頭：from → to（關節名稱或世界座標），畫出來的過程有動畫；bend 讓箭頭彎曲
+// 箭頭：from → tip（關節名稱或世界座標），畫出來的過程有動畫；bend 讓箭頭彎曲
 export function arrow(o) {
   return { ...o, build(el, ctx, info, st) {
       this.p0 = svgEl('path', { fill: 'none', stroke: '#fff', 'stroke-width': (o.sw || 16) + 10, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, st.svg);
@@ -283,7 +283,7 @@ export function arrow(o) {
     update(lt, ctx, info, st) {
       const a = vis(this, lt), A = st.live[o.a || 0]; if (a <= 0.001 || !A) { for (const e of [this.p, this.p0, this.h, this.h0]) e.setAttribute('opacity', 0); return; }
       const P = q => (Array.isArray(q) && q.length === 2) ? { x: q[0], y: q[1] } : proj(ctx, st, o.rel ? joint(A, o.rel).clone().add(V3(q)) : joint(A, q), o.view);
-      const p0 = P(o.from), p1 = P(o.to), k = easeOut(clamp((lt - this._at) / (o.draw || 0.5), 0, 1));
+      const p0 = P(o.from), p1 = P(o.tip), k = easeOut(clamp((lt - this._at) / (o.draw || 0.5), 0, 1));
       const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2, nx = -(p1.y - p0.y), ny = p1.x - p0.x, b = o.bend || 0;
       const cx = mx + nx * b, cy = my + ny * b;
       const q = s => ({ x: (1 - s) * (1 - s) * p0.x + 2 * s * (1 - s) * cx + s * s * p1.x, y: (1 - s) * (1 - s) * p0.y + 2 * s * (1 - s) * cy + s * s * p1.y });
@@ -318,6 +318,24 @@ export function phase(o) {
       for (const s of this.segs) { const on = mt >= s.t0 && mt < s.t1; s.e.classList.toggle('on', on); if (mt >= s.t1) cx = s.x + s.w; else if (mt >= s.t0) cx = s.x + s.w * (mt - s.t0) / (s.t1 - s.t0); }
       this.cur.style.left = clamp(cx, 0, this.W) + 'px';
     } };
+}
+// 步驟列：一排膠囊，依時間一個一個亮起來（目前那個最亮）
+export function steps(o) {
+  return { ...o, build(el, ctx, info) {
+      this.el = div('', o.items.map((it, i) => `<div class="chip" style="position:static;display:flex;align-items:center;gap:12px;background:#fff;color:#1f2a3c;box-shadow:0 0 0 4px #1f2a3c,0 7px 0 rgba(31,42,60,.16);font-size:${o.size || 32}px;padding:10px 24px 12px"><span class="num" style="font-size:${(o.size || 32) + 10}px;color:#f47a22">${it.n ?? i + 1}</span>${it.text}</div>`).join(''), el,
+        `position:absolute;left:0;right:0;top:${o.y ?? 64}px;display:flex;justify-content:center;gap:${o.gap ?? 26}px;opacity:0`);
+      this.cs = [...this.el.children]; this.ats = o.items.map(it => T(info, it.at ?? this._at));
+    },
+    update(lt) {
+      this.el.style.opacity = vis(this, lt);
+      let cur = -1; this.ats.forEach((a, i) => { if (lt >= a) cur = i; });
+      this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1f2a3c'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.08 : 1})`; });
+    } };
+}
+// 碼表：顯示動作時間（從 from 起算），停在 to
+export function timer(o) {
+  return { ...o, build(el) { this.el = div('card', `<div style="font-size:28px;font-weight:900;color:#f47a22;letter-spacing:4px">${o.label || '經過時間'}</div><div class="num" style="font-size:${o.size || 130}px;line-height:1"><span></span><span style="font-size:0.45em;margin-left:10px;font-family:'Noto Sans TC'">秒</span></div>`, el, `left:${o.x ?? 110}px;top:${o.y ?? 150}px;opacity:0`); this.v = this.el.querySelector('span'); },
+    update(lt, ctx, info, st) { const A = st.live[o.a || 0]; this.el.style.opacity = vis(this, lt); if (!A) return; this.v.textContent = clamp(A.mt - (o.from ?? 0), 0, (o.to ?? 0.145) - (o.from ?? 0)).toFixed(2); } };
 }
 // 速度線、衝擊閃光、暗角（特寫時讓視線集中）
 export function speed(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.08, 0.2); if (a > 0.01) G.req.speed = { a: a * (o.amount ?? 0.75), kind: o.kind || 'radial', cx: o.cx, cy: o.cy }; } }; }

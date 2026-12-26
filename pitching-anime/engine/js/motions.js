@@ -80,6 +80,15 @@ export function pitchChannels(opt = {}) {
 }
 
 function applyVariants(c, o) {
+  if (o.armOnly) {
+    // 只用手臂丟：幾乎不跨步、骨盆和軀幹不太轉，全靠手臂
+    const sc = (k, f, base = 0) => { c[k] = c[k].map(([t, v]) => [t, base + (v - base) * f]); };
+    sc('lf.x', 0.30, 0.53); sc('lf.y', 0.35); sc('lf.z', 0.5, 0.13); sc('lf.pitch', 0.5); sc('lk.up', 0.35); sc('lf.yaw', 0.75, -72);
+    sc('pel.x', 0.30, 0.27); sc('pel.y', 0.22, 1.16); sc('pel.z', 0.4, 0.035); sc('pel.yaw', 0.42, -90); sc('pel.tilt', 0.45, 8); sc('pel.roll', 0.4);
+    sc('tr.twist', 0.35); sc('tr.flex', 0.5, 4); sc('tr.bend', 0.5);
+    sc('rf.x', 0.0, 0.06); sc('rf.y', 0.0); sc('rf.z', 0.0, 0.10); sc('rf.yaw', 0.25, -90); sc('rf.pitch', 0.2); sc('rk.yaw', 0.3); sc('rk.up', 0.0);
+    sc('ra.hz', 0.8);
+  }
   if (o.noDrift) {
     // 在最高點停住再衝：重心留在後腳，之後突然前衝
     const hold = 0.45;
@@ -213,7 +222,7 @@ export function makePitch(opt = {}) {
   ikKeys.push({ t: 1.15 + off, side: 'l', target: ARM_FIELD.l.t, pole: ARM_FIELD.l.pole, pro: 0 });
   addIkArmKeys(c, ikKeys);
   const br = EV.BR + off + (opt.lateArm ? 0.01 : 0);
-  return new Motion(c, { events: { ...EV, BR: br, FC: off, MER: EV.MER + off, PKH: EV.PKH }, props: { kind: 'pitch', release: br } });
+  return new Motion(c, { events: { ...EV, BR: br, FC: off, MER: EV.MER + off, PKH: EV.PKH }, props: { kind: 'pitch', release: br, flightTime: opt.armOnly ? 0.72 : 0.46 } });
 }
 
 // 由 Motion 取出某時刻的姿勢
