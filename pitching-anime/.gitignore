@@ -8,3 +8,5 @@ models
 *.wav
 *.mp3
 preview/
+backup/
+成品/

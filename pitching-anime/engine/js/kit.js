@@ -196,7 +196,14 @@ export function scene(cfg) {
       });
       st.live = acts;
       const ref = acts.filter(Boolean);
-      if (st.views) ctx.setViews(st.views.map(v => ({ rect: v.rect, show: v.show, cam: evalCam(ctx, v._cam, lt, v.show.map(s => acts[s]).filter(Boolean)) })));
+      // 音效收集模式：記下前腳落地、出手、球進手套的瞬間（動作時間跨過事件的那一格）
+      if (window.__collect) for (const A of ref) {
+        const m = A.motion, pm = A._pm; A._pm = { mt: A.mt, lt, sc: info.id };
+        if (!pm || pm.sc !== info.id || lt <= pm.lt || Math.abs(A.mt - pm.mt) > 0.2 || A.mt <= pm.mt) continue;
+        const rate = (A.mt - pm.mt) / (lt - pm.lt), evs = m.props.kind === 'pitch' ? [['fc', m.events.FC ?? 0], ['br', m.props.release], ['catch', m.props.release + (m.props.flightTime || 0.46)]] : m.props.kind === 'jump' ? [['land', m.events.land]] : [];
+        for (const [kind, ev] of evs) if (pm.mt < ev && A.mt >= ev) window.__collect.push({ kind, rate, slot: A.slot, scene: info.id });
+      }
+      if (st.views) ctx.setViews(st.views.map(v => ({ rect: v.rect, show: v.show, cam: evalCam(ctx, v._cam, lt, v.show.map(s => acts.find(a => a && a.slotNum === s)).filter(Boolean).concat(ref)) })));
       else ctx.setCam(evalCam(ctx, st.cam, lt, acts.map(a => a || ref[0])));
       for (const c of st.hud) if (c.update) c.update(lt, ctx, info, st);
       if (cfg.update) cfg.update(lt, ctx, info, st);
@@ -332,10 +339,10 @@ export function steps(o) {
       this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1f2a3c'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.08 : 1})`; });
     } };
 }
-// 碼表：顯示動作時間（從 from 起算），停在 to
+// 碼表：顯示動作時間（從 t0 起算），停在 t1
 export function timer(o) {
   return { ...o, build(el) { this.el = div('card', `<div style="font-size:28px;font-weight:900;color:#f47a22;letter-spacing:4px">${o.label || '經過時間'}</div><div class="num" style="font-size:${o.size || 130}px;line-height:1"><span></span><span style="font-size:0.45em;margin-left:10px;font-family:'Noto Sans TC'">秒</span></div>`, el, `left:${o.x ?? 110}px;top:${o.y ?? 150}px;opacity:0`); this.v = this.el.querySelector('span'); },
-    update(lt, ctx, info, st) { const A = st.live[o.a || 0]; this.el.style.opacity = vis(this, lt); if (!A) return; this.v.textContent = clamp(A.mt - (o.from ?? 0), 0, (o.to ?? 0.145) - (o.from ?? 0)).toFixed(2); } };
+    update(lt, ctx, info, st) { const A = st.live[o.a || 0]; this.el.style.opacity = vis(this, lt); if (!A) return; this.v.textContent = clamp(A.mt - (o.t0 ?? 0), 0, (o.t1 ?? 0.145) - (o.t0 ?? 0)).toFixed(2); } };
 }
 // 速度線、衝擊閃光、暗角（特寫時讓視線集中）
 export function speed(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.08, 0.2); if (a > 0.01) G.req.speed = { a: a * (o.amount ?? 0.75), kind: o.kind || 'radial', cx: o.cx, cy: o.cy }; } }; }

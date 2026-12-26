@@ -92,10 +92,12 @@ del cs, lo, hi
 duck = 1 - 0.55 * np.clip(act, 0, 1)
 mrms = np.sqrt(np.mean(music ** 2))
 music *= (10 ** (-27 / 20)) / max(mrms, 1e-6)
+music_full = music * (10 ** (5 / 20))      # 沒有旁白的版本：配樂不閃避、音量大一點
 music *= duck[:, None]
 # 片頭淡入、片尾淡出
 fi, fo = int(2.0 * SR), int(4.0 * SR)
-music[:fi] *= np.linspace(0, 1, fi)[:, None]; music[-fo:] *= np.linspace(1, 0, fo)[:, None]
+for mm in (music, music_full):
+    mm[:fi] *= np.linspace(0, 1, fi)[:, None]; mm[-fo:] *= np.linspace(1, 0, fo)[:, None]
 
 # ── 音效 ──
 sfx = np.zeros(N, dtype=np.float32)
@@ -144,17 +146,26 @@ if os.path.exists(SFX_CFG):
         # 動畫裡擬聲字出現的瞬間（tools/collect_sfx.mjs 產生）：鏗！＝擊球、咻～＝揮空、叩…＝軟弱擊球
         by_text = {'鏗！': ('crack', 0.45), '咻～': ('whoosh', 0.4), '叩…': ('thunk', 0.45), '碰！': ('thud', 0.8)}
         bank = {k: [kinds[k]() for _ in range(4)] for k in ('crack', 'whoosh', 'thunk', 'thud')}
+        # 動作事件（tools/collect_events.mjs）：fc＝前腳落地、br＝出手、catch＝球進手套；慢動作時小聲一點
+        by_kind = {'fc': ('thud', 0.42), 'br': ('whoosh', 0.55), 'catch': ('pop', 0.75), 'land': ('thud', 0.5)}
+        bank['pop'] = [pop() for _ in range(4)]
         for i, ev in enumerate(json.load(open(cfg['events_file']))):
+            if 'kind' in ev:
+                k, g = by_kind.get(ev['kind'], (None, 0))
+                # 背景裡一直重複投球的場景（講解卡片時）音效要小聲：scene_gain 指定各場景的音量
+                sg = cfg.get('scene_gain', {}).get(ev.get('scene'), cfg.get('scene_gain_default', 1.0))
+                if k and sg > 0: add(ev['t'], bank[k][i % 4], g * sg * (1.0 if ev.get('rate', 1) > 0.6 else 0.55))
+                continue
             k, g = by_text.get(ev['text'], (None, 0))
             if k: add(ev['t'], bank[k][i % 4], g)
     if cfg.get('chime'):
         for s in tl['scenes']:
             if re.match(cfg['chime'], s['id']): add(s['t0'] + 0.15, chime(), 0.35)
-elif 'medball' in scenes:
+elif 'medball' in scenes and 'intro' in scenes:
     add(scenes['intro']['t0'] + 3.105, pop(), 0.9)        # 開場真實速度那一球進捕手手套
     mb = scenes['medball']['t0']
     add(mb + 0.6 + (2.10 - 0.35) + 0.40, thud(), 0.7)     # 藥球（原速）撞牆
-else:
+elif 'intro' in scenes:
     # 打擊課程開場：第一球揮空進手套、第二球平飛安打
     add(scenes['intro']['t0'] + 1.30, pop(), 0.9)
     add(scenes['intro']['t0'] + 2.3 + 1.25, crack(), 1.0)
@@ -167,4 +178,8 @@ peak = np.abs(mix).max()
 if peak > 0.97: mix *= 0.97 / peak
 sf.write('build/mix.wav', mix, SR, subtype='PCM_16')
 sf.write('build/voice.wav', np.stack([voice, voice], axis=1), SR, subtype='PCM_16')
+nv = music_full + sfx[:, None] * 1.25
+pk = np.abs(nv).max()
+if pk > 0.97: nv *= 0.97 / pk
+sf.write('build/music.wav', nv, SR, subtype='PCM_16')
 print('mix written', dur, 's; peak', float(np.abs(mix).max()))
