@@ -187,6 +187,7 @@ export class Actor {
 
   updateWaterbag(t, S) {
     const wb = this.ensureWaterbag();
+    wb.visible = true;      // 每一格開頭都會先把道具藏起來，這裡要重新打開
     const m = this.motion;
     const it = this.itemLocal(m, t);
     wb.position.copy(this.itemWorld(S, it.c));
