@@ -61,5 +61,12 @@ for sc in script:
     if sc['id'] in chap: doc += ['', f"## {chap[sc['id']]}（{mm(s['t0'])}）", '']
     for ln, tl_ln in zip(sc['lines'], s['lines']): doc.append(f"- `{mm(tl_ln['t0'])}` {ln['t']}")
 open(f'{out_dir}/{NAME}_旁白稿.md', 'w', encoding='utf-8').write('\n'.join(doc) + '\n')
+# 5) 影片說明：貼到平台或部落格用（簡介、章節時間、本集重點）
+hh = lambda s: '%02d:%02d' % (int(s // 60), int(s) % 60)
+desc = [cfg['title'], '', cfg.get('desc', ''), '', '【章節】'] + [f"{hh(a)} {n}" for a, n in marks]
+recap = next((sc for sc in script if sc['id'] == 'recap'), None)
+if recap: desc += ['', '【本集重點】'] + [f"・{ln['t'].split('，', 1)[1] if ln['t'][:2] in ('第一', '第二', '第三', '第四', '第五') else ln['t']}" for ln in recap['lines'][1:]]
+desc += ['', cfg.get('series', '')]
+open(f'{out_dir}/{NAME}_影片說明.txt', 'w', encoding='utf-8').write('\n'.join(desc).strip() + '\n')
 for f in sorted(os.listdir(out_dir)):
     if f.startswith(NAME): print(f, round(os.path.getsize(f'{out_dir}/{f}') / 1e6, 2), 'MB')
