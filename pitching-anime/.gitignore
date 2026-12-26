@@ -10,3 +10,5 @@ models
 preview/
 backup/
 成品/
+__pycache__/
+*.pyc
