@@ -22,6 +22,7 @@ const ovRoot = document.getElementById('ov');
 const subsEl = document.getElementById('subs');
 const curtain = document.getElementById('curtain');
 const brandEl = document.getElementById('brand');
+const ovEl = document.getElementById('ov');
 
 const timeline = await (await fetch('../build/timeline.json', { cache: 'no-store' })).json();
 // 左上角的標誌旁：這一集的等級與集數
@@ -328,14 +329,22 @@ window.renderAt = (t) => {
   { const a0 = actors.find(a => a.used && a.S); if (a0) world.setFocus(ctx.focus || a0.S.P0); }
   drawFx();
   KIT.frame(ctx, t, lt);
-  brandEl.style.opacity = ctx.views && ctx.views.length ? 0 : 1;      // 分割畫面時把左上角的標誌收起來（會蓋到格子的標題）
+  // 左上角的標誌：分割畫面時收起來；被字卡或步驟列蓋到時，跟著對方的透明度淡出
+  { let bo = ctx.views && ctx.views.length ? 0 : 1;
+    if (bo) { const br = brandEl.getBoundingClientRect();
+      for (const e of ovEl.querySelectorAll('.card, .chip, .big, .phase')) {
+        const r = e.getBoundingClientRect(); if (r.width < 2 || r.right <= br.left || br.right <= r.left || r.bottom <= br.top || br.bottom <= r.top) continue;
+        let a = 1; for (let q = e; q && q !== ovEl; q = q.parentElement) a *= parseFloat(getComputedStyle(q).opacity);
+        bo = Math.min(bo, 1 - a);
+      } }
+    brandEl.style.opacity = Math.max(0, bo); if (bo < 1 && !(ctx.views && ctx.views.length)) window.__moved = (window.__moved || 0) + 1; }
   if (ctx.views && ctx.views.length) renderViews(); else world.render();
   window.__tRender = performance.now() - pq1;
   return true;
 };
 window.timeline = timeline;
 window.__missing = timeline.scenes.map(s => s.id).filter(id => !SCENES[id]);
-window.__world = world; window.__actors = actors;
+window.__world = world; window.__actors = actors; window.__ctx = ctx;
 await Promise.all([...document.fonts].filter(f => /Noto Sans TC|Barlow/.test(f.family)).map(f => f.load().catch(() => {})));
 await document.fonts.ready;
 // 預熱：讓字型、貼圖、shader 都先載入

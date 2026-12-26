@@ -106,7 +106,8 @@ function camState(ctx, key, lt, actors) {
   if (key.fix) { A.set(key.fix[0], key.fix[1], key.fix[2]); }
   const orbit = P('orbit') * Math.PI / 180, zoom = P('zoom'), d = vec('d', [0, 0, 0]), dl = vec('dl', [0, 0, 0]);
   const off = new THREE.Vector3(...base.pos).sub(_a.set(...base.look)).multiplyScalar(zoom).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit);
-  const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit * 0).add(A).add(_a.set(...dl));
+  _a.set(...dl); if (key.rot) _a.applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit);      // rot：偏移跟著環繞角度轉，人物留在畫面同一側
+  const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit * 0).add(A).add(_a);
   const pos = look.clone().add(off).add(_a.set(...d));
   if (pos.y < 0.12) pos.y = 0.12;
   const fov = key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov;
@@ -243,6 +244,16 @@ export function card(o) {
       this.its.forEach((e, i) => { const k = easeOut(clamp((lt - this.itAt[i]) / 0.35, 0, 1)); e.style.opacity = k; e.style.transform = `translateX(${(1 - k) * -26}px)`; });
     } };
 }
+// 標籤的位置修正：不跑出畫面、不壓到下方字幕、也不蓋到左上角的標誌
+function keepClear(el, x, y, ctx, fixed) {
+  let w = fixed ? el._w : 0, h = fixed ? el._h : 0;
+  if (!w) { w = el.offsetWidth / 2 || 110; h = el.offsetHeight / 2 || 31; if (fixed && el.offsetWidth) { el._w = w; el._h = h; } }
+  const x0 = x, y0 = y;
+  x = clamp(x, w + 16, G.W - w - 16); y = clamp(y, h + 16, 940 - h);
+  if (!(ctx.views && ctx.views.length) && x - w < 500 && y - h < 142) y = 142 + h;      // 左上角標誌的範圍
+  if (Math.abs(x - x0) + Math.abs(y - y0) > 1) window.__moved = (window.__moved || 0) + 1;
+  return [x, y];
+}
 // 釘在關節上的標籤（含引線與圓點）
 export function tag(o) {
   return { ...o, build(el, ctx, info, st) {
@@ -254,7 +265,7 @@ export function tag(o) {
       const a = vis(this, lt), A = st.live[o.a || 0];
       if (!A || a <= 0.001) { this.el.style.opacity = 0; this.ln.setAttribute('opacity', 0); this.dot.setAttribute('opacity', 0); return; }
       const p = proj(ctx, st, joint(A, o.joint), o.view), s = easeOut(clamp((lt - this._at) / 0.3, 0, 1));
-      const x = p.x + (o.dx ?? 150) * s, y = p.y + (o.dy ?? -90) * s;
+      const [x, y] = keepClear(this.el, p.x + (o.dx ?? 150) * s, p.y + (o.dy ?? -90) * s, ctx, true);
       this.el.style.opacity = a; this.el.style.left = x + 'px'; this.el.style.top = y + 'px';
       for (const [k, v] of [['x1', p.x], ['y1', p.y], ['x2', x], ['y2', y]]) this.ln.setAttribute(k, v);
       this.ln.setAttribute('opacity', a); this.dot.setAttribute('cx', p.x); this.dot.setAttribute('cy', p.y); this.dot.setAttribute('opacity', a);
@@ -287,8 +298,10 @@ export function angle(o) {
       this.path.setAttribute('d', `M${pb.x},${pb.y} L${pb.x + Math.cos(a1) * R},${pb.y + Math.sin(a1) * R} A${R},${R} 0 0 ${da > 0 ? 1 : 0} ${pb.x + Math.cos(a2) * R},${pb.y + Math.sin(a2) * R} Z`);
       const seg = (l, ang) => { l.setAttribute('x1', pb.x); l.setAttribute('y1', pb.y); l.setAttribute('x2', pb.x + Math.cos(ang) * L); l.setAttribute('y2', pb.y + Math.sin(ang) * L); l.setAttribute('opacity', a); };
       seg(this.l1, a1); seg(this.l2, a2); this.path.setAttribute('opacity', a);
-      const am = a1 + da / 2; this.el.style.opacity = a; this.el.style.left = pb.x + Math.cos(am) * (R + 92) + (o.dx || 0) + 'px'; this.el.style.top = pb.y + Math.sin(am) * (R + 70) + (o.dy || 0) + 'px';
+      const am = a1 + da / 2; this.el.style.opacity = a;
       this.el.innerHTML = `${o.label ? o.label + ' ' : ''}<span class="num" style="font-size:42px">${Math.round(o.show ? o.show(deg) : deg)}°</span>`;
+      const [lx, ly] = keepClear(this.el, pb.x + Math.cos(am) * (R + 92) + (o.dx || 0), pb.y + Math.sin(am) * (R + 70) + (o.dy || 0), ctx, false);
+      this.el.style.left = lx + 'px'; this.el.style.top = ly + 'px';
     } };
 }
 // 箭頭：from → tip（關節名稱或世界座標），畫出來的過程有動畫；bend 讓箭頭彎曲
