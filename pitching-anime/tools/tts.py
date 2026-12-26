@@ -1,4 +1,8 @@
-"""產生旁白語音（離線 Kokoro v1.1-zh，Apache-2.0）。
+"""產生旁白語音。
+
+預設：離線 Kokoro v1.1-zh（Apache-2.0）的內建聲音。
+指定聲音：設定 VOICE_REF（一段 5–12 秒、單人、乾淨的參考錄音 wav）和 VOICE_REF_TEXT（那段錄音的逐字稿，
+文字或檔案路徑），就改用 ZipVoice 以參考錄音的聲音來念（模型放在 models/zipvoice/）。
 
 用法：python3 tools/tts.py build/script.json build/audio [--only sceneId,...]
 輸出：每行一個 wav（24kHz）與 build/audio/tts.json（每行時長與字幕分段時間）
@@ -11,6 +15,10 @@ MODEL_DIR = os.environ.get("KOKORO_DIR", "models/kokoro-multi-lang-v1_1")
 SPEAKER = int(os.environ.get("TTS_SPEAKER", "60"))
 SPEED = float(os.environ.get("TTS_SPEED", "1.0"))
 SENT_GAP = 0.30     # 同一行內句子之間的停頓（秒）
+VOICE_REF = os.environ.get("VOICE_REF")
+VOICE_REF_TEXT = os.environ.get("VOICE_REF_TEXT", "")
+ZV_DIR = os.environ.get("ZIPVOICE_DIR", "models/zipvoice")
+ZV_STEPS = int(os.environ.get("ZIPVOICE_STEPS", "4"))
 t2s = OpenCC("t2s")
 
 def make_tts():
@@ -25,6 +33,37 @@ def make_tts():
         rule_fsts=f"{d}/date-zh.fst,{d}/phone-zh.fst,{d}/number-zh.fst",
         max_num_sentences=1)
     return sherpa_onnx.OfflineTts(cfg)
+
+def make_clone():
+    """用參考錄音的聲音念稿（ZipVoice 零樣本）。回傳 gen(text) -> (samples, sample_rate)。"""
+    new, old = f"{ZV_DIR}/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia", f"{ZV_DIR}/sherpa-onnx-zipvoice-distill-zh-en-emilia"
+    fp32 = os.path.exists(f"{old}/fm_decoder.onnx")          # 有完整精度的模型就用它（聲音比較像）
+    cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
+        zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
+            tokens=f"{new}/tokens.txt", lexicon=f"{new}/lexicon.txt", vocoder=f"{ZV_DIR}/vocos_24khz.onnx",
+            encoder=f"{old}/text_encoder.onnx" if fp32 else f"{new}/encoder.int8.onnx",
+            decoder=f"{old}/fm_decoder.onnx" if fp32 else f"{new}/decoder.int8.onnx"),
+        num_threads=4))
+    if not cfg.validate():
+        raise SystemExit("ZipVoice 模型設定有誤，請確認 models/zipvoice/ 內的檔案")
+    tts = sherpa_onnx.OfflineTts(cfg)
+    ref, ref_sr = sf.read(VOICE_REF, dtype="float32")
+    if ref.ndim > 1: ref = ref[:, 0]
+    ref_text = open(VOICE_REF_TEXT, encoding="utf-8").read().strip() if os.path.exists(VOICE_REF_TEXT) else VOICE_REF_TEXT
+    if not ref_text:
+        raise SystemExit("請用 VOICE_REF_TEXT 提供參考錄音的逐字稿")
+    def gen(text):
+        g = sherpa_onnx.GenerationConfig()
+        g.reference_audio = ref; g.reference_sample_rate = ref_sr; g.reference_text = ref_text
+        g.num_steps = ZV_STEPS; g.speed = SPEED
+        a = tts.generate(clone_form(text), g)
+        return np.array(a.samples, dtype=np.float32), a.sample_rate
+    return gen
+
+def clone_form(s):
+    """ZipVoice 用的文字：簡體、半形標點後面加空白；字典裡沒有的英文字母改成同音字。"""
+    s = spoken_form(s).replace("T", "踢")
+    return re.sub(r"([,.?!])", r"\1 ", s).strip()
 
 PUNCT = str.maketrans({"，": ",", "。": ".", "？": "?", "！": "!", "：": ",", "；": ",", "、": ","})
 
@@ -76,7 +115,13 @@ def main():
     script = json.load(open(src, encoding="utf-8"))
     meta_path = os.path.join(outdir, "tts.json")
     meta = json.load(open(meta_path, encoding="utf-8")) if os.path.exists(meta_path) else {}
-    tts = make_tts()
+    if VOICE_REF:
+        gen = make_clone()
+    else:
+        tts = make_tts()
+        def gen(text):
+            g = tts.generate(spoken_form(text), sid=SPEAKER, speed=SPEED)
+            return np.array(g.samples, dtype=np.float32), g.sample_rate
     t_start = time.time()
     for scene in script:
         sid = scene["id"]
@@ -93,9 +138,8 @@ def main():
             audio, chunks, t = [], [], 0.0
             sr = 24000
             for k, (ds, ss) in enumerate(zip(disp_sents, say_sents)):
-                g = tts.generate(spoken_form(ss), sid=SPEAKER, speed=SPEED)
-                sr = g.sample_rate
-                x = trim(np.array(g.samples, dtype=np.float32), sr)
+                x, sr = gen(ss)
+                x = trim(x, sr)
                 dur = len(x) / sr
                 # 句內依字數比例分配字幕時間
                 parts = chunk_display(ds)
