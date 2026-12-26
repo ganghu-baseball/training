@@ -3,6 +3,7 @@
 預設：離線 Kokoro v1.1-zh（Apache-2.0）的內建聲音。
 指定聲音：設定 VOICE_REF（一段 5–12 秒、單人、乾淨的參考錄音 wav）和 VOICE_REF_TEXT（那段錄音的逐字稿，
 文字或檔案路徑），就改用 ZipVoice 以參考錄音的聲音來念（模型放在 models/zipvoice/）。
+這個模式的讀音由 tools/g2p_zh.py 決定（需要 pypinyin）；念錯的字在那裡的對照表修正。
 
 用法：python3 tools/tts.py build/script.json build/audio [--only sceneId,...]
 輸出：每行一個 wav（24kHz）與 build/audio/tts.json（每行時長與字幕分段時間）
@@ -43,7 +44,7 @@ def make_clone():
             tokens=f"{new}/tokens.txt", lexicon=f"{new}/lexicon.txt", vocoder=f"{ZV_DIR}/vocos_24khz.onnx",
             encoder=f"{old}/text_encoder.onnx" if fp32 else f"{new}/encoder.int8.onnx",
             decoder=f"{old}/fm_decoder.onnx" if fp32 else f"{new}/decoder.int8.onnx"),
-        num_threads=4))
+        num_threads=int(os.environ.get("TTS_THREADS", "4"))))
     if not cfg.validate():
         raise SystemExit("ZipVoice 模型設定有誤，請確認 models/zipvoice/ 內的檔案")
     tts = sherpa_onnx.OfflineTts(cfg)
@@ -52,18 +53,44 @@ def make_clone():
     ref_text = open(VOICE_REF_TEXT, encoding="utf-8").read().strip() if os.path.exists(VOICE_REF_TEXT) else VOICE_REF_TEXT
     if not ref_text:
         raise SystemExit("請用 VOICE_REF_TEXT 提供參考錄音的逐字稿")
-    def gen(text):
+    import g2p_zh                                             # 自己標音：破音字、變調、台灣讀音
+    from pypinyin import lazy_pinyin
+    ref_tokens = g2p_zh.tokens(ref_text)
+    def synth(text, speed):
         g = sherpa_onnx.GenerationConfig()
         g.reference_audio = ref; g.reference_sample_rate = ref_sr; g.reference_text = ref_text
-        g.num_steps = ZV_STEPS; g.speed = SPEED
-        a = tts.generate(clone_form(text), g)
+        g.num_steps = ZV_STEPS; g.speed = speed
+        g.tokens = [ref_tokens, g2p_zh.tokens(text)]         # 第一組是參考錄音的讀音，後面每組是一句
+        a = tts.generate("", g)
         return np.array(a.samples, dtype=np.float32), a.sample_rate
+    # 每句念完用語音辨識核對一次（比對不含聲調的拼音）；多字、漏字或念糊就微調語速重念，取最接近的一次
+    sv = "models/sense-voice"
+    asr = None
+    if os.environ.get("TTS_VERIFY", "1") == "1" and os.path.exists(f"{sv}/model.int8.onnx"):
+        asr = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+            model=f"{sv}/model.int8.onnx", tokens=f"{sv}/tokens.txt", language="zh", use_itn=False, num_threads=2)
+    def wrong(text, y, sr):
+        want = [re.sub(r"\d", "", p) for _, p in g2p_zh.syllables(text) if p]
+        x16 = np.interp(np.linspace(0, len(y) - 1, int(len(y) * 16000 / sr)), np.arange(len(y)), y).astype(np.float32)
+        st = asr.create_stream(); st.accept_waveform(16000, x16); asr.decode_stream(st)
+        got = lazy_pinyin(re.sub(r"[^\u4e00-\u9fff]", "", st.result.text))
+        dp = list(range(len(got) + 1))
+        for i in range(1, len(want) + 1):
+            prev, dp[0] = dp[0], i
+            for j in range(1, len(got) + 1):
+                cur = dp[j]; dp[j] = min(dp[j] + 1, dp[j - 1] + 1, prev + (want[i - 1] != got[j - 1])); prev = cur
+        return dp[-1]
+    def gen(text):
+        best = None
+        for k in (1.0, 1.02, 0.98, 1.04):
+            y, sr = synth(text, SPEED * k)
+            if asr is None: return y, sr
+            e = wrong(text, y, sr)
+            if best is None or e < best[0]: best = (e, y, sr)
+            if e == 0: break
+        if best[0] >= 2: print(f"  ! 辨識與稿子差 {best[0]} 個音：{text}", flush=True)
+        return best[1], best[2]
     return gen
-
-def clone_form(s):
-    """ZipVoice 用的文字：簡體、半形標點後面加空白；字典裡沒有的英文字母改成同音字。"""
-    s = spoken_form(s).replace("T", "踢")
-    return re.sub(r"([,.?!])", r"\1 ", s).strip()
 
 PUNCT = str.maketrans({"，": ",", "。": ".", "？": "?", "！": "!", "：": ",", "；": ",", "、": ","})
 
