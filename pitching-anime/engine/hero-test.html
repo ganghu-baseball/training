@@ -36,7 +36,9 @@ window.shot = i => {
     scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = +s[0] < 0.145;
   }
   if (qs.get('face')) hero.head.setFace(qs.get('face'));
-  cam.position.set(+s[1], +s[2], +s[3]); cam.fov = +(s[7] || 30); cam.updateProjectionMatrix(); cam.lookAt(+s[4], +s[5], +s[6]);
+  if (s[8] === 'H') { // 手部特寫：相機放在球的位置加上位移，看向球
+    const b = hero.ballPos(); cam.position.set(b.x + +s[1], b.y + +s[2], b.z + +s[3]); cam.fov = +(s[7] || 20); cam.updateProjectionMatrix(); cam.lookAt(b.x, b.y, b.z);
+  } else { cam.position.set(+s[1], +s[2], +s[3]); cam.fov = +(s[7] || 30); cam.updateProjectionMatrix(); cam.lookAt(+s[4], +s[5], +s[6]); }
   renderer.render(scene, cam);
 };
 window.hero = hero; window.shot(0); window.ready = true;

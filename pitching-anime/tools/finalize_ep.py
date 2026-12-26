@@ -1,4 +1,4 @@
-"""單集成品輸出：1080p（HEVC，單檔 < 29.5 MB，方便傳送與上傳）有旁白版、無旁白版，另附 720p H.264 相容版、字幕、旁白稿。
+"""單集成品輸出：1080p（HEVC，單檔 < 29.4 MB，方便傳送與上傳）有旁白版、無旁白版，另附 720p H.264 相容版、字幕、旁白稿。
 設定檔 content/finalize.json：{"file": "入門_EP1_投球是一場接力賽", "title": "投球原理 EP1｜投球是一場接力賽", "group": "01_入門", "chapters": [["sceneId", "章節名"], ...]}
 先算圖：node tools/render.mjs --out build/master.mp4；混音：python3 tools/mix_audio.py；再執行：python3 tools/finalize_ep.py [--skip-720]"""
 import subprocess, os, json, sys, shutil
@@ -25,25 +25,30 @@ for i, (a, n) in enumerate(marks):
     m += ['[CHAPTER]', 'TIMEBASE=1/1000', f'START={int(a * 1000)}', f'END={int(b * 1000)}', f'title={n}']
 open(meta, 'w', encoding='utf-8').write('\n'.join(m) + '\n')
 
-# 1) 畫面只壓一次（HEVC 1080p），再分別配上兩種聲音
+# 1) 畫面只壓一次（HEVC 1080p，單次編碼、固定平均位元率），再分別配上兩種聲音；超過大小上限就降一點位元率重壓
 ABR_A = 96000
-vbr = int(LIMIT * 8 * 0.975 / D - ABR_A)
 video = 'build/video_hevc.mp4'
+def enc_hevc(k):
+    vbr = int(LIMIT * 8 * k / D - ABR_A)
+    x265 = f'log-level=error:keyint=150:min-keyint=30:bframes=4:rc-lookahead=30:aq-mode=3:vbv-maxrate={vbr * 4 // 1000}:vbv-bufsize={vbr * 8 // 1000}'
+    run(['-i', 'build/master.mp4', '-an', '-c:v', 'libx265', '-preset', 'fast', '-b:v', str(vbr), '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-x265-params', x265, '-movflags', '+faststart', video])
+    return os.path.getsize(video) + D * ABR_A / 8 * 1.03
 if '--reuse-video' not in sys.argv or not os.path.exists(video):
-    x265 = f'log-level=error:keyint=150:min-keyint=30:bframes=6:rc-lookahead=40:aq-mode=3:psy-rd=1.0:deblock=1,1'
-    for p in (1, 2):
-        run(['-i', 'build/master.mp4', '-an', '-c:v', 'libx265', '-preset', 'medium' if p == 2 else 'fast', '-b:v', str(vbr), '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1',
-             '-x265-params', x265 + f':pass={p}:stats=/tmp/claude-0/x265_{NAME}.log'] + (['-f', 'mp4', '/dev/null'] if p == 1 else ['-movflags', '+faststart', video]))
+    k = 0.955
+    while enc_hevc(k) > LIMIT and k > 0.8: k -= 0.05
 for audio, suffix in (('build/mix.wav', ''), ('build/music.wav', '_無旁白版')):
     out = f'{out_dir}/{NAME}{suffix}.mp4'
     run(['-i', video, '-i', audio, '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-tag:v', 'hvc1', '-c:a', 'aac', '-b:a', str(ABR_A), '-shortest', '-movflags', '+faststart', out])
 # 2) 720p H.264 相容版（有旁白）
 if '--skip-720' not in sys.argv:
     out = f'{out_dir}/{NAME}_720p相容版.mp4'
-    v2 = int(LIMIT * 8 * 0.975 / D - ABR_A)
-    base = ['-i', 'build/master.mp4', '-i', 'build/mix.wav', '-i', meta, '-map', '0:v', '-map_metadata', '2', '-map_chapters', '2', '-vf', 'scale=1280:720:flags=lanczos', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-b:v', str(v2), '-passlogfile', f'/tmp/claude-0/x264_{NAME}']
-    run(base + ['-pass', '1', '-an', '-f', 'mp4', '/dev/null'])
-    run(base + ['-pass', '2', '-map', '1:a', '-c:a', 'aac', '-b:a', str(ABR_A), '-shortest', '-movflags', '+faststart', out])
+    k = 0.955
+    while True:
+        v2 = int(LIMIT * 8 * k / D - ABR_A)
+        run(['-i', 'build/master.mp4', '-i', 'build/mix.wav', '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-vf', 'scale=1280:720:flags=lanczos', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'medium',
+             '-b:v', str(v2), '-maxrate', str(v2 * 4), '-bufsize', str(v2 * 8), '-c:a', 'aac', '-b:a', str(ABR_A), '-shortest', '-movflags', '+faststart', out])
+        if os.path.getsize(out) <= LIMIT or k <= 0.8: break
+        k -= 0.05
 # 3) 字幕
 fmt = lambda s: '%02d:%02d:%02d,%03d' % (int(s // 3600), int(s // 60) % 60, int(s) % 60, int(round((s - int(s)) * 1000)) % 1000)
 open(f'{out_dir}/{NAME}_字幕.srt', 'w', encoding='utf-8').write('\n'.join(f"{i + 1}\n{fmt(s['t0'])} --> {fmt(s['t1'])}\n{s['text']}\n" for i, s in enumerate(tl['subtitles'])))

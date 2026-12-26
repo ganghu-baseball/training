@@ -33,6 +33,7 @@ export function frame(ctx, t) {
   const r = G.req; G.req = {};
   if (r.speed) { G.speed.style.opacity = r.speed.a; drawSpeed(r.speed.kind, r.speed.cx ?? G.W / 2, r.speed.cy ?? G.H / 2, t * 15); } else G.speed.style.opacity = 0;
   G.flash.style.opacity = r.flash || 0;
+  { const k = r.shake || 0, gl = document.getElementById('gl'); seed = 77 + Math.floor(t * 30); gl.style.transform = k > 0.01 ? `translate(${((rnd() - 0.5) * 22 * k).toFixed(1)}px, ${((rnd() - 0.5) * 16 * k).toFixed(1)}px) scale(${(1 + 0.012 * k).toFixed(4)})` : ''; }
   G.vig.style.opacity = r.vig || 0;
 }
 
@@ -187,7 +188,9 @@ export function scene(cfg) {
         if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]);
         const mt = a._time(lt); A.mt = mt;
         A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
-        let face = a.faceDefault || 'focus'; for (const [at, n] of a._face) if (lt >= at) face = n; A.hero.setFace(face);
+        let face = a.faceDefault || 'focus'; for (const [at, n] of a._face) if (lt >= at) face = n;
+        { const bt = (ctx.t + (a.slot ?? i) * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35; if (!busy && bt < 0.11 && (face === 'focus' || face === 'calm' || face === 'smile')) face = 'closed'; }
+        A.hero.setFace(face);
         const hl = {}; let hc; for (const [a0, a1, map, col] of a._hl) { const w = win(lt, a0, a1, 0.2, 0.3); if (w > 0) { for (const k in map) hl[k] = Math.max(hl[k] || 0, map[k] * w); hc = col || hc; } }
         A.hero.highlight(hl, hc);
         if (a._tint) A.hero.tint(a._tint[2], a._tint[3] * win(lt, a._tint[0], a._tint[1]));
@@ -354,7 +357,7 @@ export function timer(o) {
 }
 // 速度線、衝擊閃光、暗角（特寫時讓視線集中）
 export function speed(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.08, 0.2); if (a > 0.01) G.req.speed = { a: a * (o.amount ?? 0.75), kind: o.kind || 'radial', cx: o.cx, cy: o.cy }; } }; }
-export function flash(o) { return { ...o, update(lt) { const u = lt - this._at; if (u >= 0 && u < 0.35) G.req.flash = (1 - u / 0.35) * (o.amount ?? 0.85); } }; }
+export function flash(o) { return { ...o, update(lt) { const u = lt - this._at; if (u >= 0 && u < 0.35) { G.req.flash = (1 - u / 0.35) * (o.amount ?? 0.85); if (o.shake !== false) G.req.shake = 1 - u / 0.35; } } }; }
 export function vignette(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.4, 0.4); if (a > 0.01) G.req.vig = a * (o.amount ?? 1); } }; }
 // 自訂：{build(el, ctx, info, st), update(lt, ctx, info, st)}
 export function custom(o) { return o; }
