@@ -179,7 +179,7 @@
 
   /* ---------- 播放器 ---------- */
   let P = null; // 同時只會有一個
-  function stopAll() { if (P) { P.dead = true; cancelAnimationFrame(P.raf); clearTimeout(P.tm); hush(); if (P.st) { try { P.st.r.dispose(); P.st.r.forceContextLoss(); } catch (e) { /* 已經關掉 */ } } P = null; } }
+  function stopAll() { if (P) { P.dead = true; cancelAnimationFrame(P.raf); clearTimeout(P.tm); hush(); if (P.vd) { try { P.vd.pause(); P.vd.removeAttribute('src'); P.vd.load(); } catch (e) { /* 已經關掉 */ } } P = null; } }
   function hush() { try { speechSynthesis.cancel(); } catch (e) { /* 沒有語音 */ } if (P && P.au) { P.au.pause(); P.au = null; } }
   function voice() { try { const v = speechSynthesis.getVoices().filter(x => /zh[-_]TW/i.test(x.lang)); return v.find(x => /mei.?jia|美佳|Google|HsiaoChen|曉臻/i.test(x.name)) || v[0] || null; } catch (e) { return null; } }
   const spoken = t => t.replace(/髖/g, '寬').replace(/[「」]/g, '');
@@ -189,18 +189,21 @@
   function mount(box, ep, o) {
     stopAll();
     const p = P = { ep, i: 0, play: true, snd: localStorage.getItem('ghep_snd') !== '0', t: 0, el: 0, last: 0, raf: 0 };
-    box.innerHTML = `<div class="lp"><div class="lst"><canvas role="img" aria-label="動作動畫"></canvas><div class="lgw" hidden></div><div class="lseg">${ep.sc.map(() => '<i><u></u></i>').join('')}</div><div class="lld">動畫載入中</div></div>
+    box.innerHTML = `<div class="lp"><div class="lst"><video playsinline webkit-playsinline muted preload="auto" aria-label="動作示範影片"></video><div class="lgw" hidden></div><div class="lseg">${ep.sc.map(() => '<i><u></u></i>').join('')}</div><div class="lld">影片載入中</div></div>
       <p class="lcp" aria-live="polite"></p>
       <div class="lct"><button data-a="prev" aria-label="上一段">${svg(I.prev)}</button><button data-a="play" class="m" aria-label="暫停或播放"></button><button data-a="next" aria-label="下一段">${svg(I.next)}</button><button data-a="snd" class="sn"></button></div></div>`;
-    const cv = $('canvas', box), gw = $('.lgw', box), cp = $('.lcp', box), ld = $('.lld', box), segs = [...box.querySelectorAll('.lseg u')];
+    const vd = p.vd = $('video', box), gw = $('.lgw', box), cp = $('.lcp', box), ld = $('.lld', box), segs = [...box.querySelectorAll('.lseg u')];
+    vd.muted = true; vd.addEventListener('loadeddata', () => { ld.hidden = true; }); vd.addEventListener('error', () => { if (!p.dead && vd.getAttribute('src')) { ld.hidden = false; ld.textContent = '影片載入失敗，請確認網路後重新整理'; } });
     const ui = () => { const b = $('[data-a=play]', box), s = $('[data-a=snd]', box); b.innerHTML = svg(p.play ? I.pause : I.play, 26); s.innerHTML = svg(p.snd ? I.on : I.off, 20) + (p.snd ? '有聲音' : '沒聲音'); };
-    const fit = () => { if (p.st) p.st.size(cv.clientWidth || 320, cv.clientHeight || 340); };
+    const seek = t => { p.want = t; try { vd.currentTime = t; } catch (e) { /* 還沒載好，載好再跳 */ } };
+    vd.addEventListener('loadedmetadata', () => { if (p.want != null) { try { vd.currentTime = p.want; } catch (e) { /* 不能跳就從頭 */ } } });
+    // 每一段只播這個動作的其中一小段（a 到 b），用慢速重複播；a 等於 b 的時候停在那一格
     const load = s => {
-      const base = GHMove.clips[s.m]; if (!base) return;
-      p.mir = o.side(s.m) === 'L'; const c = p.mir ? GHMove.mirror(base) : base; p.clip = c; p.st.show(c, p.model);
+      const c = GHMove.clips[s.m]; if (!c) return;
+      p.mir = o.side(s.m) === 'L'; p.clip = c; vd.classList.toggle('flip', p.mir);
       const S = c.steps; p.a = 0; p.b = c.dur; p.rest = .7; if (s.seg) { p.a = s.seg[0] ? S[s.seg[0] - 0].t - .25 : 0; p.b = s.seg[1] >= S.length - 1 ? c.dur : S[s.seg[1]].t + .15; p.a = Math.max(0, Math.min(p.a, p.b - .5)); } if (s.at != null) { p.a = p.b = S[s.at].t; }
-      const sw = h => (p.mir ? h.replace(/[LR]$/, x => (x === 'L' ? 'R' : 'L')) : h);
-      p.hi = s.hi ? { hi: s.hi.map(sw) } : s.at != null ? S[s.at] : null; const f = (c.cam || {}).f ?? 25; p.az = (s.az || [f, f]).map(x => (p.mir && s.az ? -x : x)); if (!s.az) p.az = [f - 12, f + 12]; p.e = (c.cam || {}).el ?? 8; p.t = p.a;
+      const u = GHMove.src(s.m); if (p.src !== u) { p.src = u; ld.hidden = false; ld.textContent = '影片載入中'; vd.src = u; }
+      p.hold = 0; vd.playbackRate = s.sp || .6; seek(p.a); if (p.play && p.b > p.a) vd.play().catch(() => { /* 等使用者按播放 */ }); else vd.pause();
     };
     const speak = s => {
       hush(); p.done = !p.snd; if (!p.snd) return;
@@ -210,27 +213,28 @@
     };
     const show = i => {
       p.i = i; p.el = 0; const s = ep.sc[i]; cp.textContent = s.t; cp.classList.remove('in'); void cp.offsetWidth; cp.classList.add('in'); segs.forEach((u, k) => { u.style.width = k < i ? '100%' : '0%'; });
-      p.len = wait(s.t); if (s.g) { gw.innerHTML = card(s.g); gw.hidden = false; } else { gw.hidden = true; gw.innerHTML = ''; load(s); } if (p.play) speak(s); ui();
+      p.len = wait(s.t); if (s.g) { gw.innerHTML = card(s.g); gw.hidden = false; ld.hidden = true; vd.pause(); } else { gw.hidden = true; gw.innerHTML = ''; load(s); } if (p.play) speak(s); ui();
     };
     const end = () => { stopAll(); mark(o.uid, ep.no); o.onEnd(); };
     const step = d => { const n = p.i + d; if (n < 0) return show(0); if (n >= ep.sc.length) return end(); show(n); };
     const loop = n => {
-      if (p.dead) return; if (!cv.isConnected) return stopAll(); p.raf = requestAnimationFrame(loop); const dt = Math.min((n - p.last) / 1000, .1); p.last = n; const s = ep.sc[p.i];
+      if (p.dead) return; if (!vd.isConnected) return stopAll(); p.raf = requestAnimationFrame(loop); const dt = Math.min((n - p.last) / 1000, .1); p.last = n; const s = ep.sc[p.i];
       if (p.play) { p.el += dt * 1000; const r = Math.min(1, p.el / p.len); segs[p.i].style.width = (p.done ? r : Math.min(r, .97)) * 100 + '%'; if ((p.el >= p.len && p.done) || p.el > p.len * 2.2) return step(1); }
-      if (s.g || !p.st || !p.st.view) return;
-      if (p.play && p.b > p.a) { p.t += dt * (s.sp || .6); if (p.t > p.b + p.rest * (s.sp || .6)) p.t = p.a; }
-      const k = Math.min(1, p.el / p.len); p.st.view.set(Math.min(p.t, p.b), p.hi, n / 1000); p.st.aim(p.az[0] + (p.az[1] - p.az[0]) * k, p.e, 1, 0.02); p.st.draw();
+      if (s.g || !p.clip || !(p.b > p.a)) return;
+      // 播到這一段的結尾就停 0.7 秒，再從這一段的開頭重播
+      if (p.hold) { if (p.play && n - p.hold > p.rest * 1000) { p.hold = 0; seek(p.a); vd.play().catch(() => { /* 等使用者按播放 */ }); } }
+      else if (vd.currentTime >= p.b - .01 || vd.ended) { vd.pause(); p.hold = n; }
+      else if (p.play && vd.paused && vd.readyState >= 2) vd.play().catch(() => { /* 等使用者按播放 */ });
     };
-    p.pause = v => { p.play = !v; if (v) hush(); else { p.last = performance.now(); if (p.st && !ep.sc[p.i].g) { const t = p.t; load(ep.sc[p.i]); p.t = t; } speak(ep.sc[p.i]); } ui(); };
+    p.pause = v => { p.play = !v; if (v) { hush(); vd.pause(); } else { p.last = performance.now(); speak(ep.sc[p.i]); } ui(); };
     box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === 'prev') step(-1); if (a === 'next') step(1); if (a === 'play') p.pause(p.play); if (a === 'snd') { p.snd = !p.snd; localStorage.setItem('ghep_snd', p.snd ? '1' : '0'); if (p.snd && p.play) speak(ep.sc[p.i]); else { hush(); p.done = true; } ui(); } });
-    cv.onclick = () => p.pause(p.play); ui();
-    ready(async err => {
-      if (err || p.dead) { ld.textContent = '動畫載入失敗，請重新整理'; return; }
-      try { p.model = await GHMove.getModel(); if (p.dead) return; p.st = new GHMove.Stage(cv, Math.min(devicePixelRatio || 1, 2), 1024); } catch (e) { ld.textContent = '這台裝置沒辦法播 3D 動畫'; return; }
-      ld.remove(); fit(); const ro = new ResizeObserver(() => (p.dead ? ro.disconnect() : fit())); ro.observe(cv); p.last = performance.now(); show(0); p.raf = requestAnimationFrame(loop);
+    vd.onclick = () => p.pause(p.play); ui();
+    ready(err => {
+      if (err || p.dead) { ld.textContent = '影片載入失敗，請重新整理'; return; }
+      p.last = performance.now(); show(0); p.raf = requestAnimationFrame(loop);
     });
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.play && P.pause && P.st) P.pause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && P && P.play && P.pause) P.pause(true); });
 
   /* ---------- 畫面 ---------- */
   function render(el, o) {
