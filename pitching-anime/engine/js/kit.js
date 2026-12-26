@@ -1,0 +1,333 @@
+// 場景元件庫：用設定檔組出一個場景（演員、動作時間、鏡頭、畫面上的標示）
+// 時間寫法：數字＝秒；'L2'＝第 3 句旁白開始；'L2e'＝該句結束；'L2+0.5'；'end'、'end-1'
+import * as THREE from 'three';
+import { pchip, smooth, clamp, easeOut, easeInOut, lerp } from './interp.js';
+
+let G = null;
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const div = (cls, html, parent, css) => { const e = document.createElement('div'); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; if (css) e.style.cssText = css; if (parent) parent.appendChild(e); return e; };
+const V3 = (a) => a && a.isVector3 ? a : new THREE.Vector3(...a);
+const INK = '#1f2a3c', OR = '#f47a22', YEL = '#ffd23f';
+
+export function init(g) {
+  G = g;
+  // 全畫面效果層：速度線、衝擊閃光
+  const fx = div('', '', null, 'position:absolute;inset:0;pointer-events:none');
+  g.stage.insertBefore(fx, document.getElementById('ov'));
+  G.speed = svgEl('svg', { width: g.W, height: g.H, viewBox: `0 0 ${g.W} ${g.H}`, style: 'position:absolute;inset:0;opacity:0' }, fx);
+  G.flash = div('', '', fx, 'position:absolute;inset:0;background:#fff;opacity:0');
+  G.vig = div('', '', fx, 'position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 46%, rgba(31,42,60,0) 46%, rgba(31,42,60,0.55) 100%)');
+  G.req = {};
+}
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+function drawSpeed(kind, cx, cy, phase) {
+  // 集中線（radial）或橫向流線（side）；每 2 格換一組，像手繪動畫的抖動
+  seed = 1000 + Math.floor(phase) * 37 + (kind === 'side' ? 5 : 0);
+  let d = '';
+  if (kind === 'side') { for (let i = 0; i < 46; i++) { const y = rnd() * G.H, x = rnd() * G.W * 1.2 - 200, len = 200 + rnd() * 700, w = 2 + rnd() * 7; d += `M${x},${y} L${x + len},${y - w} L${x + len},${y + w} Z `; } }
+  else { for (let i = 0; i < 70; i++) { const a = rnd() * Math.PI * 2, r0 = 330 + rnd() * 260, r1 = 1300, w = 0.006 + rnd() * 0.02; d += `M${cx + Math.cos(a) * r0},${cy + Math.sin(a) * r0 * 0.8} L${cx + Math.cos(a - w) * r1},${cy + Math.sin(a - w) * r1} L${cx + Math.cos(a + w) * r1},${cy + Math.sin(a + w) * r1} Z `; } }
+  G.speed.innerHTML = `<path d="${d}" fill="#ffffff" opacity="0.9"/>`;
+}
+export function frame(ctx, t) {
+  const r = G.req; G.req = {};
+  if (r.speed) { G.speed.style.opacity = r.speed.a; drawSpeed(r.speed.kind, r.speed.cx ?? G.W / 2, r.speed.cy ?? G.H / 2, t * 15); } else G.speed.style.opacity = 0;
+  G.flash.style.opacity = r.flash || 0;
+  G.vig.style.opacity = r.vig || 0;
+}
+
+// ── 時間 ──
+export function T(info, spec) {
+  if (typeof spec === 'number') return spec;
+  if (spec === undefined || spec === null) return 0;
+  const m = /^(L(\d+)(e?)|end)\s*([+-]\s*[\d.]+)?$/.exec(spec);
+  if (!m) throw new Error('bad time ' + spec);
+  let base;
+  if (m[1] === 'end') base = info.dur; else { const ln = info.lines[+m[2]] || info.lines[info.lines.length - 1] || { t0: 0, t1: info.dur }; base = m[3] ? ln.t1 : ln.t0; }
+  return base + (m[4] ? parseFloat(m[4].replace(/\s/g, '')) : 0);
+}
+const win = (lt, a, b, fi = 0.25, fo = 0.25) => Math.min(smooth(a, a + fi, lt), 1 - smooth(b - fo, b, lt));
+
+// ── 關節位置 ──
+export function joint(actor, name) {
+  const S = actor.S; if (!S) return new THREE.Vector3();
+  if (typeof name === 'function') return name(S, actor);
+  if (Array.isArray(name)) return new THREE.Vector3(...name);
+  const mid = (a, b) => a.clone().add(b).multiplyScalar(0.5);
+  switch (name) {
+    case 'head': return S.head; case 'chest': return mid(S.P3, S.P2); case 'neck': return S.N1; case 'pelvis': return S.P0; case 'belly': return S.P1;
+    case 'hipR': return S.rLeg.hip; case 'hipL': return S.lLeg.hip; case 'kneeR': return S.rLeg.knee; case 'kneeL': return S.lLeg.knee;
+    case 'ankleR': return S.rLeg.ankle; case 'ankleL': return S.lLeg.ankle; case 'footR': return S.rLeg.ball; case 'footL': return S.lLeg.ball; case 'toeR': return S.rLeg.toe; case 'toeL': return S.lLeg.toe;
+    case 'shR': return S.rArm.sh; case 'shL': return S.lArm.sh; case 'elbowR': return S.rArm.elbow; case 'elbowL': return S.lArm.elbow;
+    case 'wristR': return S.rArm.wrist; case 'wristL': return S.lArm.wrist; case 'handR': return S.rArm.hand; case 'glove': return S.lArm.hand.clone().addScaledVector(S.lArm.hd, 0.08);
+    case 'ball': return actor.ball.position; case 'feet': return mid(S.rLeg.ball, S.lLeg.ball); case 'med': return actor.medball ? actor.medball.position : S.P3; case 'bag': return actor.waterbag ? actor.waterbag.position : S.P3;
+  }
+  throw new Error('joint ' + name);
+}
+
+// ── 鏡頭 ──：相對於錨點（預設骨盆）的位置；+X 朝本壘、+Z 是三壘側（右投準備姿勢時身體正面朝這邊）
+export const SHOTS = {
+  wide: { anchor: 'pelvis', pos: [1.0, 0.75, 10.5], look: [0.9, 0.0, 0], fov: 26 },
+  side: { anchor: 'pelvis', pos: [0.35, 0.3, 7.0], look: [0.35, 0.05, 0], fov: 24 },
+  back: { anchor: 'pelvis', pos: [0.35, 0.3, -7.0], look: [0.35, 0.05, 0], fov: 24 },
+  front: { anchor: 'pelvis', pos: [9.5, 0.35, 0.5], look: [0, 0.12, 0], fov: 19 },
+  front34: { anchor: 'pelvis', pos: [6.0, 0.45, 4.6], look: [0.25, 0.08, 0], fov: 23 },
+  back34: { anchor: 'pelvis', pos: [-5.4, 0.9, 4.4], look: [0.6, 0.0, 0], fov: 25 },
+  behind: { anchor: 'pelvis', pos: [-9.0, 1.5, -0.5], look: [3.0, -0.25, 0], fov: 21 },
+  top: { anchor: 'pelvis', pos: [0.5, 9.5, 0.0], look: [0.5, 0, 0], fov: 24, up: [1, 0, 0] },
+  low: { anchor: 'pelvis', pos: [3.4, -0.72, 3.8], look: [0.1, 0.28, 0], fov: 30 },
+  upper: { anchor: 'chest', pos: [1.3, 0.12, 4.3], look: [0.15, -0.08, 0], fov: 21 },
+  arm: { anchor: 'shR', pos: [1.7, 0.3, 2.6], look: [0.05, 0.08, 0], fov: 23 },
+  face: { anchor: 'head', pos: [2.0, 0.02, 1.25], look: [0, -0.02, 0], fov: 17 },
+  hips: { anchor: 'pelvis', pos: [1.0, 0.12, 3.6], look: [0.12, -0.06, 0], fov: 22 },
+  feet: { anchor: 'feet', pos: [0.6, 0.35, 3.6], look: [0.1, 0.16, 0], fov: 23 },
+  hand: { anchor: 'wristR', pos: [1.0, 0.12, 1.15], look: [0, 0.02, 0], fov: 18 },
+  legs: { anchor: 'pelvis', pos: [0.5, -0.2, 5.0], look: [0.4, -0.45, 0], fov: 23 },
+};
+const _a = new THREE.Vector3();
+function anchorPos(ctx, actor, name, trackY = 0.55) {
+  if (!actor || !actor.S) return new THREE.Vector3(0.3, 1.2, 0);
+  const p = joint(actor, name).clone();
+  if (name === 'pelvis') { const gy = actor.S.rLeg.ball.y; p.y = lerp(gy + 0.93, p.y, trackY); }
+  return p;
+}
+// 一個鏡頭設定 → {pos, look, fov, up}
+function camState(ctx, key, lt, actors) {
+  const base = typeof key.shot === 'string' ? SHOTS[key.shot] : (key.shot || SHOTS.side);
+  if (!base) throw new Error('shot ' + key.shot);
+  // 參數可以隨時間變化：to:{orbit, zoom, d, look, fov}，在 [at, until] 之間緩慢移動（推軌、環繞）
+  let k = 0; if (key.to && key._until > key._at) k = easeInOut(clamp((lt - key._at) / (key._until - key._at), 0, 1));
+  const P = n => key.to && key.to[n] !== undefined ? lerp(key[n] ?? (n === 'zoom' ? 1 : 0), key.to[n], k) : (key[n] ?? (n === 'zoom' ? 1 : 0));
+  const vec = (n, def) => { const a = key[n] || def, b = key.to && key.to[n]; return b ? a.map((v, i) => lerp(v, b[i], k)) : a; };
+  if (base.abs || key.abs) { const pos = vec('pos', base.pos), look = vec('look', base.look); return { pos, look, fov: key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov ?? 26, up: key.up || base.up }; }
+  const actor = actors[key.a || 0];
+  const A = anchorPos(ctx, actor, key.anchor || base.anchor, key.trackY ?? 0.55);
+  if (key.fix) { A.set(key.fix[0], key.fix[1], key.fix[2]); }
+  const orbit = P('orbit') * Math.PI / 180, zoom = P('zoom'), d = vec('d', [0, 0, 0]), dl = vec('dl', [0, 0, 0]);
+  const off = new THREE.Vector3(...base.pos).sub(_a.set(...base.look)).multiplyScalar(zoom).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit);
+  const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit * 0).add(A).add(_a.set(...dl));
+  const pos = look.clone().add(off).add(_a.set(...d));
+  if (pos.y < 0.12) pos.y = 0.12;
+  const fov = key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov;
+  return { pos: pos.toArray(), look: look.toArray(), fov, up: key.up || base.up };
+}
+function prepCam(list, info) {
+  const keys = (list && list.length ? list : [{ at: 0, shot: 'side' }]).map(k => ({ ...k }));
+  keys.forEach((k, i) => { k._at = T(info, k.at ?? 0); k._dur = k.dur ?? (i === 0 ? 0 : 1.2); });
+  keys.sort((a, b) => a._at - b._at);
+  keys.forEach((k, i) => { k._until = k.until !== undefined ? T(info, k.until) : (keys[i + 1] ? keys[i + 1]._at : info.dur); });
+  return keys;
+}
+function evalCam(ctx, keys, lt, actors) {
+  let i = 0; while (i < keys.length - 1 && lt >= keys[i + 1]._at) i++;
+  const cur = camState(ctx, keys[i], lt, actors);
+  if (i > 0 && keys[i]._dur > 0 && lt < keys[i]._at + keys[i]._dur) {
+    const prev = camState(ctx, keys[i - 1], lt, actors), s = easeInOut((lt - keys[i]._at) / keys[i]._dur);
+    const mix = (a, b) => a.map((v, j) => lerp(v, b[j], s));
+    return { pos: mix(prev.pos, cur.pos), look: mix(prev.look, cur.look), fov: lerp(prev.fov, cur.fov, s), up: cur.up };
+  }
+  return cur;
+}
+
+// ── 動作時間 ──：{pairs:[[場景時間, 動作時間]...]}、{loop:{from,to,rate,gap,at}}、數字（定格）、函式
+function prepTime(spec, info) {
+  if (spec === undefined) spec = { loop: { from: -1.5, to: 1.15, rate: 1, gap: 0.9 } };
+  if (typeof spec === 'number') return () => spec;
+  if (typeof spec === 'function') return lt => spec(lt, info);
+  if (spec.pairs) {
+    const ks = spec.pairs.map(([a, b]) => [T(info, a), b]).sort((p, q) => p[0] - q[0]);
+    for (let i = 1; i < ks.length; i++) if (ks[i][0] <= ks[i - 1][0]) ks[i][0] = ks[i - 1][0] + 0.001;
+    if (spec.linear) return lt => { if (lt <= ks[0][0]) return ks[0][1]; for (let i = 1; i < ks.length; i++) if (lt <= ks[i][0]) return lerp(ks[i - 1][1], ks[i][1], (lt - ks[i - 1][0]) / (ks[i][0] - ks[i - 1][0])); return ks[ks.length - 1][1]; };
+    return pchip(ks);
+  }
+  if (spec.loop) {
+    const L = spec.loop, at = T(info, L.at ?? 0), rate = L.rate ?? 1, span = (L.to - L.from) / rate, per = span + (L.gap ?? 0.8);
+    return lt => { const u = lt - at; if (u < 0) return L.from; const c = ((u % per) + per) % per; return L.from + Math.min(c, span) * rate; };
+  }
+  throw new Error('bad time spec');
+}
+function resolveMotion(ctx, m) {
+  if (!m || m === 'pitch') return ctx.pitch({});
+  if (typeof m === 'function') return m(ctx);
+  if (Array.isArray(m)) { const [kind, opt = {}] = m; if (kind === 'pitch') return ctx.pitch(opt); return ctx.motion(kind + JSON.stringify(opt), () => MOTIONS[kind](ctx, opt)); }
+  if (MOTIONS[m]) return ctx.motion(m, () => MOTIONS[m](ctx, {}));
+  throw new Error('motion ' + m);
+}
+export const MOTIONS = {
+  medball: (ctx, o) => ctx.DR.makeMedballThrow(o), chestRot: (ctx) => ctx.DR.makeChestRotation(), waterbag: (ctx, o) => ctx.DR.makeWaterbag(o), jump: (ctx, o) => ctx.DR.makeJump(o),
+  hipSupine: ctx => ctx.HD.makeHipSupine(), kneeToT: ctx => ctx.HD.makeKneeToT(), finishReturn: ctx => ctx.HD.makeFinishReturn(), airplane: (ctx, o) => ctx.HD.makeAirplane(o),
+};
+
+// ── 場景 ──
+export function scene(cfg) {
+  return {
+    minDur: cfg.minDur, transition: cfg.transition,
+    build(el, ctx, info) {
+      const st = this._st = { hud: [], svg: svgEl('svg', { width: G.W, height: G.H, viewBox: `0 0 ${G.W} ${G.H}`, style: 'position:absolute;inset:0;overflow:visible' }, el) };
+      st.actors = (cfg.actors || [{}]).map(a => ({ ...a, _time: prepTime(a.time, info),
+        _face: (a.face || []).map(([at, n]) => [T(info, at), n]), _hl: (a.hl || []).map(([a0, a1, map, col]) => [T(info, a0), T(info, a1), map, col]),
+        _tint: a.tint ? [T(info, a.tint[0]), T(info, a.tint[1]), a.tint[2], a.tint[3] ?? 0.5] : null,
+        _op: a.opacity ? pchip(a.opacity.map(([at, v]) => [T(info, at), v])) : null, _on: a.on ? [T(info, a.on[0]), T(info, a.on[1] ?? 'end')] : null }));
+      st.cam = prepCam(cfg.cam, info);
+      st.views = cfg.views ? cfg.views.map(v => ({ ...v, _cam: prepCam(v.cam, info) })) : null;
+      if (st.views) for (const v of st.views) {
+        div('vframe', '', el, `left:${v.rect[0]}px;top:${v.rect[1]}px;width:${v.rect[2]}px;height:${v.rect[3]}px`);
+        if (v.cap) div('vcap ' + (v.cap.cls || ''), v.cap.text, el, `left:${v.rect[0] + v.rect[2] / 2}px;top:${v.rect[1] + (v.cap.bottom ? v.rect[3] - 86 : 22)}px`);
+      }
+      for (const h of cfg.hud || []) { const c = h; c._at = T(info, c.at ?? 0); c._to = c.to !== undefined ? T(info, c.to) : info.dur + 1; if (c.build) c.build(el, ctx, info, st); st.hud.push(c); }
+    },
+    update(lt, ctx, info) {
+      const st = this._st;
+      ctx.env({ stage: cfg.stage || 'field', ...(cfg.env || {}) });
+      const acts = [];
+      st.actors.forEach((a, i) => {
+        if (a._on && (lt < a._on[0] || lt > a._on[1])) { acts.push(null); return; }
+        const A = ctx.actor(a.slot ?? i, { colors: a.colors, cap: a.cap });
+        A.setMotion(resolveMotion(ctx, a.motion));
+        if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]);
+        const mt = a._time(lt); A.mt = mt;
+        A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
+        let face = a.faceDefault || 'focus'; for (const [at, n] of a._face) if (lt >= at) face = n; A.hero.setFace(face);
+        const hl = {}; let hc; for (const [a0, a1, map, col] of a._hl) { const w = win(lt, a0, a1, 0.2, 0.3); if (w > 0) { for (const k in map) hl[k] = Math.max(hl[k] || 0, map[k] * w); hc = col || hc; } }
+        A.hero.highlight(hl, hc);
+        if (a._tint) A.hero.tint(a._tint[2], a._tint[3] * win(lt, a._tint[0], a._tint[1]));
+        if (a._op) A.hero.setOpacity(a._op(lt));
+        acts.push(A);
+      });
+      st.live = acts;
+      const ref = acts.filter(Boolean);
+      if (st.views) ctx.setViews(st.views.map(v => ({ rect: v.rect, show: v.show, cam: evalCam(ctx, v._cam, lt, v.show.map(s => acts[s]).filter(Boolean)) })));
+      else ctx.setCam(evalCam(ctx, st.cam, lt, acts.map(a => a || ref[0])));
+      for (const c of st.hud) if (c.update) c.update(lt, ctx, info, st);
+      if (cfg.update) cfg.update(lt, ctx, info, st);
+    },
+  };
+}
+// 投影（分割畫面時指定第幾格）
+function proj(ctx, st, p, view) { return st.views && view !== undefined ? ctx.projectView(view, p) : ctx.project(p); }
+const vis = (c, lt, fi = 0.25, fo = 0.25) => win(lt, c._at, c._to, fi, fo);
+
+// ── 畫面元件 ──
+// 片頭／章節：斜的橘色色帶
+export function band(o) {
+  return { ...o, build(el) { this.el = div('band', `${o.no ? `<div class="no">${o.no}</div>` : ''}<div class="tt">${o.small ? `<small>${o.small}</small>` : ''}${o.title}</div>`, el, `top:${o.y ?? 330}px;height:${o.h ?? 330}px;opacity:0`); },
+    update(lt) { const a = vis(this, lt, 0.35, 0.3), s = easeOut(clamp((lt - this._at) / 0.5, 0, 1)); this.el.style.opacity = a; this.el.style.transform = `rotate(-3deg) translateX(${(1 - s) * -260}px)`; } };
+}
+// 卡片：標題＋條列（每一條可以有自己的出現時間）
+export function card(o) {
+  return { ...o, build(el, ctx, info) {
+      const items = (o.items || []).map((it, i) => `<div class="item" data-i="${i}"><div class="ic ${it.cls || (it.n ? 'n' : '')}">${it.n ?? (it.icon ? ctx.icon(it.icon, 34, '#fff', 2.6) : it.ic ?? '')}</div><div>${it.text}${it.sub ? `<small>${it.sub}</small>` : ''}</div></div>`).join('');
+      this.el = div('card', `${o.title ? `<h3>${o.small ? `<small>${o.small}</small>` : ''}${o.title}</h3>` : ''}<div class="items">${items}</div>${o.html || ''}`, el, `left:${o.x ?? 110}px;top:${o.y ?? 150}px;${o.w ? `width:${o.w}px;` : ''}opacity:0`);
+      this.its = [...this.el.querySelectorAll('.item')]; this.itAt = (o.items || []).map(it => it.at !== undefined ? T(info, it.at) : this._at);
+    },
+    update(lt) {
+      const a = vis(this, lt), s = easeOut(clamp((lt - this._at) / 0.4, 0, 1)); this.el.style.opacity = a; this.el.style.transform = `translateY(${(1 - s) * 30}px)`;
+      this.its.forEach((e, i) => { const k = easeOut(clamp((lt - this.itAt[i]) / 0.35, 0, 1)); e.style.opacity = k; e.style.transform = `translateX(${(1 - k) * -26}px)`; });
+    } };
+}
+// 釘在關節上的標籤（含引線與圓點）
+export function tag(o) {
+  return { ...o, build(el, ctx, info, st) {
+      this.ln = svgEl('line', { stroke: INK, 'stroke-width': 5, 'stroke-linecap': 'round', opacity: 0 }, st.svg);
+      this.dot = svgEl('circle', { r: 11, fill: o.color || OR, stroke: '#fff', 'stroke-width': 5, opacity: 0 }, st.svg);
+      this.el = div('tag ' + (o.cls || ''), o.text, el, 'opacity:0');
+    },
+    update(lt, ctx, info, st) {
+      const a = vis(this, lt), A = st.live[o.a || 0];
+      if (!A || a <= 0.001) { this.el.style.opacity = 0; this.ln.setAttribute('opacity', 0); this.dot.setAttribute('opacity', 0); return; }
+      const p = proj(ctx, st, joint(A, o.joint), o.view), s = easeOut(clamp((lt - this._at) / 0.3, 0, 1));
+      const x = p.x + (o.dx ?? 150) * s, y = p.y + (o.dy ?? -90) * s;
+      this.el.style.opacity = a; this.el.style.left = x + 'px'; this.el.style.top = y + 'px';
+      for (const [k, v] of [['x1', p.x], ['y1', p.y], ['x2', x], ['y2', y]]) this.ln.setAttribute(k, v);
+      this.ln.setAttribute('opacity', a); this.dot.setAttribute('cx', p.x); this.dot.setAttribute('cy', p.y); this.dot.setAttribute('opacity', a);
+    } };
+}
+// 關節上的圓圈（會呼吸）
+export function ring(o) {
+  return { ...o, build(el, ctx, info, st) { this.c = svgEl('circle', { fill: 'none', stroke: o.color || YEL, 'stroke-width': o.sw || 8, opacity: 0 }, st.svg); this.c2 = svgEl('circle', { fill: 'none', stroke: INK, 'stroke-width': 3, opacity: 0 }, st.svg); },
+    update(lt, ctx, info, st) {
+      const a = vis(this, lt), A = st.live[o.a || 0]; if (!A) return;
+      const p = proj(ctx, st, joint(A, o.joint), o.view), r = (o.r || 44) * (1 + 0.10 * Math.sin(lt * 6));
+      for (const c of [this.c, this.c2]) { c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('opacity', a); }
+      this.c.setAttribute('r', r); this.c2.setAttribute('r', r + 6);
+    } };
+}
+// 角度：三個關節 [A, B, C]，在 B 畫出夾角與度數（3D 實際角度）
+export function angle(o) {
+  return { ...o, build(el, ctx, info, st) {
+      this.path = svgEl('path', { fill: 'rgba(255,210,63,0.55)', stroke: INK, 'stroke-width': 4, 'stroke-linejoin': 'round', opacity: 0 }, st.svg);
+      this.l1 = svgEl('line', { stroke: o.color || OR, 'stroke-width': 8, 'stroke-linecap': 'round', opacity: 0 }, st.svg); this.l2 = svgEl('line', { stroke: o.color || OR, 'stroke-width': 8, 'stroke-linecap': 'round', opacity: 0 }, st.svg);
+      this.el = div('tag navy', '', el, 'opacity:0');
+    },
+    update(lt, ctx, info, st) {
+      const a = vis(this, lt), A = st.live[o.a || 0]; if (!A || a <= 0.001) { for (const e of [this.path, this.l1, this.l2]) e.setAttribute('opacity', 0); this.el.style.opacity = 0; return; }
+      const [ja, jb, jc] = o.joints.map(j => joint(A, j));
+      const deg = o.value ? o.value(A.S, A) : THREE.MathUtils.radToDeg(ja.clone().sub(jb).angleTo(jc.clone().sub(jb)));
+      const pa = proj(ctx, st, ja, o.view), pb = proj(ctx, st, jb, o.view), pc = proj(ctx, st, jc, o.view);
+      const a1 = Math.atan2(pa.y - pb.y, pa.x - pb.x), a2 = Math.atan2(pc.y - pb.y, pc.x - pb.x); let da = a2 - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      const R = o.r || 78, L = o.len || 150;
+      this.path.setAttribute('d', `M${pb.x},${pb.y} L${pb.x + Math.cos(a1) * R},${pb.y + Math.sin(a1) * R} A${R},${R} 0 0 ${da > 0 ? 1 : 0} ${pb.x + Math.cos(a2) * R},${pb.y + Math.sin(a2) * R} Z`);
+      const seg = (l, ang) => { l.setAttribute('x1', pb.x); l.setAttribute('y1', pb.y); l.setAttribute('x2', pb.x + Math.cos(ang) * L); l.setAttribute('y2', pb.y + Math.sin(ang) * L); l.setAttribute('opacity', a); };
+      seg(this.l1, a1); seg(this.l2, a2); this.path.setAttribute('opacity', a);
+      const am = a1 + da / 2; this.el.style.opacity = a; this.el.style.left = pb.x + Math.cos(am) * (R + 92) + (o.dx || 0) + 'px'; this.el.style.top = pb.y + Math.sin(am) * (R + 70) + (o.dy || 0) + 'px';
+      this.el.innerHTML = `${o.label ? o.label + ' ' : ''}<span class="num" style="font-size:42px">${Math.round(o.show ? o.show(deg) : deg)}°</span>`;
+    } };
+}
+// 箭頭：from → to（關節名稱或世界座標），畫出來的過程有動畫；bend 讓箭頭彎曲
+export function arrow(o) {
+  return { ...o, build(el, ctx, info, st) {
+      this.p0 = svgEl('path', { fill: 'none', stroke: '#fff', 'stroke-width': (o.sw || 16) + 10, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, st.svg);
+      this.p = svgEl('path', { fill: 'none', stroke: o.color || OR, 'stroke-width': o.sw || 16, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, st.svg);
+      this.h0 = svgEl('path', { fill: '#fff', stroke: '#fff', 'stroke-width': 10, 'stroke-linejoin': 'round', opacity: 0 }, st.svg); this.h = svgEl('path', { fill: o.color || OR, opacity: 0 }, st.svg);
+    },
+    update(lt, ctx, info, st) {
+      const a = vis(this, lt), A = st.live[o.a || 0]; if (a <= 0.001 || !A) { for (const e of [this.p, this.p0, this.h, this.h0]) e.setAttribute('opacity', 0); return; }
+      const P = q => (Array.isArray(q) && q.length === 2) ? { x: q[0], y: q[1] } : proj(ctx, st, o.rel ? joint(A, o.rel).clone().add(V3(q)) : joint(A, q), o.view);
+      const p0 = P(o.from), p1 = P(o.to), k = easeOut(clamp((lt - this._at) / (o.draw || 0.5), 0, 1));
+      const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2, nx = -(p1.y - p0.y), ny = p1.x - p0.x, b = o.bend || 0;
+      const cx = mx + nx * b, cy = my + ny * b;
+      const q = s => ({ x: (1 - s) * (1 - s) * p0.x + 2 * s * (1 - s) * cx + s * s * p1.x, y: (1 - s) * (1 - s) * p0.y + 2 * s * (1 - s) * cy + s * s * p1.y });
+      const e = q(k), e0 = q(Math.max(0, k - 0.05)), ang = Math.atan2(e.y - e0.y, e.x - e0.x), hs = (o.sw || 16) * 1.9;
+      let d = `M${p0.x},${p0.y}`; for (let i = 1; i <= 20; i++) { const pt = q(k * i / 20); d += ` L${pt.x},${pt.y}`; }
+      const head = `M${e.x + Math.cos(ang) * hs * 1.5},${e.y + Math.sin(ang) * hs * 1.5} L${e.x + Math.cos(ang + 2.2) * hs},${e.y + Math.sin(ang + 2.2) * hs} L${e.x + Math.cos(ang - 2.2) * hs},${e.y + Math.sin(ang - 2.2) * hs} Z`;
+      this.p.setAttribute('d', d); this.p0.setAttribute('d', d); this.h.setAttribute('d', head); this.h0.setAttribute('d', head);
+      for (const el2 of [this.p, this.p0, this.h, this.h0]) el2.setAttribute('opacity', a);
+    } };
+}
+// 大字（關鍵詞、數字）
+export function big(o) {
+  return { ...o, build(el) { this.el = div('big ' + (o.cls || ''), o.text, el, `left:${o.x ?? 960}px;top:${o.y ?? 300}px;font-size:${o.size || 150}px;opacity:0`); },
+    update(lt) { const a = vis(this, lt, 0.12, 0.25), u = clamp((lt - this._at) / 0.3, 0, 1), s = u < 0.6 ? 1.35 - 0.45 * (u / 0.6) : 0.9 + 0.1 * ((u - 0.6) / 0.4); this.el.style.opacity = a; this.el.style.transform = `translate(-50%,-50%) skewX(-8deg) scale(${s})`; } };
+}
+// 小標（角落）
+export function chip(o) {
+  return { ...o, build(el) { this.el = div('chip ' + (o.cls || ''), o.text, el, `${o.right !== undefined ? `right:${o.right}px` : `left:${o.x ?? 70}px`};top:${o.y ?? 60}px;opacity:0`); },
+    update(lt) { this.el.style.opacity = vis(this, lt); } };
+}
+// 投球階段條：游標跟著動作時間走
+export function phase(o) {
+  const SEG = o.segs || [['準備', -1.6, -1.12], ['抬腿', -1.12, -0.62], ['跨步', -0.62, 0], ['落地到出手', 0, 0.145], ['收尾', 0.145, 1.0]];
+  return { ...o, build(el) {
+      const W = o.w || 1100; this.W = W; this.el = div('phase', '', el, `left:${o.x ?? (960 - W / 2)}px;top:${o.y ?? 70}px;width:${W}px;opacity:0`);
+      const wsum = SEG.reduce((s, g) => s + (g[3] || 1), 0); let x = 0;
+      this.segs = SEG.map(g => { const w = (g[3] || 1) / wsum * W, e = div('seg', g[0], this.el, `left:${x}px;width:${w}px`); const r = { e, x, w, t0: g[1], t1: g[2] }; x += w; return r; });
+      this.cur = div('cur', '', this.el);
+    },
+    update(lt, ctx, info, st) {
+      const A = st.live[o.a || 0]; this.el.style.opacity = vis(this, lt); if (!A) return; const mt = A.mt; let cx = 0;
+      for (const s of this.segs) { const on = mt >= s.t0 && mt < s.t1; s.e.classList.toggle('on', on); if (mt >= s.t1) cx = s.x + s.w; else if (mt >= s.t0) cx = s.x + s.w * (mt - s.t0) / (s.t1 - s.t0); }
+      this.cur.style.left = clamp(cx, 0, this.W) + 'px';
+    } };
+}
+// 速度線、衝擊閃光、暗角（特寫時讓視線集中）
+export function speed(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.08, 0.2); if (a > 0.01) G.req.speed = { a: a * (o.amount ?? 0.75), kind: o.kind || 'radial', cx: o.cx, cy: o.cy }; } }; }
+export function flash(o) { return { ...o, update(lt) { const u = lt - this._at; if (u >= 0 && u < 0.35) G.req.flash = (1 - u / 0.35) * (o.amount ?? 0.85); } }; }
+export function vignette(o) { return { ...o, update(lt) { const a = vis(this, lt, 0.4, 0.4); if (a > 0.01) G.req.vig = a * (o.amount ?? 1); } }; }
+// 自訂：{build(el, ctx, info, st), update(lt, ctx, info, st)}
+export function custom(o) { return o; }
+// 一塊可以放任意 HTML 的浮層
+export function html(o) {
+  return { ...o, build(el, ctx) { this.el = div(o.cls || '', typeof o.html === 'function' ? o.html(ctx) : o.html, el, `position:absolute;left:${o.x ?? 0}px;top:${o.y ?? 0}px;${o.w ? `width:${o.w}px;` : ''}opacity:0;${o.css || ''}`); },
+    update(lt) { const a = vis(this, lt), s = easeOut(clamp((lt - this._at) / 0.4, 0, 1)); this.el.style.opacity = a; if (o.rise !== false) this.el.style.transform = `translateY(${(1 - s) * 24}px)`; } };
+}
+export { win, div, svgEl, vis, proj };
