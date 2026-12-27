@@ -93,10 +93,13 @@ export class Actor {
   releasePos(m) {
     const key = m, cur = this.relPos.get(key);
     if (cur && cur.ox === this.offset.x && cur.oz === this.offset.z) return cur.p;
-    const S = this.solveAt(m.props.release);
-    this.hero.grip.r = 'ball'; this.hero.update(S); this.hero.root.updateMatrixWorld(true);
-    const p = this.hero.ballPos();
+    const h = this.hero, grip = h.grip.r, S = this.solveAt(m.props.release);
+    h.grip.r = 'ball'; h.update(S); h.root.updateMatrixWorld(true);
+    const p = h.ballPos();
     this.relPos.set(key, { p, ox: this.offset.x, oz: this.offset.z });
+    // 量完就把這一格原本的姿勢擺回去；不然第一次呼叫的那一格，人會閃成離手的姿勢
+    h.grip.r = grip;
+    if (this.S) { h.update(this.S); h.root.updateMatrixWorld(true); }
     return p;
   }
 
