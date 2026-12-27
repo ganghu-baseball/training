@@ -1,8 +1,9 @@
-// 場景（港湖 3D 人物模組「小朋友人物」影片的樣子）：藍色漸層背景、紅土球場、遠處一圈草地、柔和的光與影子
+// 場景：一座完整的棒球場（見 stadium.js）、有雲的藍天、柔和的日光與影子
 // 座標：+X 朝本壘（18.44 m）、Y 向上、+Z 是三壘側；投手板前緣在原點
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { moundHeight, RUBBER_HEIGHT } from './terrain.js';
+import { buildStadium, skyTexture } from './stadium.js';
 
 export const PALETTE = { navy: '#28314f', orange: '#f47a22', cream: '#fff8ea', ink: '#1b2236', grass: '#4c8a44', grassDark: '#3d7739', dirt: '#96623f', dirtDark: '#7a4d31', sky: '#6fa5d6' };
 
@@ -78,8 +79,8 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
   const scene = new THREE.Scene();
-  const HORIZON = { field: '#6c98c4', studio: '#34507c' };
-  scene.fog = new THREE.Fog(HORIZON.field, 60, 240);
+  const HORIZON = '#d3e3f0';
+  scene.fog = new THREE.Fog(HORIZON, 18, 460);
   // 柔和的環境反射（讓皮膚、球鞋、手套有一點光澤）
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;
@@ -87,8 +88,8 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   const camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 900);
 
   // ── 光：半球光＋主光（有影子）＋補光＋背光（數值沿用港湖 3D 人物模組）──
-  const amb = new THREE.HemisphereLight('#ffffff', '#cfc7bb', 0.58);
-  const sun = new THREE.DirectionalLight('#ffffff', 2.2);
+  const amb = new THREE.HemisphereLight('#eaf3ff', '#cfc7bb', 0.58);
+  const sun = new THREE.DirectionalLight('#fff3df', 2.3);
   const SUN_DIR = new THREE.Vector3(-0.40, 1.0, 0.64).normalize();
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
   const sc = sun.shadow.camera; sc.left = -3.6; sc.right = 3.6; sc.top = 3.6; sc.bottom = -3.6; sc.near = 1; sc.far = 40;
@@ -102,58 +103,43 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   };
   setFocus(focus);
 
-  // ── 背景：藍色漸層（地平線附近亮、往上漸深）；室內是深藍色 ──
-  const SKY = {
-    field: gradientTexture([[0, '#1d3c66'], [0.45, '#2b5488'], [0.72, '#4577ac'], [0.893, '#6c98c4'], [1, '#6c98c4']]),
-    studio: gradientTexture([[0, '#182a47'], [0.55, '#22395f'], [0.80, '#2c4870'], [0.893, '#34507c'], [1, '#34507c']]),
-  };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshBasicMaterial({ map: SKY.field, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
-  sky.renderOrder = -10; scene.add(sky);
+  // ── 背景：有雲的藍天（畫在一個大球的內側）──
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
+  sky.renderOrder = -10; sky.rotation.y = 2.2; scene.add(sky);
 
-  // ── 球場：整片紅土內野，外面一圈草地 ──
-  const env = new THREE.Group(); scene.add(env);
-  const DT = dirtTexture(), TILE = 2.6;
-  const dirtM = new THREE.MeshStandardMaterial({ map: DT, roughness: 1, metalness: 0 });
-  const dirt = new THREE.Mesh(worldUV(flat(new THREE.CircleGeometry(34, 96)), TILE), dirtM); dirt.position.set(9, -0.002, 0); dirt.receiveShadow = true; env.add(dirt);
-  { const p = dirt.geometry.attributes.position, uv = dirt.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + 9) / TILE, p.getZ(i) / TILE); }
-  const GT = grassTexture(); GT.repeat.set(1, 1);
-  const grass = new THREE.Mesh(worldUV(flat(new THREE.RingGeometry(33.5, 700, 96, 1)), 5), new THREE.MeshStandardMaterial({ map: GT, roughness: 1, metalness: 0 }));
-  grass.position.set(9, -0.006, 0); env.add(grass);
-  // ── 室內：木地板 ──
-  const studio = new THREE.Group(); studio.visible = false; scene.add(studio);
-  const floor = new THREE.Mesh(worldUV(flat(new THREE.CircleGeometry(60, 64)), 2.2), new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.62, metalness: 0 }));
-  floor.position.y = -0.002; floor.receiveShadow = true; studio.add(floor);
-
-  // ── 投手丘（依正式規格的高度）──
-  const mound = new THREE.Group(); scene.add(mound);
+  // ── 球場：整座放在 field 裡，可以整個平移（平地的練習改到外野草地上做）──
+  const field = new THREE.Group(); scene.add(field);
+  const stadium = buildStadium(); field.add(stadium.root);
+  const env = stadium.root;
+  // 投手丘（依正式規格的高度），材質跟地面同一個
+  const mound = new THREE.Group(); field.add(mound);
   const mg = new THREE.PlaneGeometry(6.4, 6.4, 96, 96); mg.rotateX(-Math.PI / 2); mg.translate(0.46, 0, 0);
   const mp = mg.attributes.position;
   for (let i = 0; i < mp.count; i++) mp.setY(i, moundHeight(mp.getX(i), mp.getZ(i)) + 0.001);
-  mg.computeVertexNormals(); worldUV(mg, TILE);
-  const mm = new THREE.Mesh(mg, dirtM); mm.receiveShadow = true; mound.add(mm);
+  mg.computeVertexNormals();
+  const mm = new THREE.Mesh(mg, stadium.ground.material); mm.receiveShadow = true; mound.add(mm);
   const white = new THREE.MeshStandardMaterial({ color: '#f6f4ee', roughness: 0.85 });
   const rubber = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.03, 0.61), white);
-  rubber.position.set(-0.076, RUBBER_HEIGHT - 0.008, 0); rubber.receiveShadow = true; scene.add(rubber);
+  rubber.position.set(-0.076, RUBBER_HEIGHT - 0.008, 0); rubber.receiveShadow = true; field.add(rubber);
   // 本壘板與好球帶目標
   const plateShape = new THREE.Shape(); plateShape.moveTo(0, -0.216); plateShape.lineTo(0, 0.216); plateShape.lineTo(0.216, 0.216); plateShape.lineTo(0.432, 0); plateShape.lineTo(0.216, -0.216); plateShape.closePath();
-  const plate = new THREE.Mesh(new THREE.ShapeGeometry(plateShape), white); plate.rotation.x = -Math.PI / 2; plate.position.set(18.44 - 0.216, 0.004, 0); plate.receiveShadow = true; scene.add(plate);
+  const plate = new THREE.Mesh(new THREE.ShapeGeometry(plateShape), white); plate.rotation.x = -Math.PI / 2; plate.position.set(18.44 - 0.216, 0.004, 0); plate.receiveShadow = true; field.add(plate);
   const target = new THREE.Group(); scene.add(target);
   const zone = new THREE.Mesh(new THREE.PlaneGeometry(0.43, 0.62), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); zone.rotation.y = Math.PI / 2; zone.position.set(18.3, 0.82, 0);
   const zl = new THREE.LineSegments(new THREE.EdgesGeometry(zone.geometry), new THREE.LineBasicMaterial({ color: '#ffffff', toneMapped: false })); zl.rotation.y = Math.PI / 2; zl.position.copy(zone.position);
   target.add(zone, zl);
 
+  // 平地練習的位置：右中外野的草地（面向本壘，背後是全壘打牆與記分板）
+  const PRACTICE = new THREE.Vector3(46, 0, 17);
   const world = {
-    renderer, scene, camera, env, mound, rubber, plate, target, sun, amb, fill, back, SUN_DIR, setFocus, W, H, studio,
-    clearColor: HORIZON.field,
-    // 室內（講解觀念、做訓練動作時用）：木地板＋深藍背景，把球場收起來
+    renderer, scene, camera, env, field, mound, rubber, plate: { visible: true }, target, sun, amb, fill, back, SUN_DIR, setFocus, W, H,
+    clearColor: HORIZON,
+    // 'field'＝站在投手丘上；沒有投手丘的場景與 'studio'（講觀念、做訓練動作）＝整座球場平移，人站在外野草地上
     setStage(mode) {
-      const field = mode !== 'studio';
-      env.visible = field; studio.visible = !field; mound.visible = field && world._mound !== false; rubber.visible = mound.visible; plate.visible = field; target.visible = field;
-      sky.material.map = field ? SKY.field : SKY.studio;
-      const col = field ? HORIZON.field : HORIZON.studio;
-      renderer.setClearColor(col); scene.fog.color.set(col);
-      scene.fog.near = field ? 60 : 16; scene.fog.far = field ? 240 : 60;
-      world.stage = field ? 'field' : 'studio';
+      const onMound = mode !== 'studio' && world._mound !== false;
+      field.position.copy(onMound ? new THREE.Vector3(0, 0, 0) : PRACTICE); field.updateMatrixWorld(true);
+      target.visible = onMound;
+      world.stage = mode === 'studio' ? 'studio' : 'field';
     },
     render(cam = camera) { renderer.info.render.frame++; renderer.render(scene, cam); },
   };
