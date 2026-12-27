@@ -1,4 +1,4 @@
-// 骨架解算（比例取自蒙皮模型 Y Bot，1.80 m）
+// 骨架解算（比例取自人物模型，見 dim.js）
 // 座標：Y 向上、+X 朝本壘、+Z 為投手右手側（三壘側）
 // yaw：0 = 面向本壘，-90 = 面向三壘（右投固定式準備姿勢）
 import * as THREE from 'three';
@@ -7,16 +7,9 @@ const DEG = Math.PI / 180;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Y_UP = V(0, 1, 0);
 
-// 關節量測值（公尺）。軀幹各段 = [往前, 往上]；鎖骨與肩關節 = [往前, 往上, 往外]
-export const DIM = {
-  hipHalf: 0.0821, thigh: 0.4437, shank: 0.4443, ankleH: 0.0844,
-  ballFwd: 0.1071, heelBack: 0.060, toeLen: 0.0928,
-  upperArm: 0.2784, foreArm: 0.2833,
-  hipsOff: [0.016, 0.0675], spine: [0.0013, 0.1018], spine1: [-0.0100, 0.1008], spine2: [-0.0137, 0.0910],
-  clav: [-0.0263, 0.1095, 0.0457], armOff: [-0.0223, -0.0053, 0.1059],
-  neck: [-0.0252, 0.1667], headJ: [0.0169, 0.0962], headC: [0.02, 0.095],
-  shHalf: 0.1516, shDrop: 0.04,
-};
+// 關節量測值（公尺）由 tools/build_human.py 依人物模型產生。軀幹各段 = [往前, 往上]；鎖骨與肩關節 = [往前, 往上, 往外]
+import { DIM } from './dim.js';
+export { DIM };
 
 export function quatYZX(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YZX')); }
 function rotAround(v, axis, ang) { return v.clone().applyAxisAngle(axis, ang); }

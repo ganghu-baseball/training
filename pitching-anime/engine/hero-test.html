@@ -13,15 +13,17 @@ const W = innerWidth, H = innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H); renderer.setClearColor('#a9cdea'); document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.add(new THREE.AmbientLight('#c9c3ea', Math.PI * 0.62));
-const sun = new THREE.DirectionalLight('#fff3dc', Math.PI * 0.46); sun.position.set(3, 6, 5); scene.add(sun);
+scene.add(new THREE.HemisphereLight('#ffffff', '#cfc7bb', 0.75));
+const sun = new THREE.DirectionalLight('#fff3dc', 2.4); sun.position.set(3, 6, 5); scene.add(sun);
+const fill = new THREE.DirectionalLight('#dfe8ff', 0.7); fill.position.set(-4, 2, -3); scene.add(fill);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: '#b98a5e' })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
 await document.fonts.load("900 40px 'Noto Sans TC'", '港湖'); await document.fonts.load("700 40px 'Barlow Condensed'", '7');
 await loadHero();
-const hero = new Hero(); scene.add(hero.group);
+const hero = new Hero({ cap: qs.get('cap') === '0' ? false : undefined, colors: qs.get('colors') || undefined }); scene.add(hero.group);
 const { makeBaseball } = await import('./js/props.js'); const ball = makeBaseball(hero.pal); scene.add(ball);
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200);
-const pitch = MO.makePitch();
+let pitch = MO.makePitch();
 const FLAT = () => 0;
 // shots: "t,camx,camy,camz,lookx,looky,lookz,fov;..."（t = 'T' 表示 T 字靜止姿勢）
 const shots = (qs.get('shots') || '0,5,1.2,3,0.8,1.0,0,30').split(';').map(s => s.split(','));
@@ -29,17 +31,49 @@ window.shot = i => {
   const s = shots[i % shots.length];
   if (s[0] === 'T') {
     for (const b of Object.values(hero.bones)) b.quaternion.identity();
-    hero.bones.Hips.position.set(0, 103.99, 2.076);
+    hero.bones.Hips.position.copy(hero.restPos.Hips); hero.gloveOn = false; hero.glove.visible = false; if (qs.get('grip')) { hero.grip.r = qs.get('grip'); hero.grip.l = qs.get('grip'); } hero.applyFingers();
+    for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) hero.bones['LeftHand' + f + '1'].scale.setScalar(1);
+    scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = qs.get('grip') === 'ball';
   } else {
     const pose = MO.poseAt(pitch, +s[0]); if (qs.get('flat')) pose.ground = FLAT;
     hero.update(solveSkeleton(pose));
     scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = +s[0] < 0.145;
   }
   if (qs.get('face')) hero.head.setFace(qs.get('face'));
-  if (s[8] === 'H') { // 手部特寫：相機放在球的位置加上位移，看向球
+  if (s[8] === 'P') { // 手部特寫，位移用手的方向表示：[手指方向, 掌心方向, 小指方向]
+    const b = hero.ballPos(), hb = hero.bones.RightHand, q = hb.getWorldQuaternion(new THREE.Quaternion()), R = hero.rest.RightHand;
+    const hd = R.d.clone().applyQuaternion(q), pm = R.r.clone().applyQuaternion(q), ac = new THREE.Vector3().crossVectors(hd, pm);
+    cam.position.copy(b).addScaledVector(hd, +s[1]).addScaledVector(pm, +s[2]).addScaledVector(ac, +s[3]); cam.up.copy(hd); cam.fov = +(s[7] || 20); cam.updateProjectionMatrix(); cam.lookAt(b.x, b.y, b.z); cam.up.set(0, 1, 0);
+  } else if (s[8] === 'H') { // 手部特寫：相機放在球的位置加上位移，看向球
     const b = hero.ballPos(); cam.position.set(b.x + +s[1], b.y + +s[2], b.z + +s[3]); cam.fov = +(s[7] || 20); cam.updateProjectionMatrix(); cam.lookAt(b.x, b.y, b.z);
   } else { cam.position.set(+s[1], +s[2], +s[3]); cam.fov = +(s[7] || 30); cam.updateProjectionMatrix(); cam.lookAt(+s[4], +s[5], +s[6]); }
   renderer.render(scene, cam);
+};
+// 量測：球、關節位置（公尺）與手臂角度（度）
+window.measure = t => {
+  const pose = MO.poseAt(pitch, t); if (qs.get('flat')) pose.ground = FLAT;
+  const S = solveSkeleton(pose); hero.update(S); scene.updateMatrixWorld(true);
+  const r = v => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], b = hero.ballPos(), bp = n => hero.bonePos(n);
+  const sh = bp('RightArm'), lsh = bp('LeftArm'), el = bp('RightForeArm'), wr = bp('RightHand');
+  const deg = x => +(x * 180 / Math.PI).toFixed(1);
+  // 手臂角度（從後面看，肩→球連線與水平的夾角）、軀幹前傾與側傾、肩線與髖線的方向
+  const armAng = deg(Math.atan2(b.y - sh.y, Math.abs(b.z - sh.z)));
+  const hipR = bp('RightUpLeg'), hipL = bp('LeftUpLeg'), neck = bp('Neck'), hips = bp('Hips');
+  const yaw = (a, c) => deg(Math.atan2(a.x - c.x, a.z - c.z));
+  return { t, ball: r(b), wrist: r(wr), elbow: r(el), shR: r(sh), shL: r(lsh), hips: r(hips), neck: r(neck), head: r(bp('Head')),
+    footR: r(bp('RightFoot')), footL: r(bp('LeftFoot')), kneeL: r(bp('LeftLeg')), kneeR: r(bp('RightLeg')), armAng,
+    shYaw: yaw(sh, lsh), hipYaw: yaw(hipR, hipL), trunkFwd: deg(Math.atan2(neck.x - hips.x, neck.y - hips.y)), trunkSide: deg(Math.atan2(neck.z - hips.z, neck.y - hips.y)) };
+};
+// 準備姿勢：調整雙手的位置，讓球剛好在手套口袋裡
+window.tuneSet = (P, t = -1.4) => {
+  Object.assign(MO.ARM_SET.r, { t: P.r, pro: P.rpro, wf: P.rwf }); Object.assign(MO.ARM_SET.l, { t: P.l, pro: P.lpro, wf: P.lwf });
+  const m = MO.makePitch(), pose = MO.poseAt(m, t), S = solveSkeleton(pose); hero.update(S); scene.updateMatrixWorld(true);
+  const b = hero.ballPos(), g = hero.glove, pocket = g.localToWorld(new THREE.Vector3(0.030, 0.034, -0.004));
+  const gx = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), gy = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion);
+  const loc = v => { const d = v.clone().sub(S.P3); return [d.dot(S.F), d.dot(S.U), d.dot(S.R)]; };
+  const dir = v => [v.dot(S.F), v.dot(S.U), v.dot(S.R)];
+  return { d: b.distanceTo(pocket), pocket: loc(pocket), ball: loc(b), gx: dir(gx), gy: dir(gy), nr: dir(S.rArm.n), hr: dir(S.rArm.hd), wsep: S.rArm.wrist.distanceTo(S.lArm.wrist),
+    fr: dir(S.rArm.f), fl: dir(S.lArm.f) };
 };
 window.hero = hero; window.shot(0); window.ready = true;
 </script></body></html>

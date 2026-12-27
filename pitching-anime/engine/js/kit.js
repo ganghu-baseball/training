@@ -189,9 +189,11 @@ export function scene(cfg) {
         if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]);
         const mt = a._time(lt); A.mt = mt;
         A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
-        let face = a.faceDefault || 'focus'; for (const [at, n] of a._face) if (lt >= at) face = n;
-        { const bt = (ctx.t + (a.slot ?? i) * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35; if (!busy && bt < 0.11 && (face === 'focus' || face === 'calm' || face === 'smile')) face = 'closed'; }
-        A.hero.setFace(face);
+        let face = a.faceDefault || 'focus', prev = face, fat = -9; for (const [at, n] of a._face) if (lt >= at) { prev = face; face = n; fat = at; }
+        // 眨眼：投球出手前後不眨
+        const bt = (ctx.t + (a.slot ?? i) * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35;
+        const blink = (!busy && bt < 0.16 && face !== 'ouch' && face !== 'closed') ? Math.sin(Math.PI * bt / 0.16) : 0;
+        A.hero.setFace(face, prev, clamp((lt - fat) / 0.32, 0, 1), blink);
         const hl = {}; let hc; for (const [a0, a1, map, col] of a._hl) { const w = win(lt, a0, a1, 0.2, 0.3); if (w > 0) { for (const k in map) hl[k] = Math.max(hl[k] || 0, map[k] * w); hc = col || hc; } }
         A.hero.highlight(hl, hc);
         if (a._tint) A.hero.tint(a._tint[2], a._tint[3] * win(lt, a._tint[0], a._tint[1]));

@@ -170,9 +170,10 @@ function applyVariants(c, o) {
 }
 
 // 雙手在準備姿勢時握在胸前：用 IK 求出角度再放入通道
-const ARM_SET = {
-  r: { t: [0.20, -0.36, 0.03], pole: [-0.2, -1, 1] },
-  l: { t: [0.18, -0.30, -0.13], pole: [-0.2, -1, -1] },
+// t：手腕在胸口座標的位置 [前, 上, 右]；pro、wf：前臂旋轉與手腕屈曲（讓持球的手剛好放進手套口袋）
+export const ARM_SET = {
+  r: { t: [0.176, -0.340, 0.106], pole: [-0.2, -1, 1], pro: -65, wf: 35 },
+  l: { t: [0.209, -0.340, -0.115], pole: [-0.2, -1, -1], pro: 82, wf: 4 },
 };
 const ARM_FIELD = {
   r: { t: [0.34, -0.44, 0.10], pole: [-0.1, -1, 1] },
@@ -221,6 +222,10 @@ export function makePitch(opt = {}) {
   ikKeys.push({ t: 1.15 + off, side: 'r', target: ARM_FIELD.r.t, pole: ARM_FIELD.r.pole, pro: 0 });
   ikKeys.push({ t: 1.15 + off, side: 'l', target: ARM_FIELD.l.t, pole: ARM_FIELD.l.pole, pro: 0 });
   addIkArmKeys(c, ikKeys);
+  for (const [pre, A] of [['ra.', ARM_SET.r], ['la.', ARM_SET.l]]) for (const n of ['pro', 'wf']) {
+    if (!A[n]) continue;
+    for (const t of [-3, -0.52 + off]) c[pre + n] = setKey(c[pre + n] || [], t, A[n]);
+  }
   const br = EV.BR + off + (opt.lateArm ? 0.01 : 0);
   return new Motion(c, { events: { ...EV, BR: br, FC: off, MER: EV.MER + off, PKH: EV.PKH }, props: { kind: 'pitch', release: br, flightTime: opt.armOnly ? 0.72 : 0.46 } });
 }

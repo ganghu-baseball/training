@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const PALETTES = {
   // 港湖配色（沿用港湖 3D 人物模組的主色）
   home: { shirt: '#fbfaf6', sleeve: '#ef7412', pants: '#262f52', sock: '#f8f7f3', shoe: '#222a4a', sole: '#f6f4ee', skin: '#eeb086', cap: '#f47a22', capDark: '#c85d12',
-    hair: '#3a2e29', text: '#ee7c1e', trim: '#262f52', belt: '#1b1d25', line: '#2b1c16', glove: '#bd6a2c', gloveDark: '#8f4f20', lace: '#f0cfa2', eye: '#5b3a22', band: '#fbfaf6' },
+    hair: '#3a2e29', text: '#ee7c1e', trim: '#262f52', belt: '#1b1d25', line: '#2b1c16', glove: '#a9602a', gloveDark: '#6f3c1a', lace: '#e9c89a', eye: '#5b3a22', band: '#fbfaf6' },
   // 對照用（錯誤示範）：灰藍色系
   away: { shirt: '#e6eaee', sleeve: '#7d8ea0', pants: '#56606e', sock: '#e6eaee', shoe: '#3a414c', sole: '#eeeeee', skin: '#e6b596', cap: '#5d7186', capDark: '#45566a',
     hair: '#39322e', text: '#7d8ea0', trim: '#56606e', belt: '#23262d', line: '#2b1c16', glove: '#a09588', gloveDark: '#786e64', lace: '#c2b8ac', eye: '#4a3a2a', band: '#e6eaee' },

@@ -6,62 +6,90 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180, Y_UP = V(0, 1, 0);
 const SPH = new THREE.SphereGeometry(1, 24, 16);
 
-// 棒球手套（左手）：局部座標 x = 手指方向、y = 掌心（口袋）方向、z = 小指側；大拇指在 -z 側
-// 做法照港湖 3D 人物模組的手套：一根一根圓圓的指套、淺色的皮繩、拇指和食指之間有交叉綁線的網
+// 一段扁的皮套：沿中心線掃出「圓角矩形」截面，兩端收圓。rings：[{ p, b, w, th }]（b = 寬的方向）
+function stallGeo(rings, capStart = true, capEnd = true) {
+  const SEG = 18, E = 0.70, pos = [], idx = [], n = rings.length;
+  const pw = x => Math.sign(x) * Math.pow(Math.abs(x), E);
+  rings.forEach((r, i) => {
+    const t = (rings[Math.min(n - 1, i + 1)].p).clone().sub(rings[Math.max(0, i - 1)].p).normalize();
+    const b = r.b.clone().addScaledVector(t, -r.b.dot(t)).normalize(), nn = V().crossVectors(t, b);
+    for (let k = 0; k < SEG; k++) {
+      const a = k / SEG * Math.PI * 2, q = r.p.clone().addScaledVector(b, pw(Math.cos(a)) * r.w / 2).addScaledVector(nn, pw(Math.sin(a)) * r.th / 2);
+      pos.push(q.x, q.y, q.z);
+    }
+  });
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < SEG; k++) {
+    const a = i * SEG + k, b = i * SEG + (k + 1) % SEG, c = a + SEG, d = b + SEG;
+    idx.push(a, b, c, b, d, c);
+  }
+  for (const [on, ri, flip] of [[capStart, 0, true], [capEnd, n - 1, false]]) {
+    if (!on) continue;
+    const c = pos.length / 3; pos.push(rings[ri].p.x, rings[ri].p.y, rings[ri].p.z);
+    for (let k = 0; k < SEG; k++) { const a = ri * SEG + k, b = ri * SEG + (k + 1) % SEG; if (flip) idx.push(c, b, a); else idx.push(c, a, b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+// 棒球手套（左手）：局部座標 x = 手指方向、y = 掌心（口袋）方向、z = 小指側；大拇指在 -z 側。原點在掌心。
+// 真的手套的樣子：扁扁的皮指套緊靠在一起、拇指和食指之間一整片網、背面有滾邊與腕帶、指尖用皮繩串起來
 export function makeGlove(pal) {
   const g = new THREE.Group();
-  const M = { glove: toonMat(pal.glove, { rough: 0.58 }), dark: toonMat(pal.gloveDark, { rough: 0.7 }), lace: toonMat(pal.lace, { rough: 0.6 }), patch: toonMat(pal.sleeve) };
-  const add = (geo, mat, pos, quat, scale) => {
-    const m = new THREE.Mesh(geo, mat);
-    if (pos) m.position.copy(pos); if (quat) m.quaternion.copy(quat); if (scale) m.scale.copy(scale);
-    m.castShadow = true; g.add(m); return m;
-  };
-  const blob = (mat, pos, scale, rot) => add(SPH, mat, pos, rot ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)) : null, scale);
-  const capGeo = {};
-  const seg = (a, b, r, mat) => {
-    const d = b.clone().sub(a), len = d.length(), key = r.toFixed(4) + '_' + len.toFixed(4);
-    const geo = capGeo[key] || (capGeo[key] = new THREE.CapsuleGeometry(r, len, 8, 16));
-    return add(geo, mat, a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(Y_UP, d.normalize()));
-  };
-  const tube = (pts, r, mat, closed = false) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), pts.length * 6, r, 6, closed), mat);
-  const curl = (dir, deg) => dir.clone().applyAxisAngle(V(0, 0, 1), deg * DEG).normalize();
-  // 一根指套：兩節；回傳關節與指尖的位置，還有背面（-y 側）的朝向，綁線要用
-  const finger = (base, dir, L1, L2, r, c1, c2) => {
-    const d1 = curl(dir, c1), j = base.clone().addScaledVector(d1, L1);
-    const d2 = curl(dir, c2), tip = j.clone().addScaledVector(d2, L2);
-    seg(base, j, r, M.glove); seg(j, tip, r * 0.95, M.glove);
-    // 指套上兩道橫的皮繩（繞在背面）
-    for (const [p0, d, t, rr] of [[base, d1, L1 * 0.62, r], [j, d2, L2 * 0.50, r * 0.95]]) {
-      const c = p0.clone().addScaledVector(d, t), side = V(0, 0, 1), out = V().crossVectors(d, side).normalize().multiplyScalar(-1);
-      if (out.y > 0) out.multiplyScalar(-1);
-      const pts = []; for (let k = -3; k <= 3; k++) { const a = k / 3 * 1.25; pts.push(c.clone().addScaledVector(side, Math.sin(a) * (rr + 0.0012)).addScaledVector(out, Math.cos(a) * (rr + 0.0012))); }
-      tube(pts, 0.0024, M.lace);
+  const M = { glove: softMat({ color: pal.glove, side: THREE.DoubleSide }, { rough: 0.52 }), dark: softMat({ color: pal.gloveDark, side: THREE.DoubleSide }, { rough: 0.6 }),
+    lace: toonMat(pal.lace, { rough: 0.6 }), patch: toonMat(pal.sleeve) };
+  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const tube = (pts, r, mat) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.max(8, pts.length * 6), r, 6, false), mat);
+  // 指套的中心線：從根部往指尖，逐漸往掌心彎（口袋的弧度）
+  const stall = (base, phi, len, curl, w, th, mat = M.glove) => {
+    const N = 14, b = V(-Math.sin(phi), 0, Math.cos(phi)), pts = [], rings = [];
+    let q = base.clone();
+    for (let i = 0; i <= N; i++) {
+      const s = i / N, c = curl * Math.pow(s, 1.25), d = V(Math.cos(phi) * Math.cos(c), Math.sin(c), Math.sin(phi) * Math.cos(c));
+      if (i) q = q.clone().addScaledVector(d, len / N);
+      pts.push({ p: q.clone(), d, s });
+      const tip = s > 0.84 ? Math.sqrt(Math.max(0.03, 1 - Math.pow((s - 0.84) / 0.16, 2))) : 1;
+      rings.push({ p: q.clone(), b, w: w * (1 - 0.10 * s) * tip, th: th * (1 - 0.15 * s) * (0.5 + 0.5 * tip) });
     }
-    return { j, tip, d2 };
+    add(stallGeo(rings, false, true), mat);
+    const at = s => { const x = s * N, i = Math.min(N - 1, Math.floor(x)), f = x - i; return pts[i].p.clone().lerp(pts[i + 1].p, f); };
+    const back = s => { const i = Math.min(N, Math.round(s * N)), nn = V().crossVectors(pts[i].d, b); return at(s).addScaledVector(nn, th * (1 - 0.15 * s) / 2 + 0.0015); };   // 背面（-y 側）
+    const front = s => { const i = Math.min(N, Math.round(s * N)), nn = V().crossVectors(pts[i].d, b); return at(s).addScaledVector(nn, -(th * (1 - 0.15 * s) / 2 + 0.0015)); };
+    return { at, back, front, b };
   };
-  blob(M.glove, V(-0.008, -0.006, 0.000), V(0.088, 0.034, 0.078));               // 手背主體
-  blob(M.dark, V(0.022, 0.020, -0.008), V(0.064, 0.014, 0.058));                 // 口袋（掌心那一面比較深）
-  blob(M.glove, V(-0.070, 0.004, 0.004), V(0.032, 0.032, 0.074));                // 根部厚墊
-  blob(M.dark, V(-0.052, -0.026, 0.006), V(0.018, 0.016, 0.060));                // 腕帶
-  blob(M.patch, V(-0.052, -0.041, 0.014), V(0.011, 0.0035, 0.019));              // 小標
-  const FZ = [-0.046, -0.0155, 0.0150, 0.0440], L1 = [0.082, 0.088, 0.082, 0.070], L2 = [0.060, 0.066, 0.060, 0.052], FR = [0.0178, 0.0182, 0.0178, 0.0170];
-  const F = [];
-  for (let i = 0; i < 4; i++) F.push(finger(V(0.030, -0.002, FZ[i]), V(1, 0, (i - 1.5) * 0.055).normalize(), L1[i], L2[i], FR[i], 4, 16));
-  const T = finger(V(-0.036, 0.004, -0.066), V(0.88, 0, -0.47).normalize(), 0.078, 0.058, 0.0195, 8, 24);
-  // 網：拇指和食指之間的一片皮，上面有交叉的綁線
-  const w0 = T.tip.clone().lerp(F[0].tip, 0.5), w1 = T.j.clone().lerp(F[0].j, 0.5), wc = w0.clone().lerp(w1, 0.5);
-  const wx = F[0].tip.clone().sub(T.tip), wy = w0.clone().sub(w1), wn = V().crossVectors(wx, wy).normalize();
-  const wq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(wx.clone().normalize(), wy.clone().normalize(), wn));
-  add(SPH, M.glove, wc, wq, V(wx.length() * 0.50, wy.length() * 0.62, 0.0085));
-  for (let k = 0; k < 4; k++) {
-    const t = (k + 0.5) / 4, c = w1.clone().lerp(w0, t).addScaledVector(wn, wn.y > 0 ? -0.009 : 0.009), hx = wx.clone().normalize().multiplyScalar(0.013), hy = wy.clone().normalize().multiplyScalar(0.008);
-    tube([c.clone().sub(hx).sub(hy), c.clone().add(hx).add(hy)], 0.0022, M.lace); tube([c.clone().sub(hx).add(hy), c.clone().add(hx).sub(hy)], 0.0022, M.lace);
-  }
-  // 穿過各指尖的皮繩，尾端留一小段
-  const lp = [T.tip, ...F.map(f => f.tip)].map(p => p.clone().add(V(0.004, 0.003, 0)));
-  tube([lp[0].clone().add(V(0.016, 0.010, -0.014)), ...lp, lp[4].clone().add(V(0.012, 0.012, 0.016)), lp[4].clone().add(V(0.002, 0.030, 0.026))], 0.0030, M.lace);
-  for (const f of F) blob(M.lace, f.tip.clone().add(V(0.011, 0.002, 0)), V(0.0055, 0.0055, 0.0105));
-  for (let k = 0; k < 5; k++) blob(M.lace, V(-0.092, 0.010, -0.040 + k * 0.022), V(0.004, 0.005, 0.008));      // 根部的綁線
+  const FZ = [-0.043, -0.014, 0.015, 0.043], PHI = [-11, -2, 8, 19], LEN = [0.170, 0.176, 0.164, 0.142], CURL = [30, 30, 32, 36];
+  const F = FZ.map((z, i) => stall(V(0.012, 0.0, z), PHI[i] * DEG, LEN[i], CURL[i] * DEG, 0.0335, 0.027));
+  const T = stall(V(-0.050, 0.004, -0.058), -40 * DEG, 0.138, 30 * DEG, 0.041, 0.031);
+  // 掌面與手背：一整塊，根部厚、往指根變薄
+  { const rings = []; for (let i = 0; i <= 10; i++) { const s = i / 10, x = -0.104 + 0.128 * s, e = s < 0.18 ? Math.sqrt(Math.max(0.05, 1 - Math.pow(1 - s / 0.18, 2))) : 1;
+      rings.push({ p: V(x, 0.001 + 0.004 * s, 0.001), b: V(0, 0, 1), w: (0.116 + 0.016 * s) * (0.72 + 0.28 * e), th: (0.050 - 0.016 * s) * e }); }
+    add(stallGeo(rings, true, true), M.glove); }
+  // 口袋：掌心那一面稍微深色的一塊皮
+  { const rings = []; for (let i = 0; i <= 8; i++) { const s = i / 8, e = Math.sqrt(Math.max(0.05, 1 - Math.pow(2 * s - 1, 2)));
+      rings.push({ p: V(-0.062 + 0.094 * s, 0.021 - 0.002 * s, -0.004), b: V(0, 0, 1), w: 0.090 * (0.55 + 0.45 * e), th: 0.010 * (0.4 + 0.6 * e) }); }
+    add(stallGeo(rings), M.dark); }
+  // 網：拇指和食指之間一整片皮
+  { const rings = []; for (let i = 0; i <= 8; i++) { const s = i / 8, a = T.at(0.26 + 0.70 * s), c = F[0].at(0.12 + 0.76 * s), w = a.distanceTo(c);
+      rings.push({ p: a.clone().lerp(c, 0.5), b: c.clone().sub(a).normalize(), w: w * (i === 8 ? 0.80 : 1.0), th: 0.012 }); }
+    add(stallGeo(rings), M.glove);
+    // 網上的橫向皮繩（正反兩面）
+    for (const sgn of [1, -1]) for (let k = 0; k < 4; k++) { const s = 0.18 + 0.2 * k, a = T.at(0.26 + 0.70 * s), c = F[0].at(0.12 + 0.76 * s), off = V(0, sgn * 0.0075, 0);
+      tube([a.clone().lerp(c, 0.12).add(off), a.clone().lerp(c, 0.5).add(off), a.clone().lerp(c, 0.88).add(off)], 0.0021, M.lace); } }
+  // 手背的滾邊：每根指套背面中間一條
+  for (const f of [...F, T]) tube([0.06, 0.25, 0.45, 0.65, 0.84].map(s => f.back(s)), 0.0024, M.dark);
+  // 指尖的皮繩：在相鄰指套之間交叉穿過，尾端留一小段
+  const zig = k => F.map((f, i) => f.back((i + k) % 2 ? 0.80 : 0.88));
+  tube(zig(0), 0.0023, M.lace); tube(zig(1), 0.0023, M.lace);
+  tube([F[3].back(0.88), F[3].back(0.95).add(V(0.004, -0.004, 0.012)), F[3].back(0.9).add(V(0.0, -0.008, 0.026))], 0.0023, M.lace);
+  // 根部：厚厚的一圈墊、背面的腕帶與小標、綁線的結
+  { const rings = []; for (let i = 0; i <= 8; i++) { const s = i / 8, e = Math.sqrt(Math.max(0.06, 1 - Math.pow(2 * s - 1, 2)));
+      rings.push({ p: V(-0.101, 0.010, -0.052 + 0.108 * s), b: V(1, 0, 0), w: 0.034 * (0.6 + 0.4 * e), th: 0.050 * (0.5 + 0.5 * e) }); }
+    add(stallGeo(rings), M.glove); }
+  { const rings = []; for (let i = 0; i <= 6; i++) { const s = i / 6, e = Math.sqrt(Math.max(0.08, 1 - Math.pow(2 * s - 1, 2)));
+      rings.push({ p: V(-0.070, -0.0245, -0.040 + 0.086 * s), b: V(1, 0, 0), w: 0.036, th: 0.009 * (0.5 + 0.5 * e) }); }
+    add(stallGeo(rings), M.dark); }
+  { const m = add(new THREE.BoxGeometry(0.022, 0.003, 0.030), M.patch); m.position.set(-0.070, -0.0300, 0.012); }
+  for (let k = 0; k < 5; k++) { const m = add(SPH, M.lace); m.position.set(-0.112, 0.012, -0.036 + k * 0.019); m.scale.set(0.004, 0.005, 0.007); }
   return g;
 }
 
