@@ -23,7 +23,7 @@ await loadHero();
 const hero = new Hero({ cap: qs.get('cap') === '0' ? false : undefined, colors: qs.get('colors') || undefined }); scene.add(hero.group);
 const { makeBaseball } = await import('./js/props.js'); const ball = makeBaseball(hero.pal); scene.add(ball);
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200);
-let pitch = MO.makePitch();
+let pitch = MO.makePitch(qs.get('opt') ? JSON.parse(qs.get('opt')) : {});   // &opt={"noDrift":true} 之類的變化
 const FLAT = () => 0;
 // shots: "t,camx,camy,camz,lookx,looky,lookz,fov;..."（t = 'T' 表示 T 字靜止姿勢）
 const shots = (qs.get('shots') || '0,5,1.2,3,0.8,1.0,0,30').split(';').map(s => s.split(','));
@@ -62,11 +62,13 @@ window.measure = t => {
   const yaw = (a, c) => deg(Math.atan2(a.x - c.x, a.z - c.z));
   return { t, ball: r(b), wrist: r(wr), elbow: r(el), shR: r(sh), shL: r(lsh), hips: r(hips), neck: r(neck), head: r(bp('Head')),
     footR: r(bp('RightFoot')), footL: r(bp('LeftFoot')), kneeL: r(bp('LeftLeg')), kneeR: r(bp('RightLeg')), armAng,
-    shYaw: yaw(sh, lsh), hipYaw: yaw(hipR, hipL), trunkFwd: deg(Math.atan2(neck.x - hips.x, neck.y - hips.y)), trunkSide: deg(Math.atan2(neck.z - hips.z, neck.y - hips.y)) };
+    shYaw: yaw(sh, lsh), hipYaw: yaw(hipR, hipL), trunkFwd: deg(Math.atan2(neck.x - hips.x, neck.y - hips.y)), trunkSide: deg(Math.atan2(neck.z - hips.z, neck.y - hips.y)),
+    hipL: r(hipL), hipR: r(hipR), wristL: r(bp('LeftHand')), kneeFlexL: +(S.lLeg.kneeAng).toFixed(1), kneeFlexR: +(S.rLeg.kneeAng).toFixed(1),
+    thighUpL: deg(Math.asin((bp('LeftLeg').y - hipL.y) / bp('LeftLeg').distanceTo(hipL))), handsUp: +(b.y - neck.y).toFixed(3), reachL: S.lLeg.reach, reachR: S.rLeg.reach };
 };
 // 準備姿勢：調整雙手的位置，讓球剛好在手套口袋裡
-window.tuneSet = (P, t = -1.4) => {
-  Object.assign(MO.ARM_SET.r, { t: P.r, pro: P.rpro, wf: P.rwf }); Object.assign(MO.ARM_SET.l, { t: P.l, pro: P.lpro, wf: P.lwf });
+window.tuneSet = (P, t = -1.4, name = 'set') => {
+  Object.assign(MO.ARM_POSE[name].r, { t: P.r, pro: P.rpro, wf: P.rwf }); Object.assign(MO.ARM_POSE[name].l, { t: P.l, pro: P.lpro, wf: P.lwf });
   const m = MO.makePitch(), pose = MO.poseAt(m, t), S = solveSkeleton(pose); hero.update(S); scene.updateMatrixWorld(true);
   const b = hero.ballPos(), g = hero.glove, pocket = g.localToWorld(new THREE.Vector3(0.030, 0.034, -0.004));
   const gx = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), gy = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion);
