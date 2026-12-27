@@ -31,6 +31,8 @@ voice = np.clip(voice, -0.98, 0.98)
 import subprocess
 rng = np.random.default_rng(7)
 BGM = json.load(open('assets/bgm/tracks.json', encoding='utf-8')) if os.path.exists('assets/bgm/tracks.json') and os.environ.get('BGM', '1') != '0' else []
+if any(not os.path.exists('assets/bgm/' + t['file']) for t in BGM):
+    print('!! 配樂檔不在 assets/bgm/（先跑 python3 tools/fetch_bgm.py）；這次改用程式合成的配樂'); BGM = []
 music = np.zeros((N, 2), dtype=np.float32)
 def load_track(path):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout

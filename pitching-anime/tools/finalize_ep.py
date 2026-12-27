@@ -71,7 +71,7 @@ recap = next((sc for sc in script if sc['id'] == 'recap'), None)
 if recap: desc += ['', '【本集重點】'] + [f"・{ln['t'].split('，', 1)[1] if ln['t'][:2] in ('第一', '第二', '第三', '第四', '第五') else ln['t']}" for ln in recap['lines'][1:]]
 desc += ['', cfg.get('series', '')]
 # 配樂是 CC BY 授權，公開影片時說明欄一定要留著這幾行
-if os.path.exists('assets/bgm/tracks.json'):
+if os.path.exists('assets/bgm/tracks.json') and all(os.path.exists('assets/bgm/' + t['file']) for t in json.load(open('assets/bgm/tracks.json', encoding='utf-8'))):
     desc += ['', '【背景音樂】'] + [t['attribution'] for t in json.load(open('assets/bgm/tracks.json', encoding='utf-8'))]
 open(f'{out_dir}/{NAME}_影片說明.txt', 'w', encoding='utf-8').write('\n'.join(desc).strip() + '\n')
 for f in sorted(os.listdir(out_dir)):
