@@ -59,6 +59,8 @@ export function pitchChannels(opt = {}) {
     [0.40, 135], [0.50, 125], [0.60, 70], [0.72, 22], [0.84, 0], [1.15, 0]);
   c['rk.yaw'] = K([-3, 0], [0, 0], [0.05, 20], [0.10, 38], [0.20, 45], [0.30, 30], [0.45, 0], [1.15, 0]);
   c['rk.up'] = K([-3, 0], [0.20, 0], [0.30, -45], [0.44, -60], [0.54, -30], [0.64, 5], [0.84, 0]);
+  // 後腿在出手前後拖著地往前：腿幾乎打直，膝蓋用漸進式（見 rig.js 的 k.soft），不會突然彈一下
+  c['rk.soft'] = K([-3, 0], [-0.10, 0], [0, 0.02], [0.30, 0.02], [0.45, 0]);
   // 前腳：抬腿（膝蓋到腰高、腳尖自然朝下）→ 往本壘跨出 → 落地
   c['lf.x'] = K([-3, 0.53], [-1.12, 0.53], [-1.0, 0.49], [-0.80, 0.32], [-0.62, 0.24], [-0.48, 0.36], [-0.34, 0.70],
     [-0.20, 1.14], [-0.08, 1.51], [-0.03, 1.64], [0, 1.68], [1.15, 1.68]);
@@ -237,8 +239,8 @@ export function poseAt(m, t) {
     la: { abd: g('la.abd', 20), hz: g('la.hz', 40), er: g('la.er'), ef: g('la.ef', 90), pro: g('la.pro'), wf: g('la.wf') },
     rf: { x: g('rf.x'), y: g('rf.y'), z: g('rf.z'), yaw: g('rf.yaw', -90), pitch: g('rf.pitch') },
     lf: { x: g('lf.x'), y: g('lf.y'), z: g('lf.z'), yaw: g('lf.yaw', -90), pitch: g('lf.pitch') },
-    rk: { yaw: g('rk.yaw'), up: g('rk.up') },
-    lk: { yaw: g('lk.yaw'), up: g('lk.up') },
+    rk: { yaw: g('rk.yaw'), up: g('rk.up'), soft: g('rk.soft') },
+    lk: { yaw: g('lk.yaw'), up: g('lk.up'), soft: g('lk.soft') },
     head: { look: m.props.look || [18.4, 0.95, 0], lookChest: !!m.props.lookChest, rel: !!m.props.headRel, yawOff: g('head.yaw'), pitchOff: g('head.pitch'), lim: m.props.headLim },
     ground: m.props.ground || MOUND,
   };

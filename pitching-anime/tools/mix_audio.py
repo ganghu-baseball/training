@@ -1,5 +1,6 @@
-"""混音：旁白（依時間軸放置）+ 程式生成的柔和配樂（自動閃避旁白）+ 少量音效。
-輸出 build/mix.wav（有配樂）與 build/voice.wav（只有旁白）。配樂為程式即時合成，無版權問題。"""
+"""混音：旁白（依時間軸放置）+ 配樂（自動閃避旁白）+ 少量音效。
+輸出 build/mix.wav（有配樂）、build/voice.wav（只有旁白）、build/music.wav（只有配樂與音效）。
+配樂：assets/bgm/ 裡列出的曲目（CC BY，出處與標示方式見 assets/bgm/LICENSE.md）；沒有曲目時改用程式合成的。"""
 import json, math, os, re, numpy as np, soundfile as sf
 
 SR = 48000
@@ -25,62 +26,104 @@ rms = np.sqrt(np.mean(voice[active > 0] ** 2))
 voice *= (10 ** (-19 / 20)) / max(rms, 1e-6)
 voice = np.clip(voice, -0.98, 0.98)
 
-# ── 配樂（D 大調 I–V–vi–IV，84 BPM）──
-bpm = 84.0; beat = 60 / bpm; bar = 4 * beat
-chords = [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]]   # D  A  Bm  G（MIDI）
-f = lambda m: 440.0 * 2 ** ((m - 69) / 12)
-t = np.arange(N) / SR
-music = np.zeros((N, 2), dtype=np.float32)
-def env_adsr(n, a, r):
-    e = np.ones(n, dtype=np.float32)
-    na, nr = min(int(a * SR), n // 2), min(int(r * SR), n // 2)   # 最後一段很短時避免超出範圍
-    if na: e[:na] = np.linspace(0, 1, na) ** 1.5
-    if nr: e[-nr:] *= np.linspace(1, 0, nr) ** 1.5
-    return e
-cyc = 2 * bar  # 每個和弦兩小節
-k = 0; start = 0.0
+# ── 配樂 ──
+# assets/bgm/tracks.json 有列曲目就用真的音樂（授權與出處見 assets/bgm/LICENSE.md）；沒有才用程式合成的
+import subprocess
 rng = np.random.default_rng(7)
-while start < dur:
-    ch = chords[k % 4]
-    s = int(start * SR); e = min(N, int((start + cyc + 1.2) * SR)); n = e - s
-    if n <= 0: break
-    tt = np.arange(n) / SR
-    pad = np.zeros(n, dtype=np.float32)
-    for i, m in enumerate(ch + [ch[0] + 12]):
-        for det in (-0.6, 0.6):
-            fr = f(m) * (1 + det / 1200)
-            ph = rng.uniform(0, 2 * np.pi)
-            pad += (np.sin(2 * np.pi * fr * tt + ph) * 0.6 + np.sin(4 * np.pi * fr * tt + ph) * 0.12).astype(np.float32)
-    pad *= env_adsr(n, 1.6, 1.4) * 0.018
-    bass = (np.sin(2 * np.pi * f(ch[0] - 12) * tt) * env_adsr(n, 0.8, 1.2) * 0.028).astype(np.float32)
-    music[s:e, 0] += pad + bass; music[s:e, 1] += pad + bass
-    # 撥弦琶音（八分音符）
-    arp = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 12]
-    for j in range(int(cyc / (beat / 2))):
-        ts = start + j * beat / 2
-        m = arp[j % 4] + (12 if (j // 8) % 2 else 0)
-        s2 = int(ts * SR); n2 = int(0.9 * SR); e2 = min(N, s2 + n2)
-        if e2 <= s2: continue
-        t2 = np.arange(e2 - s2) / SR
-        fr = f(m)
-        tone = (np.sin(2 * np.pi * fr * t2) + 0.3 * np.sin(4 * np.pi * fr * t2) * np.exp(-t2 * 8)) * np.exp(-t2 * 4.2) * 0.011
-        tone *= np.minimum(1, t2 / 0.004)
-        pan = 0.35 if j % 2 else -0.35
-        music[s2:e2, 0] += (tone * (1 - pan) * 0.8).astype(np.float32); music[s2:e2, 1] += (tone * (1 + pan) * 0.8).astype(np.float32)
-    start += cyc; k += 1
-# 柔化高頻（一階低通）
-def lowpass(x, fc):
-    a = math.exp(-2 * math.pi * fc / SR)
-    y = np.empty_like(x); acc = 0.0
-    # 分塊向量化的一階濾波（用 scipy 以外的方法）：遞迴太慢，改用 FFT 頻域衰減
-    return x
-# 逐聲道做頻域低通（影片變長後整段一起做會用光記憶體）
-gain = (1 / np.sqrt(1 + (np.fft.rfftfreq(N, 1 / SR) / 2600) ** 4)).astype(np.float32)
-for ch in range(2):
-    spec = np.fft.rfft(music[:, ch]); spec *= gain
-    music[:, ch] = np.fft.irfft(spec, n=N).astype(np.float32)
-    del spec
-del gain
+BGM = json.load(open('assets/bgm/tracks.json', encoding='utf-8')) if os.path.exists('assets/bgm/tracks.json') and os.environ.get('BGM', '1') != '0' else []
+music = np.zeros((N, 2), dtype=np.float32)
+def load_track(path):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
+    y = np.frombuffer(raw, dtype=np.float32).reshape(-1, 2).copy()
+    a = np.abs(y).max(axis=1); idx = np.where(a > 0.004)[0]                   # 頭尾的靜音修掉
+    y = y[idx[0]:idx[-1] + 1]
+    return y / max(np.sqrt(np.mean(y ** 2)), 1e-6)                             # 每首先調到一樣的音量
+if BGM:
+    tracks = [load_track('assets/bgm/' + t['file']) for t in BGM]
+    heads = [0] * len(tracks)
+    XF = int(2.0 * SR)                                                         # 換曲、接回開頭都交叉淡化 2 秒
+    # 大約每兩分鐘、在章節卡的位置換一首（各自從上次停下來的地方接著放），同一首放到尾巴就接回開頭
+    chap = [int(s['t0'] * SR) for s in tl['scenes'] if s.get('chapter') or re.fullmatch(r'p\d+', s['id'])]
+    cuts = [0]
+    for c in chap:
+        if c - cuts[-1] > 100 * SR and N - c > 70 * SR: cuts.append(c)
+    cuts.append(N)
+    def take(k, n):
+        """從第 k 首目前的位置取 n 個取樣（到尾巴時交叉淡化接回開頭）。"""
+        y = tracks[k]; L = len(y); out = np.zeros((n, 2), dtype=np.float32); pos = 0
+        while pos < n:
+            h = heads[k]; m = min(n - pos, L - XF - h)
+            if m <= 0:
+                heads[k] = 0; continue
+            out[pos:pos + m] = y[h:h + m]; pos += m; heads[k] = h + m
+            if heads[k] >= L - XF and pos < n:                                 # 尾巴疊上開頭
+                m2 = min(XF, n - pos); w = np.linspace(0, 1, XF, dtype=np.float32)[:m2, None]
+                out[pos:pos + m2] = y[L - XF:L - XF + m2] * (1 - w) + y[:m2] * w; pos += m2; heads[k] = m2
+        return out
+    for i in range(len(cuts) - 1):
+        k = i % len(tracks); a0, b0 = cuts[i], cuts[i + 1]
+        a1 = max(0, a0 - XF // 2); b1 = min(N, b0 + XF // 2)                   # 前後各多半秒，用來交叉淡化
+        seg = take(k, b1 - a1)
+        if a0 > 0: seg[:XF] *= np.linspace(0, 1, XF, dtype=np.float32)[:, None]
+        if b0 < N: seg[-XF:] *= np.linspace(1, 0, XF, dtype=np.float32)[:, None]
+        music[a1:b1] += seg
+    print('bgm:', ', '.join(t['title'] for t in BGM), '| sections', len(cuts) - 1)
+else:
+    # ── 配樂（D 大調 I–V–vi–IV，84 BPM）──
+    bpm = 84.0; beat = 60 / bpm; bar = 4 * beat
+    chords = [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]]   # D  A  Bm  G（MIDI）
+    f = lambda m: 440.0 * 2 ** ((m - 69) / 12)
+    t = np.arange(N) / SR
+    music = np.zeros((N, 2), dtype=np.float32)
+    def env_adsr(n, a, r):
+        e = np.ones(n, dtype=np.float32)
+        na, nr = min(int(a * SR), n // 2), min(int(r * SR), n // 2)   # 最後一段很短時避免超出範圍
+        if na: e[:na] = np.linspace(0, 1, na) ** 1.5
+        if nr: e[-nr:] *= np.linspace(1, 0, nr) ** 1.5
+        return e
+    cyc = 2 * bar  # 每個和弦兩小節
+    k = 0; start = 0.0
+    while start < dur:
+        ch = chords[k % 4]
+        s = int(start * SR); e = min(N, int((start + cyc + 1.2) * SR)); n = e - s
+        if n <= 0: break
+        tt = np.arange(n) / SR
+        pad = np.zeros(n, dtype=np.float32)
+        for i, m in enumerate(ch + [ch[0] + 12]):
+            for det in (-0.6, 0.6):
+                fr = f(m) * (1 + det / 1200)
+                ph = rng.uniform(0, 2 * np.pi)
+                pad += (np.sin(2 * np.pi * fr * tt + ph) * 0.6 + np.sin(4 * np.pi * fr * tt + ph) * 0.12).astype(np.float32)
+        pad *= env_adsr(n, 1.6, 1.4) * 0.018
+        bass = (np.sin(2 * np.pi * f(ch[0] - 12) * tt) * env_adsr(n, 0.8, 1.2) * 0.028).astype(np.float32)
+        music[s:e, 0] += pad + bass; music[s:e, 1] += pad + bass
+        # 撥弦琶音（八分音符）
+        arp = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 12]
+        for j in range(int(cyc / (beat / 2))):
+            ts = start + j * beat / 2
+            m = arp[j % 4] + (12 if (j // 8) % 2 else 0)
+            s2 = int(ts * SR); n2 = int(0.9 * SR); e2 = min(N, s2 + n2)
+            if e2 <= s2: continue
+            t2 = np.arange(e2 - s2) / SR
+            fr = f(m)
+            tone = (np.sin(2 * np.pi * fr * t2) + 0.3 * np.sin(4 * np.pi * fr * t2) * np.exp(-t2 * 8)) * np.exp(-t2 * 4.2) * 0.011
+            tone *= np.minimum(1, t2 / 0.004)
+            pan = 0.35 if j % 2 else -0.35
+            music[s2:e2, 0] += (tone * (1 - pan) * 0.8).astype(np.float32); music[s2:e2, 1] += (tone * (1 + pan) * 0.8).astype(np.float32)
+        start += cyc; k += 1
+    # 柔化高頻（一階低通）
+    def lowpass(x, fc):
+        a = math.exp(-2 * math.pi * fc / SR)
+        y = np.empty_like(x); acc = 0.0
+        # 分塊向量化的一階濾波（用 scipy 以外的方法）：遞迴太慢，改用 FFT 頻域衰減
+        return x
+    # 逐聲道做頻域低通（影片變長後整段一起做會用光記憶體）
+    gain = (1 / np.sqrt(1 + (np.fft.rfftfreq(N, 1 / SR) / 2600) ** 4)).astype(np.float32)
+    for ch in range(2):
+        spec = np.fft.rfft(music[:, ch]); spec *= gain
+        music[:, ch] = np.fft.irfft(spec, n=N).astype(np.float32)
+        del spec
+    del gain
 # 閃避：旁白時降低配樂音量
 from numpy.lib.stride_tricks import sliding_window_view
 win = int(0.35 * SR)
@@ -89,10 +132,11 @@ cs = np.concatenate([[0.0], np.cumsum(active, dtype=np.float64)])
 lo = np.clip(np.arange(N) - win // 2, 0, N); hi = np.clip(np.arange(N) - win // 2 + win, 0, N)
 act = ((cs[hi] - cs[lo]) / win).astype(np.float32)
 del cs, lo, hi
-duck = 1 - 0.55 * np.clip(act, 0, 1)
+# 真的音樂：沒人講話時 -25 dBFS，旁白時再壓低約 10 dB（比人聲低 16 dB 左右，聽得到但不搶話）
+duck = 1 - (0.70 if BGM else 0.55) * np.clip(act, 0, 1)
 mrms = np.sqrt(np.mean(music ** 2))
-music *= (10 ** (-27 / 20)) / max(mrms, 1e-6)
-music_full = music * (10 ** (5 / 20))      # 沒有旁白的版本：配樂不閃避、音量大一點
+music *= (10 ** ((-25 if BGM else -27) / 20)) / max(mrms, 1e-6)
+music_full = music * (10 ** ((4 if BGM else 5) / 20))      # 沒有旁白的版本：配樂不閃避、音量大一點
 music *= duck[:, None]
 # 片頭淡入、片尾淡出
 fi, fo = int(2.0 * SR), int(4.0 * SR)

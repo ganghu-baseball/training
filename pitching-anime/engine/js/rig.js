@@ -196,7 +196,14 @@ function solveLeg(hip, f, k, ground) {
   let reach = true;
   // 只差一點點（< 3.5 cm）時把腿微微拉長，腳踝仍接在鞋子上；差太多才真的搆不到
   const over = d - (L1 + L2 - 1e-4);
-  if (over > 0 && over < 0.035) { const sc = (d + 1e-4) / (L1 + L2); L1 *= sc; L2 *= sc; }
+  // k.soft（公尺）：腿快打直的那一小段改成漸進式，膝蓋不會從「鎖死」一瞬間彈成彎的
+  // 做法：腳踝距離 d 接近腿長時，用比較短的 d' 來決定膝蓋彎多少，骨頭等比例微微拉長（最多約 3%）讓腳踝仍在原位
+  const ds = k.soft || 0, L0 = L1 + L2;
+  if (ds > 1e-4 && d > L0 - ds && over < 0.035) {
+    const d2 = L0 - ds * Math.exp(-(d - (L0 - ds)) / ds), sc = d / d2;
+    L1 *= sc; L2 *= sc;
+  }
+  else if (over > 0 && over < 0.035) { const sc = (d + 1e-4) / (L1 + L2); L1 *= sc; L2 *= sc; }
   else if (over > 0) { d = L1 + L2 - 1e-4; reach = false; }
   d = Math.max(d, 0.12);
   const aa = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
