@@ -11,9 +11,9 @@ export function leatherMat(color, rough = 0.46) {
     Object.assign(sh.uniforms, clothUniforms());
     sh.vertexShader = 'varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;');
     sh.fragmentShader = 'varying vec3 vLo;\n' + clothFrag + sh.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>\n { float a = texNoise(vLo * 38.0), b = texNoise(vLo * 130.0 + 5.0), c = texNoise(vLo * 700.0); diffuseColor.rgb *= 0.74 + 0.34 * a + 0.16 * b - 0.10 * step(0.72, c); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n { float a = texNoise(vLo * 38.0), b = texNoise(vLo * 130.0 + 5.0), c = texNoise(vLo * 700.0); diffuseColor.rgb *= 0.78 + 0.32 * a + 0.12 * b - 0.05 * smoothstep(0.66, 0.80, c); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (texNoise(vLo * 60.0) - 0.5) * 0.25, 0.2, 1.0);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float cr = abs(texNoise(vLo * 95.0) - 0.5) * 2.0; float h = (texNoise(vLo * 900.0) - 0.5) * 0.00022 + smoothstep(0.0, 0.12, cr) * 0.0006 + texNoise(vLo * 30.0) * 0.0016; normal = bumpN(normal, h, -vViewPosition, faceDirection); }');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float cr = abs(texNoise(vLo * 95.0) - 0.5) * 2.0; float h = (texNoise(vLo * 900.0) - 0.5) * 0.00022 + smoothstep(0.0, 0.30, cr) * 0.00035 + texNoise(vLo * 30.0) * 0.0016; normal = bumpN(normal, h, -vViewPosition, faceDirection); }');
   };
   m.customProgramCacheKey = () => 'leather';
   return m;
@@ -164,7 +164,18 @@ export function makeBat() {
 }
 
 let BALL_TEX = null;
+// 真的棒球掃描檔（Poly Haven 的 baseball_01，CC0）：載入後取代畫出來的球
+let BALL_SCAN = null;
+export async function loadBall(base = '../assets/ball/') {
+  if (BALL_SCAN) return;
+  const buf = await (await fetch(base + 'ball.bin')).arrayBuffer(), [n, k] = new Uint32Array(buf, 0, 2); let o = 8; const f = c => { const a = new Float32Array(buf, o, c); o += c * 4; return a; };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(f(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(f(n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(f(n * 2), 2)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, o, k), 1));
+  const L = new THREE.TextureLoader(), t = async (u, srgb) => { const x = await L.loadAsync(base + u); x.flipY = false; if (srgb) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x; };
+  const [map, normalMap, roughnessMap] = await Promise.all([t('color.jpg', true), t('normal.jpg'), t('rough.jpg')]);
+  BALL_SCAN = { g, m: new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color: '#ffffff' }) };
+}
 export function makeBaseball(pal = { line: '#2b1c16' }, scale = 1) {
+  if (BALL_SCAN) { const m = new THREE.Mesh(BALL_SCAN.g, BALL_SCAN.m); m.scale.setScalar(scale); m.castShadow = true; m.receiveShadow = true; return m; }
   if (!BALL_TEX) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
     g.fillStyle = '#fbf8f1'; g.fillRect(0, 0, 512, 256);

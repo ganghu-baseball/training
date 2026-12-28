@@ -148,29 +148,38 @@ function setHand(A) {
 // 雙手握棒。bat：{ h: 雙手中間的位置, d: 棒頭方向, rp/lp: 兩邊手肘往哪邊（胸口座標）, low: 'l' 左手在下（右打）, wr/wl: 手還握著棒子的比重（收棒時上面的手可以放開） }
 export const BAT_GRIP = { low: 0.058, high: 0.150, mid: 0.104, r: 0.0135 };
 function solveBat(p, S) {
-  const b = p.bat, d = V(...b.d).normalize(), H = V(...b.h); S.bat = { d, h: H, knob: H.clone().addScaledVector(d, -BAT_GRIP.mid) };
+  const H = V(...p.bat.h);
+  for (let i = 0; i < 6; i++) { const m = batArms(p, S, H); if (m.length() < 0.0004) break; H.add(m); }
+}
+function batArms(p, S, H) {
+  const b = p.bat, d = V(...b.d).normalize(), miss = V(); S.bat = { d, h: H.clone(), knob: H.clone().addScaledVector(d, -BAT_GRIP.mid) };
   for (const [side, key] of [[1, 'r'], [-1, 'l']]) {
     const at = (b.low === key ? BAT_GRIP.low : BAT_GRIP.high), C = S.bat.knob.clone().addScaledVector(d, at), fk = side > 0 ? p.ra : p.la, w = b['w' + key] ?? 1;
     const pole = b[key + 'p'], pw = S.F.clone().multiplyScalar(pole[0]).addScaledVector(S.U, pole[1]).addScaledVector(S.R, pole[2]).normalize();
     // 手指方向：盡量順著前臂、又要跟棒子垂直（棒子斜斜地橫過手指，所以留 22 度的斜角）
+    // 前臂快跟棒子連成一直線時（擊球前後），方向改由揮棒方向決定（手掌一上一下），手腕才不會翻來翻去
+    const sw = V(-d.z, 0, d.x), sl = Math.hypot(d.x, d.z); if (sl > 1e-4) sw.multiplyScalar((b.sw ?? 0) * -1 * Math.min(1, sl * 3) / sl);
     let hd = C.clone().sub(S.P3).normalize(), n, W, ang, A;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 12; i++) {
       hd.addScaledVector(d, -hd.dot(d)).normalize(); n = side > 0 ? d.clone().cross(hd) : hd.clone().cross(d);
       const h2 = hd.clone().multiplyScalar(Math.cos(0.38)).addScaledVector(d, Math.sin(0.38));       // 斜角
       W = C.clone().addScaledVector(h2, -0.088).addScaledVector(n, -0.026);
-      ang = armAnglesFromTarget(S, side, W, pw); A = solveArm({ ...ang, pro: 0, wf: 0 }, side, S); A._h2 = h2; hd = hd.lerp(A.f, 0.7).normalize();
+      ang = armAnglesFromTarget(S, side, W, pw); A = solveArm({ ...ang, pro: 0, wf: 0 }, side, S); A._h2 = h2;
+      const g = A.f.clone().addScaledVector(d, -A.f.dot(d)).add(sw); if (g.lengthSq() > 1e-6) hd = hd.lerp(g.normalize(), 0.45);
     }
     if (w < 1) { const q = {}; for (const k of ['abd', 'hz', 'er', 'ef']) q[k] = fk[k] + (near(ang[k], fk[k]) - fk[k]) * w; const B = solveArm({ ...q, pro: fk.pro, wf: fk.wf }, side, S); B.hd = B.hd.clone().lerp(A._h2, w).normalize(); const m = B.n.clone().lerp(n, w); m.addScaledVector(B.hd, -m.dot(B.hd)).normalize(); B.n = m; A = B; }
     else { A.hd = A._h2; A.n = n.clone().addScaledVector(A.hd, -n.dot(A.hd)).normalize(); }
-    setHand(A); A.miss = w >= 1 ? A.wrist.distanceTo(W) : 0; S[key + 'Arm'] = A;
+    setHand(A); A.miss = w >= 1 ? A.wrist.distanceTo(W) : 0; if (w >= 1) miss.add(A.wrist).sub(W); S[key + 'Arm'] = A;
   }
+  return miss;
 }
 
 // 由目標位置反求手臂角度（用在雙手抱球、握水袋等姿勢）
 export function armAnglesFromTarget(S, side, target, pole) {
   // 肩關節位置會跟著手臂角度（肩胛帶）移動：先用中立位置求一次，再代回去修正兩次
   let ang = armAnglesFrom(S, side, target, pole, null);
-  for (let i = 0; i < 2; i++) ang = armAnglesFrom(S, side, target, pole, clavicle(ang, side, S).sh);
+  let sh = clavicle(ang, side, S).sh;
+  for (let i = 0; i < 7; i++) { ang = armAnglesFrom(S, side, target, pole, sh); sh = sh.clone().lerp(clavicle(ang, side, S).sh, 0.8); }
   return ang;
 }
 function armAnglesFrom(S, side, target, pole, sh0) {

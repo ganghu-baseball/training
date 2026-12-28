@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#9fc6e6;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+// 在真正的球場上檢查動作：?m=swing&spot=batter&shots=t,cam(本地座標 x,y,z),look(x,y,z),fov;…
+import * as THREE from 'three';
+import { loadHero } from './js/hero.js';
+import { loadBall } from './js/props.js';
+import { createWorld, loadField } from './js/world.js';
+import { Player, SPOTS } from './js/cast.js';
+import { setOccluders } from './js/shade.js';
+const qs = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+await document.fonts.load("700 40px 'Barlow Condensed'", '18'); await Promise.all([loadHero(), loadBall(), loadField()]);
+const world = createWorld(W, H); document.body.appendChild(world.renderer.domElement); world.target.visible = false;
+const DEF = { swing: 'batter', catch: 'catcher', block: 'catcher', cthrow: 'catcher', grounder: 'shortstop', stretch: 'first', outfield: 'center' };
+const list = (qs.get('m') || 'swing').split(',').filter(Boolean).map(k => { const [m, s] = k.split('@'); return new Player(world.scene, m, SPOTS[s || DEF[m]]); });
+const shots = qs.get('shots').split(';').map(s => s.split(',').map(Number)), cam = world.camera; window.__world = world;
+window.shot = i => {
+  const s = shots[i % shots.length], P = list[0]; list.forEach(p => p.update(s[0])); setOccluders(list.map(p => p.occ()));
+  world.setFocus(P.focus); cam.position.copy(P.world([s[1], s[2], s[3]])); cam.fov = s[7] || 30; cam.updateProjectionMatrix(); cam.lookAt(P.world([s[4], s[5], s[6]])); cam.updateMatrixWorld();
+  const t0 = performance.now(); world.render(); const px = new Uint8Array(4); const gl = world.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); window.__ms = performance.now() - t0; console.log('ms ' + Math.round(window.__ms));
+};
+window.shot(0); window.ready = true;
+</script></body></html>

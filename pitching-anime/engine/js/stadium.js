@@ -1,6 +1,7 @@
 // 棒球場：依正式尺寸做出內外野、全壘打牆、看台與觀眾、記分板、燈柱、遠方的樹
 // 座標跟引擎一樣：投手板前緣在原點、+X 朝本壘（18.44 m）、+Z 是三壘側
 import * as THREE from 'three';
+import { occUniforms, occFrag } from './shade.js';
 
 const DEG = Math.PI / 180, S2 = Math.SQRT1_2;
 const HX = 18.44;                                                    // 本壘
@@ -24,7 +25,7 @@ function tex(c, o = {}) {
 // ── 場地的顏色地圖（由上往下看）：草的修剪花紋、紅土、警戒區 ──
 function fieldMap() {
   const { x0, z0, size, N } = MAP, c = canvas(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
-  const G1 = [74, 143, 64], G2 = [62, 126, 56], DIRT = [158, 104, 68], TRACK = [150, 100, 66], OUT = [112, 118, 122];
+  const G1 = [84, 122, 50], G2 = [62, 100, 38], DIRT = [168, 108, 74], TRACK = [158, 104, 74], OUT = [112, 118, 122];
   const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
     const x = x0 + (px + 0.5) / N * size, z = z0 + (py + 0.5) / N * size, dx = x - HX, r = Math.hypot(dx, z), th = Math.atan2(z, -dx);
@@ -55,99 +56,84 @@ function fieldMap() {
   const c2 = canvas(N, N), g2 = c2.getContext('2d'); g2.filter = 'blur(1.2px)'; g2.drawImage(c, 0, 0);      // 邊緣柔一點
   return tex(c2, { flipY: false });
 }
-// 近看的細節（灰階，乘在顏色地圖上）：草葉、紅土顆粒
-function detailTexture(kind) {
-  const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(kind === 'grass' ? 19 : 7);
-  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
-  if (kind === 'grass') {
-    for (let i = 0; i < 60; i++) { const x = r() * S, y = r() * S, rad = 40 + r() * 90, v = r() < 0.5 ? 60 : 200, gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(${v},${v},${v},0.14)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.fillStyle = gr; g.setTransform(1, 0, 0, 1, dx, dy); g.fillRect(x - rad, y - rad, rad * 2, rad * 2); } }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    for (let i = 0; i < 16000; i++) {
-      const x = r() * S, y = r() * S, k = r();
-      g.strokeStyle = k < 0.5 ? `rgba(30,30,30,${0.16 + r() * 0.30})` : `rgba(232,232,232,${0.12 + r() * 0.26})`; g.lineWidth = 0.9 + r() * 1.3;
-      const a = r() * 6.28, l = 2.5 + r() * 6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-    }
-  } else {
-    for (let i = 0; i < 40; i++) { const x = r() * S, y = r() * S, rad = 50 + r() * 110, gr = g.createRadialGradient(x, y, 0, x, y, rad); const v = r() < 0.5 ? 70 : 190; gr.addColorStop(0, `rgba(${v},${v},${v},0.16)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
-    for (let i = 0; i < 30000; i++) {
-      const x = r() * S, y = r() * S, k = r(), rad = 0.4 + r() * r() * 1.4;
-      g.fillStyle = k < 0.5 ? `rgba(50,50,50,${0.14 + r() * 0.26})` : `rgba(225,225,225,${0.10 + r() * 0.24})`;
-      g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill();
-    }
-  }
-  const t = tex(c, { repeat: true }); t.colorSpace = THREE.NoColorSpace; return t;
+// ── 實拍素材（assets/field/，由 tools/build_field.py 產生，Poly Haven CC0）──
+export const FIELD = {};
+export async function loadField(base = '../assets/field/') {
+  if (FIELD.ready) return FIELD;
+  const L = new THREE.TextureLoader(), t = async (f, o = {}) => { const x = await L.loadAsync(base + f); x.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = 16; x.wrapS = THREE.RepeatWrapping; x.wrapT = o.tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; return x; };
+  const env = fetch(base + 'env.bin').then(r => r.arrayBuffer());
+  [FIELD.stands, FIELD.sky, FIELD.grass, FIELD.dirt, FIELD.dirtN] = await Promise.all([t('stands.jpg', { srgb: true }), t('sky.jpg', { srgb: true }), t('grass.jpg', { tile: true }), t('dirt.jpg', { tile: true }), t('dirt_n.jpg', { tile: true })]);
+  const e = new THREE.DataTexture(new Uint16Array(await env), 256, 128, THREE.RGBAFormat, THREE.HalfFloatType); e.mapping = THREE.EquirectangularReflectionMapping; e.colorSpace = THREE.LinearSRGBColorSpace; e.minFilter = e.magFilter = THREE.LinearFilter; e.wrapS = THREE.RepeatWrapping; e.needsUpdate = true; FIELD.env = e;
+  FIELD.map = fieldMap(); FIELD.ready = true; return FIELD;
 }
-// 地面材質：顏色地圖 × 近看細節（依場地座標取樣，草和紅土用不同的細節）
+const MAPGLSL = `vec2((P.x - (${MAP.x0.toFixed(1)})) / ${MAP.size.toFixed(1)}, (P.y - (${MAP.z0.toFixed(1)})) / ${MAP.size.toFixed(1)})`;
+// 地面材質：場地顏色地圖 × 實拍的草皮／紅土（近看有草葉、土粒；遠看自然變平均），再加上人腳邊的接觸陰影
 export function groundMaterial() {
-  const U = { fMap: { value: fieldMap() }, dGrass: { value: detailTexture('grass') }, dDirt: { value: detailTexture('dirt') } };
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 });
+  const U = { fMap: { value: FIELD.map }, dGrass: { value: FIELD.grass }, dDirt: { value: FIELD.dirt }, dDirtN: { value: FIELD.dirtN }, ...occUniforms };
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.96, metalness: 0 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = 'varying vec2 vF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = position.xz;');
-    sh.fragmentShader = 'uniform sampler2D fMap; uniform sampler2D dGrass; uniform sampler2D dDirt; varying vec2 vF;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 base = texture2D(fMap, (vF - vec2(${MAP.x0.toFixed(1)}, ${MAP.z0.toFixed(1)})) / ${MAP.size.toFixed(1)}).rgb;
-        float gd = texture2D(dGrass, vF / 1.7).g, dd = texture2D(dDirt, vF / 2.6).g;
-        // 投手丘與本壘區的邊緣用算的（近拍時才不會糊），邊緣帶一點不規則
-        float md = min(length(vF - vec2(0.457, 0.0)) - 2.74, length(vF - vec2(18.44, 0.0)) - 3.96) + (dd - 0.5) * 0.10;
-        float nearK = 1.0 - smoothstep(-0.02, 0.03, md);
-        float k = smoothstep(0.02, 0.10, base.r - base.g);
-        if (md < 0.6) { k = nearK; base = mix(texture2D(fMap, (vec2(3.6, 0.0) - vec2(${MAP.x0.toFixed(1)}, ${MAP.z0.toFixed(1)})) / ${MAP.size.toFixed(1)}).rgb, texture2D(fMap, (vec2(0.457, 0.0) - vec2(${MAP.x0.toFixed(1)}, ${MAP.z0.toFixed(1)})) / ${MAP.size.toFixed(1)}).rgb, k); }
-        float dt = mix(gd, dd, k);
-        float far = mix(texture2D(dGrass, vF / 9.0).g, 0.5, k);
-        diffuseColor.rgb = base * (0.58 + 0.84 * dt) * (0.88 + 0.24 * far); }`);
+    sh.vertexShader = 'varying vec2 vF; varying vec3 vWPg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = position.xz; vWPg = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = `uniform sampler2D fMap, dGrass, dDirt, dDirtN; varying vec2 vF; varying vec3 vWPg; float gK; ${occFrag}
+      vec3 fieldAt(vec2 P) { return texture2D(fMap, ${MAPGLSL}).rgb; }\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 base = fieldAt(vF); vec2 rF = mat2(0.80, 0.60, -0.60, 0.80) * vF;
+        float n1 = texture2D(dDirt, vF / 11.0).g * 2.0 - 1.0, n2 = texture2D(dGrass, rF / 23.0).g * 2.0 - 1.0;
+        vec3 gd = mix(texture2D(dGrass, vF / 1.45).rgb, texture2D(dGrass, rF / 2.1).rgb, smoothstep(-0.25, 0.25, n2));
+        vec3 d1 = texture2D(dDirt, vF / 1.9).rgb, d2 = texture2D(dDirt, rF / 0.62).rgb;
+        // 投手丘與本壘區的邊緣用算的（近拍時才不會糊），草往土裡長、邊緣不規則
+        float md = min(length(vF - vec2(0.457, 0.0)) - 2.74, length(vF - vec2(18.44, 0.0)) - 3.96) + (gd.g - 0.5) * 0.16 + (d1.g - 0.5) * 0.10;
+        float k = smoothstep(0.02, 0.10, base.r - base.g + (0.5 - gd.g) * 0.05);
+        if (md < 0.6) { k = 1.0 - smoothstep(-0.02, 0.03, md); base = mix(fieldAt(vec2(3.6, 0.0)), fieldAt(vec2(0.457, 0.0)), k); }
+        gK = k;
+        vec3 g3 = base * pow(max(gd * 2.0, 0.02), vec3(1.9)) * (1.0 + 0.35 * n2);
+        // 投手板前面與落腳的地方踩得比較深、土比較濕
+        float worn = exp(-dot((vF - vec2(0.18, 0.05)) * vec2(2.6, 1.9), (vF - vec2(0.18, 0.05)) * vec2(2.6, 1.9))) + exp(-dot((vF - vec2(1.62, -0.12)) * vec2(1.7, 2.6), (vF - vec2(1.62, -0.12)) * vec2(1.7, 2.6)));
+        vec3 dc = base * pow(max(d1 * 2.0, 0.02), vec3(1.7)) * pow(max(d2 * 2.0, 0.05), vec3(1.1)) * (1.0 + 0.55 * n1) * (1.0 - 0.24 * clamp(worn, 0.0, 1.0));
+        diffuseColor.rgb = mix(g3, dc, k); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec2 rF = mat2(0.80, 0.60, -0.60, 0.80) * vF; vec3 a = texture2D(dDirtN, vF / 1.9).xyz * 2.0 - 1.0, b = texture2D(dDirtN, rF / 0.62).xyz * 2.0 - 1.0; vec2 q = (a.xy * 0.9 + b.xy * 0.8) * gK;
+        normal = normalize(normal + (viewMatrix * vec4(q.x, 0.0, q.y, 0.0)).xyz); }`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      { float oc = capsuleOcc(vWPg, vec3(0.0, 1.0, 0.0)); reflectedLight.indirectDiffuse *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); reflectedLight.directSpecular *= 0.25; }`);
   };
-  m.customProgramCacheKey = () => 'field-ground';
+  m.customProgramCacheKey = () => 'field-ground-photo';
   return m;
+}
+// ── 草葉：鏡頭附近一片一片真的草（只長在草地上，邊緣漸漸變短，不會突然冒出來）──
+export function grassBlades(R = 5, perM2 = 520) {
+  const r = rng(77), pos = [], nor = [], col = [], root = [], idx = [];
+  for (let i = 0; i < perM2; i++) {                                           // 一公尺見方的草，鋪滿整片
+    const x = r(), z = r(), h = 0.018 + r() * 0.020, w = 0.0016 + r() * 0.0014, a = r() * 6.283, lx = (r() - 0.5) * 0.022, lz = (r() - 0.5) * 0.022, v = 0.72 + r() * 0.62, yl = r() < 0.12 ? 1 : 0, n = pos.length / 3;
+    pos.push(x - Math.cos(a) * w, 0, z - Math.sin(a) * w, x + Math.cos(a) * w, 0, z + Math.sin(a) * w, x + lx, h, z + lz);
+    for (let q = 0; q < 3; q++) { nor.push(0, 1, 0); root.push(x, z); const s = q === 2 ? 1.25 : 0.55; col.push(v * s * (yl ? 1.35 : 1), v * s * (yl ? 1.12 : 1), v * s); } idx.push(n, n + 1, n + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('gRoot', new THREE.Float32BufferAttribute(root, 2)); g.setIndex(idx);
+  const U = { fMap: { value: FIELD.map }, uC: { value: new THREE.Vector2() }, uR: { value: R } };
+  const m = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = `uniform sampler2D fMap; uniform vec2 uC; uniform float uR; attribute vec2 gRoot; varying vec3 vBase;\n` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', `vec2 P = gRoot + instanceMatrix[3].xz; vec3 fb = texture2D(fMap, ${MAPGLSL}).rgb; float gk = 1.0 - smoothstep(-0.01, 0.03, fb.r - fb.g); if (length(P - vec2(0.457, 0.0)) < 2.72 || length(P - vec2(18.44, 0.0)) < 3.94) gk = 0.0;
+        float fd = 1.0 - smoothstep(uR * 0.55, uR, length(P - uC)); vec3 transformed = position; transformed.y = position.y * gk * fd - 0.004; if (gk * fd < 0.02) transformed.xz = gRoot; vBase = fb;`);
+    sh.fragmentShader = 'varying vec3 vBase;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vBase * 1.15;');
+  };
+  m.customProgramCacheKey = () => 'grass-blades';
+  const n = Math.ceil(R) * 2 + 1, im = new THREE.InstancedMesh(g, m, n * n), M = new THREE.Matrix4(); im.receiveShadow = true; im.frustumCulled = false;
+  im.userData.center = (x, z) => { U.uC.value.set(x, z); const cx = Math.floor(x), cz = Math.floor(z), h = Math.ceil(R); let i = 0; for (let a = -h; a <= h; a++) for (let b = -h; b <= h; b++) im.setMatrixAt(i++, M.makeTranslation(cx + a, 0, cz + b)); im.instanceMatrix.needsUpdate = true; };
+  im.userData.center(0, 0); return im;
 }
 
 // ── 貼圖：觀眾席、牆、記分板、燈、樹 ──
-function crowdTexture(seatA, seatB, fill = 0.62, seed = 3) {
-  const W = 512, Hh = 512, COLS = 32, ROWS = 16, cw = W / COLS, ch = Hh / ROWS, c = canvas(W, Hh), g = c.getContext('2d'), r = rng(seed);
-  const SHIRT = ['#f47a22', '#f47a22', '#f6f4ee', '#f6f4ee', '#28314f', '#c9d2dc', '#e8b23a', '#7fa4c9', '#d85a4a', '#5f6f84'], SKIN = ['#e8b592', '#d9a17c', '#f0c6a4', '#c68e68'], HAIR = ['#2a211c', '#3a2e29', '#1c1814', '#5b4636'];
-  for (let row = 0; row < ROWS; row++) {
-    const y = row * ch;
-    g.fillStyle = '#878d95'; g.fillRect(0, y, W, ch); g.fillStyle = '#6d737b'; g.fillRect(0, y + ch - 3, W, 3);
-    for (let col = 0; col < COLS; col++) {
-      const x = col * cw;
-      if (col < 2) { g.fillStyle = '#a3a9b0'; g.fillRect(x, y, cw, ch); continue; }                      // 走道
-      g.fillStyle = row >= 8 ? seatB : seatA; g.fillRect(x + 2, y + 8, cw - 4, ch - 12);
-      if (r() > fill) continue;
-      const ox = (r() - 0.5) * 2, sh = SHIRT[Math.floor(r() * SHIRT.length)];
-      g.fillStyle = sh; g.fillRect(x + 1.5 + ox, y + 13, cw - 3, ch - 14);
-      g.fillStyle = SKIN[Math.floor(r() * SKIN.length)]; g.beginPath(); g.arc(x + cw / 2 + ox, y + 9, 4.6, 0, 6.283); g.fill();
-      g.fillStyle = r() < 0.3 ? '#f47a22' : HAIR[Math.floor(r() * HAIR.length)]; g.beginPath(); g.arc(x + cw / 2 + ox, y + 7.2, 4.6, Math.PI, 0); g.fill();
-    }
-  }
-  // 觀眾是背景：柔焦、降一點彩度，再罩一層淡淡的空氣感，免得搶走主角
-  const c2 = canvas(W, Hh), g2 = c2.getContext('2d'); g2.filter = 'blur(1.4px) saturate(0.72)';
-  for (const dx of [-W, 0, W]) for (const dy of [-Hh, 0, Hh]) g2.drawImage(c, dx, dy);
-  g2.filter = 'none'; g2.fillStyle = 'rgba(188,204,222,0.20)'; g2.fillRect(0, 0, W, Hh);
-  return tex(c2, { repeat: true });
-}
-function wallTexture(ads) {
-  const W = 2048, Hh = 128, c = canvas(W, Hh), g = c.getContext('2d');
-  g.fillStyle = '#22305a'; g.fillRect(0, 0, W, Hh);
-  for (let i = 0; i < 16; i++) { g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(i * 128, 0, 3, Hh); g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(i * 128 + 3, 0, 60, Hh); }
+// 護墊牆：marks = [[x, 字, 大小]]
+function wallTexture(marks, top = true) {
+  const W = 4096, Hh = 256, c = canvas(W, Hh), g = c.getContext('2d'), r = rng(5);
+  g.fillStyle = '#1d4634'; g.fillRect(0, 0, W, Hh);
+  for (let i = 0; i < 32; i++) { const x = i * 128; g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + r() * 0.05})`; g.fillRect(x, 0, 128, Hh); const e = g.createLinearGradient(x - 5, 0, x + 7, 0); e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(0.45, 'rgba(0,0,0,0.55)'); e.addColorStop(1, 'rgba(255,255,255,0.05)'); g.fillStyle = e; g.fillRect(x - 5, 0, 12, Hh); }
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() < 0.6 ? '190,150,110' : '10,20,15'},${r() * 0.07})`; g.beginPath(); g.ellipse(r() * W, Hh * (0.55 + r() * 0.45), 6 + r() * 60, 3 + r() * 14, 0, 0, 6.3); g.fill(); }      // 球印與泥土
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  ads.forEach(([x, w, bg, fg, text], i) => {
-    g.fillStyle = bg; g.fillRect(x, 14, w, Hh - 28);
-    g.fillStyle = fg; g.font = `900 ${text.length > 5 ? 58 : 66}px 'Noto Sans TC','Barlow Condensed',sans-serif`; g.fillText(text, x + w / 2, Hh / 2 + 3);
-  });
-  g.fillStyle = '#f2c230'; g.fillRect(0, 0, W, 7);
-  return tex(c, { repeat: true });
-}
-function facadeTexture() {
-  const W = 512, Hh = 128, c = canvas(W, Hh), g = c.getContext('2d'), r = rng(11);
-  g.fillStyle = '#39445c'; g.fillRect(0, 0, W, Hh);
-  for (let i = 0; i < 16; i++) { g.fillStyle = r() < 0.75 ? '#a9c4dc' : '#f3e6c0'; g.fillRect(i * 32 + 3, 30, 26, 58); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(i * 32 + 3, 30, 26, 14); }
-  g.fillStyle = '#f47a22'; g.fillRect(0, 104, W, 10); g.fillStyle = '#e9edf2'; g.fillRect(0, 0, W, 12);
-  return tex(c, { repeat: true });
-}
-function ribbonTexture() {
-  const W = 1024, Hh = 64, c = canvas(W, Hh), g = c.getContext('2d');
-  g.fillStyle = '#1b2440'; g.fillRect(0, 0, W, Hh);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "900 40px 'Noto Sans TC',sans-serif";
-  ['投球教室', '一起練投球', '慢慢練・不受傷', '投球教室'].forEach((t, i) => { g.fillStyle = i % 2 ? '#ffffff' : '#f79a45'; g.fillText(t, 128 + i * 256, 34); });
+  for (const [x, text, size = 120, col = '#f2efe6'] of marks) { g.fillStyle = col; g.font = `900 ${size}px 'Barlow Condensed','Noto Sans TC',sans-serif`; g.fillText(text, x, Hh / 2 + 8); }
+  if (top) { g.fillStyle = '#e6bd2c'; g.fillRect(0, 0, W, 13); }
   return tex(c, { repeat: true });
 }
 function scoreboardTexture() {
@@ -175,37 +161,6 @@ function scoreboardTexture() {
   });
   return tex(c);
 }
-function lampTexture() {
-  const c = canvas(256, 128), g = c.getContext('2d'); g.fillStyle = '#4a515c'; g.fillRect(0, 0, 256, 128);
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) { const gr = g.createRadialGradient(16 + x * 32, 16 + y * 32, 1, 16 + x * 32, 16 + y * 32, 14); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#fff6d8'); gr.addColorStop(1, 'rgba(255,246,216,0)'); g.fillStyle = gr; g.fillRect(x * 32, y * 32, 32, 32); }
-  return tex(c);
-}
-function treeTexture() {
-  const W = 2048, Hh = 256, c = canvas(W, Hh), g = c.getContext('2d'), r = rng(23);
-  for (let layer = 0; layer < 3; layer++) {
-    const base = 150 - layer * 34, col = ['#3d6b4a', '#34603f', '#2c5437'][layer];
-    g.fillStyle = col; g.fillRect(0, base + 40, W, Hh);
-    for (let i = 0; i < 150; i++) { const x = r() * W, rad = 26 + r() * 46, y = base + 44 - r() * 20; for (const dx of [-W, 0, W]) { g.beginPath(); g.arc(x + dx, y, rad, 0, 6.283); g.fill(); } }
-  }
-  const gr = g.createLinearGradient(0, 60, 0, Hh); gr.addColorStop(0, 'rgba(180,205,225,0.28)'); gr.addColorStop(1, 'rgba(180,205,225,0)'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gr; g.fillRect(0, 0, W, Hh);
-  return tex(c, { repeat: true });
-}
-// 天空：上深下淺的藍，地平線上方有幾團雲（v = 0 是天頂、0.893 是地平線）
-export function skyTexture() {
-  const W = 2048, Hh = 1024, c = canvas(W, Hh), g = c.getContext('2d'), r = rng(41);
-  const gr = g.createLinearGradient(0, 0, 0, Hh);
-  for (const [p, col] of [[0, '#2f6fb8'], [0.40, '#4a8fd2'], [0.70, '#84b9e6'], [0.86, '#c3def2'], [0.893, '#dcebf6'], [1, '#dcebf6']]) gr.addColorStop(p, col);
-  g.fillStyle = gr; g.fillRect(0, 0, W, Hh);
-  const puff = (x, y, rad, a) => { for (const dx of [-W, 0, W]) { const q = g.createRadialGradient(x + dx, y, 0, x + dx, y, rad); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.55, `rgba(255,255,255,${a * 0.55})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x + dx - rad, y - rad, rad * 2, rad * 2); } };
-  for (let i = 0; i < 22; i++) {
-    const cx = r() * W, cy = Hh * (0.58 + r() * 0.25), sc = 0.5 + r() * 0.9, n = 7 + Math.floor(r() * 7);
-    for (let k = 0; k < n; k++) puff(cx + (r() - 0.5) * 220 * sc, cy + (r() - 0.5) * 34 * sc - Math.abs(r() - 0.5) * 30, (28 + r() * 46) * sc, 0.50 + r() * 0.3);
-    puff(cx, cy + 20 * sc, 120 * sc, 0.16);                                             // 雲底淡淡的一層
-  }
-  for (let i = 0; i < 14; i++) puff(r() * W, Hh * (0.30 + r() * 0.2), 90 + r() * 130, 0.07);       // 高處的薄雲
-  return tex(c);
-}
-
 // ── 幾何 ──
 // 沿著路徑掃出一條帶子：a(p)、b(p) 回傳 [往外距離, 高度]
 function strip(path, a, b, mat, uTile = 1, vRep = 1, parent, flip = false) {
@@ -244,41 +199,36 @@ function line(a, b, w, mat, parent, y = 0.004) {
 export function buildStadium() {
   const root = new THREE.Group();
   const L = (color, o = {}) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, ...o });
-  const white = new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.9, side: THREE.DoubleSide });
+  const white = new THREE.MeshStandardMaterial({ color: '#ece9e0', roughness: 0.9, side: THREE.DoubleSide });
+  const chalk = new THREE.MeshStandardMaterial({ color: '#f3f1ea', roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  chalk.onBeforeCompile = sh => { sh.uniforms.dDirt = { value: FIELD.dirt }; sh.vertexShader = 'varying vec2 vF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = position.xz;');
+    sh.fragmentShader = 'uniform sampler2D dDirt; varying vec2 vF;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float a = texture2D(dDirt, vF / 0.8).g + 0.6 * (texture2D(dDirt, vF / 0.23).g - 0.5); if (a < 0.40) discard; diffuseColor.rgb *= 0.80 + 0.40 * a; }'); };
 
   // 地面：場內一大片（依顏色地圖），場外再鋪一圈
   const gm = groundMaterial();
   const gg = new THREE.PlaneGeometry(MAP.size, MAP.size, 1, 1); gg.rotateX(-Math.PI / 2); gg.translate(MAP.x0 + MAP.size / 2, 0, MAP.z0 + MAP.size / 2);
   const ground = new THREE.Mesh(gg, gm); ground.position.y = -0.002; ground.receiveShadow = true; root.add(ground);
-  const og = new THREE.RingGeometry(88, 900, 64, 1); og.rotateX(-Math.PI / 2);
-  const outer = new THREE.Mesh(og, L('#7f8a80', { side: THREE.FrontSide })); outer.position.set(-40, -0.05, 0); root.add(outer);
+  
 
   // 白線：邊線、打擊區；壘包
-  for (const [D] of [[D1], [D3]]) line([HX + D[0] * 1.0, D[1] * 1.0], [HX + D[0] * 100, D[1] * 100], 0.10, white, root);
+  for (const [D] of [[D1], [D3]]) line([HX + D[0] * 1.0, D[1] * 1.0], [HX + D[0] * 100, D[1] * 100], 0.10, chalk, root);
   for (const s of [1, -1]) {
     const zc = s * 0.75, x1 = HX - 0.2 - 0.91, x2 = HX - 0.2 + 0.91, za = zc - s * 0.61 + s * 0.61, z1 = s * 0.14 + s * 0.0, z2 = s * (0.14 + 1.22);
-    for (const [a, b] of [[[x1, z1], [x2, z1]], [[x1, z2], [x2, z2]], [[x1, z1], [x1, z2]], [[x2, z1], [x2, z2]]]) line(a, b, 0.07, white, root);
+    for (const [a, b] of [[[x1, z1], [x2, z1]], [[x1, z2], [x2, z2]], [[x1, z1], [x1, z2]], [[x2, z1], [x2, z2]]]) line(a, b, 0.10, chalk, root);
   }
-  for (const [bx, bz] of [[HX + D1[0] * BASE, D1[1] * BASE], [HX + D3[0] * BASE, D3[1] * BASE], [HX - BASE * Math.SQRT2, 0]]) box(0.38, 0.07, 0.38, white, bx, 0.035, bz, 45 * DEG, root).receiveShadow = true;
+  for (const [bx, bz] of [[HX + D1[0] * BASE, D1[1] * BASE], [HX + D3[0] * BASE, D3[1] * BASE], [HX - BASE * Math.SQRT2, 0]]) box(0.457, 0.076, 0.457, white, bx, 0.035, bz, 45 * DEG, root).receiveShadow = true;
 
-  // 全壘打牆（深藍色護墊、黃色上緣、廣告看板）與外野看台
+  // 全壘打牆：一張貼圖貼滿整圈（-45° ~ +45°，約 175 公尺）
   const ofPts = []; for (let a = -45; a <= 45; a += 2.5) { const th = a * DEG, R = wallR(th); ofPts.push({ x: HX - Math.cos(th) * R, z: Math.sin(th) * R, th: a }); }
-  const ofPath = withNormals(ofPts, HX, 0);
-  const wallT = wallTexture([[70, 300, '#f47a22', '#ffffff', '投球教室'], [560, 260, '#f4f2ec', '#22305a', '投球教室'], [1010, 330, '#2f8f5b', '#ffffff', '一起練投球'], [1540, 300, '#f4f2ec', '#f47a22', '全身接力']]);
-  strip(ofPath, () => [0, 0], () => [0, 2.8], L('#ffffff', { map: wallT }), 40, 1, root, true);
-  const seatsOF = L('#d3d9e4', { map: crowdTexture('#27406e', '#2f4b80', 0.66, 5) });
-  const seatsIF = L('#d3d9e4', { map: crowdTexture('#2b4474', '#27406e', 0.62, 9) });
-  const concrete = L('#aab0b6'), dark = L('#2a3348'), navy = L('#22305a');
-  const eye = p => Math.abs(p.th) < 8;                                                // 中外野正後方留給打者之眼
-  for (const part of [ofPath.filter(p => p.th <= -8), ofPath.filter(p => p.th >= 8)]) {
-    strip(part, () => [0, 2.8], () => [1.6, 2.8], concrete, 10, 1, root);
-    strip(part, () => [1.6, 3.2], () => [21, 13.0], seatsOF, 16, 1.5, root);
-    strip(part, () => [1.6, 2.8], () => [1.6, 3.2], navy, 10, 1, root);
-    strip(part, () => [21, 13.0], () => [21, 16.2], L('#ffffff', { map: ribbonTexture() }), 60, 1, root, true);
-    strip(part, () => [21, 16.2], () => [15, 17.4], L('#e9edf2'), 10, 1, root);            // 小遮棚
-  }
-  const eyeMat = L('#173a2a');
-  strip(ofPath.filter(p => Math.abs(p.th) <= 8), () => [2, 0], () => [2, 13.5], eyeMat, 10, 1, root);
+  const ofPath = withNormals(ofPts, HX, 0); let len = 0; ofPath.forEach((p, i) => { if (i) len += Math.hypot(p.x - ofPath[i - 1].x, p.z - ofPath[i - 1].z); });
+  const S_ = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, side: THREE.DoubleSide, ...o });
+  const wallT = wallTexture([[150, '330'], [1000, '375'], [1500, '投球教室', 92], [2048, '400'], [2600, '一起練投球', 92], [3096, '375'], [3946, '330']]);
+  strip(ofPath, () => [0, 0], () => [0, 2.75], S_('#ffffff', { map: wallT, roughness: 0.6 }), len, 1, root, true);
+  strip(ofPath, () => [0, 2.75], () => [0.22, 2.75], S_('#c9a227'), 10, 1, root);
+  strip(ofPath, () => [0.22, 2.75], () => [0.22, 0], S_('#2a2f35'), 10, 1, root);
+  const concrete = L('#aab0b6'), dark = L('#20262e'), navy = S_('#1b2a44');
+  // 打者之眼：中外野正後方一片深綠色，讓打者看得清楚球
+  strip(ofPath.filter(p => Math.abs(p.th) <= 8), () => [2, 0], () => [2, 12], S_('#12301f', { roughness: 0.95 }), 10, 1, root);
   // 記分板（中外野後方）
   const sb = new THREE.Mesh(new THREE.PlaneGeometry(40, 15.6), new THREE.MeshBasicMaterial({ map: scoreboardTexture(), fog: true }));
   sb.position.set(HX - wallR(0) - 26, 24.5, 0); sb.rotation.y = Math.PI / 2; root.add(sb);
@@ -288,50 +238,29 @@ export function buildStadium() {
   const yellow = L('#f2c230');
   for (const D of [D1, D3]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 14, 10), yellow); m.position.set(HX + D[0] * 100, 7, D[1] * 100); root.add(m); }
 
-  // 內野看台：一壘側外野端 → 本壘後方 → 三壘側外野端
+  // 內野界外的護墊牆（上面一道水泥矮牆）
   const ifPts = [];
   for (let t = 100; t >= 0; t -= 4) ifPts.push({ x: HX + D1[0] * t + O1[0] * standD(t), z: D1[1] * t + O1[1] * standD(t), t });
   for (let a = -39; a <= 39; a += 6) ifPts.push({ x: HX + 18 * Math.cos(a * DEG), z: 18 * Math.sin(a * DEG), t: 0 });
   for (let t = 0; t <= 100; t += 4) ifPts.push({ x: HX + D3[0] * t + O3[0] * standD(t), z: D3[1] * t + O3[1] * standD(t), t });
-  const ifPath = withNormals(ifPts, -10, 0);
-  const k = p => 1 - 0.42 * sstep(40, 100, p.t);                                       // 往外野方向看台漸漸變矮
-  const padT = wallTexture([[120, 280, '#f47a22', '#ffffff', '投球教室'], [700, 260, '#f4f2ec', '#22305a', '投球教室'], [1250, 330, '#f4f2ec', '#f47a22', '一起練投球']]);
-  strip(ifPath, () => [0, 0], () => [0, 1.25], L('#ffffff', { map: padT }), 36, 1, root);
-  strip(ifPath, () => [0, 1.25], () => [0.9, 1.25], concrete, 10, 1, root);
-  strip(ifPath, () => [0.9, 1.45], p => [0.9 + 17 * k(p), 1.45 + 8.6 * k(p)], seatsIF, 16, 1.4, root);
-  strip(ifPath, p => [0.9 + 17 * k(p), 1.45 + 8.6 * k(p)], p => [0.9 + 17 * k(p), 1.45 + 8.6 * k(p) + 3.4], L('#ffffff', { map: facadeTexture() }), 24, 1, root);
-  // 上層看台（只到邊線中段，兩端收窄）＋屋頂
-  const up = ifPath.filter(p => p.t <= 66), e = p => 1 - sstep(44, 66, p.t);
-  const u0 = p => [13.5, 13.6], u1 = p => [13.5 + 17.5 * e(p), 13.6 + 12.4 * e(p)];
-  strip(up, p => [13.5, 12.2], u0, L('#ffffff', { map: ribbonTexture() }), 60, 1, root);
-  strip(up, u0, u1, seatsIF, 16, 1.5, root);
-  strip(up, u1, p => [u1(p)[0] + 0.6, u1(p)[1] + 3.0 * e(p)], concrete, 10, 1, root);
-  strip(up, p => [u1(p)[0] + 0.6, u1(p)[1] + 3.0 * e(p)], p => [u1(p)[0] - 11 * e(p), u1(p)[1] + 4.6 * e(p)], L('#eef1f4'), 10, 1, root);
+  const ifPath = withNormals(ifPts, -10, 0), padT = wallTexture([], false);
+  strip(ifPath, () => [0, 0], () => [0, 1.35], S_('#ffffff', { map: padT, roughness: 0.6 }), 52, 1, root);
+  strip(ifPath, () => [0, 1.35], () => [0.25, 1.35], concrete, 10, 1, root); strip(ifPath, () => [0.25, 1.35], () => [0.25, 2.15], S_('#8f9296', { roughness: 0.95 }), 10, 1, root); strip(ifPath, () => [0.25, 2.15], () => [0.55, 2.15], S_('#a9acb0', { roughness: 0.95 }), 10, 1, root);
+  for (let i = 0; i < ifPath.length; i += 2) { const p = ifPath[i]; box(0.05, 0.55, 0.05, S_('#5c636b'), p.x + p.nx * 0.3, 2.42, p.z + p.nz * 0.3, 0, root); }
+  for (const y of [2.42, 2.68]) strip(ifPath, () => [0.28, y], () => [0.32, y + 0.03], S_('#5c636b'), 10, 1, root);
+  // 看台與天空：實拍的一整圈全景（球面，半徑 150 公尺），太陽方位跟主光一致
+  const dome = new THREE.Group(); dome.position.set(-35, 1.6, 0); dome.rotation.y = 94 * DEG; root.add(dome);
+  for (const [map, e0, e1] of [[FIELD.stands, -5, 31], [FIELD.sky, 31, 90]]) {
+    const g = new THREE.SphereGeometry(150, 128, 24, 0, Math.PI * 2, (90 - e1) * DEG, (e1 - e0) * DEG); g.scale(-1, 1, 1);
+    const mm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, toneMapped: false })); mm.renderOrder = -10; mm.frustumCulled = false; dome.add(mm);
+  }
   // 休息區：兩側各一個（屋頂＋暗色的內部）
   for (const [D, O] of [[D1, O1], [D3, O3]]) {
     const t = 21, dd = standD(t), ry = Math.atan2(-D[1], D[0]);
-    box(17, 0.25, 3.4, L('#3a4a72'), HX + D[0] * t + O[0] * (dd - 1.5), 2.3, D[1] * t + O[1] * (dd - 1.5), ry, root);
-    box(17, 2.3, 0.3, L('#1b2338'), HX + D[0] * t + O[0] * (dd - 0.1), 1.15, D[1] * t + O[1] * (dd - 0.1), ry, root);
+    box(17, 0.25, 3.4, S_('#2b3a55'), HX + D[0] * t + O[0] * (dd - 1.5), 2.3, D[1] * t + O[1] * (dd - 1.5), ry, root);
+    box(17, 2.3, 0.3, S_('#141a26'), HX + D[0] * t + O[0] * (dd - 0.1), 1.15, D[1] * t + O[1] * (dd - 0.1), ry, root);
     box(17, 0.95, 0.12, navy, HX + D[0] * t + O[0] * (dd - 3.1), 0.48, D[1] * t + O[1] * (dd - 3.1), ry, root);
   }
-  // 燈柱：場地四周六座
-  const lampM = new THREE.MeshBasicMaterial({ map: lampTexture(), fog: true });
-  for (const [x, z] of [[62, 34], [62, -34], [-18, 96], [-18, -96], [-96, 82], [-96, -82]]) {
-    box(1.3, 44, 1.3, L('#8c949c'), x, 22, z, 0, root);
-    const lp = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), lampM); lp.position.set(x, 46, z); lp.lookAt(-25, 0, 0); root.add(lp);
-    const bk = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 6.6), L('#59616b')); bk.position.copy(lp.position); bk.lookAt(-25, 0, 0); bk.translateZ(-0.2); root.add(bk);
-  }
-  // 屋頂上的旗子
-  const flagG = new THREE.BufferGeometry(); flagG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1.6, 0, 2.8, 0.9, 0], 3)); flagG.computeVertexNormals();
-  up.filter((p, i) => i % 3 === 1).forEach((p, i) => {
-    const d = u1(p), x = p.x + p.nx * (d[0] - 10 * e(p)), z = p.z + p.nz * (d[0] - 10 * e(p)), y = d[1] + 4.6 * e(p);
-    if (e(p) < 0.5) return;
-    box(0.12, 5, 0.12, L('#d9dde2'), x, y + 2.5, z, 0, root);
-    const f = new THREE.Mesh(flagG, L(['#f47a22', '#ffffff', '#22305a'][i % 3])); f.position.set(x, y + 3.3, z); f.rotation.y = 0.6; root.add(f);
-  });
-  // 遠方的樹
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(330, 330, 46, 64, 1, true), new THREE.MeshBasicMaterial({ map: treeTexture(), transparent: true, side: THREE.BackSide, fog: true, depthWrite: false }));
-  tr.material.map.repeat.set(5, 1); tr.position.set(-35, 21, 0); tr.renderOrder = -5; root.add(tr);
   root.traverse(o => { if (o.isMesh && o !== ground) { o.castShadow = false; } });
   return { root, ground };
 }

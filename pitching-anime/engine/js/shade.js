@@ -11,8 +11,10 @@ export const occUniforms = {
 // 依解算好的骨架放膠囊；list = [S, S, …]（畫面上的每個人）
 export function setOccluders(list) {
   let n = 0; const A = occUniforms.oA.value, B = occUniforms.oB.value;
-  const put = (a, b, r) => { if (n < OCC_MAX) { A[n].set(a.x, a.y, a.z, r); B[n].set(b.x, b.y, b.z, r); n++; } };
-  for (const S of list) {
+  let M = null; const va = new THREE.Vector3(), vb = new THREE.Vector3();
+  const put = (a, b, r) => { if (n < OCC_MAX && a && b) { va.copy(a); vb.copy(b); if (M) { va.applyMatrix4(M); vb.applyMatrix4(M); } A[n].set(va.x, va.y, va.z, r); B[n].set(vb.x, vb.y, vb.z, r); n++; } };
+  for (const it of list) {
+    const S = it && it.S ? it.S : it; M = it && it.S ? it.M : null;      // 可以給骨架，或 { S, M }（整個人再搬到球場的某個位置）
     if (!S) continue;
     put(S.hips, S.P2, 0.135); put(S.P2, S.P3, 0.145); put(S.N1, S.head, 0.085);
     for (const L of [S.rLeg, S.lLeg]) { put(L.hip, L.knee, 0.078); put(L.knee, L.ankle, 0.052); put(L.heel, L.toe, 0.045); }

@@ -61,7 +61,7 @@ function fitBallGrip({ meta, rest, pos }) {
   const c = mcp.clone().addScaledVector(hd, 0.020).addScaledVector(palm, 0.0465);
   const dist = (a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / ab.lengthSq())); return a.clone().addScaledVector(ab, t).distanceTo(c); };
   // 給定各關節角度，算每一節到球心的距離與指尖位置
-  const chain = (names, axes, pre) => {
+  const chain0 = (names, axes, pre, dist) => {
     const offs = names.map((n, k) => (k < names.length - 1 ? pos[names[k + 1]] : VA(meta.tails[n])).clone().sub(pos[n]));
     return ang => {
       const q = pre ? pre.clone() : Q(), p = pos[names[0]].clone(), d = [];
@@ -69,6 +69,7 @@ function fitBallGrip({ meta, rest, pos }) {
       return { d, tip: p };
     };
   };
+  const chain = (n, a, p) => chain0(n, a, p, dist);
   // 在角度範圍裡找最好的組合（先粗後細）
   const search = (cost, lo, hi) => {
     let best = null, c0 = lo.map((v, i) => (v + hi[i]) / 2), span = lo.map((v, i) => (hi[i] - v) / 2);
@@ -116,6 +117,20 @@ function fitBallGrip({ meta, rest, pos }) {
   }
   G.thumb = [bt.op, bt.ang[0], bt.ang[1], bt.ang[2]];
   SRC.ballLocal = c.clone().sub(pos.RightHand);
+  fitBatGrip(SRC, chain0, search);
+}
+// 握棒：手指一節一節繞著握把（圓柱）捲起來，拇指從另一邊扣住食指、中指。握把的位置跟 rig.js 的 solveBat 一致
+function fitBatGrip({ meta, rest, pos }, chain0, search) {
+  const palm = rest.RightHand.r.clone(), h2 = rest.RightHand.d.clone(); palm.addScaledVector(h2, -palm.dot(h2)).normalize();
+  const c = pos.RightHand.clone().addScaledVector(h2, 0.088).addScaledVector(palm, 0.026), e = h2.clone().cross(palm), ax = e.multiplyScalar(Math.cos(0.38)).addScaledVector(h2, Math.sin(0.38)).normalize(), rB = 0.0135;
+  const perp = p => { const q = p.clone().sub(c); return q.addScaledVector(ax, -q.dot(ax)); };
+  const dist = (a, b) => { let m = 1e9; for (let i = 0; i <= 6; i++) m = Math.min(m, perp(a.clone().lerp(b, i / 6)).length()); return m; };
+  const G = GRIPS.bat;
+  for (const [f, half] of [['Index', 0.0078], ['Middle', 0.0080], ['Ring', 0.0076], ['Pinky', 0.0068]]) {
+    const names = [1, 2, 3].map(k => 'RightHand' + f + k), axes = names.map(n => new THREE.Vector3().crossVectors(rest[n].d, palm).normalize()), fk = chain0(names, axes, null, dist), rho = rB + half;
+    const best = search(ang => { const { d, tip } = fk(ang); let v = 0; for (let k = 0; k < 3; k++) v += (d[k] < rho ? 40 : k ? 1 : 0.2) * 1e4 * (d[k] - rho) ** 2; v += 0.4e4 * Math.max(0, perp(tip).length() - rho - 0.002) ** 2; return v - 0.00006 * (ang[0] + ang[1] + ang[2]); }, [0.2, 0.3, 0.1], [1.75, 1.95, 1.4]);
+    G[f.toLowerCase()] = [best.ang[0] + REST_CURL[0], best.ang[1] + REST_CURL[1], best.ang[2] + REST_CURL[2], 0];
+  }
 }
 
 // 把「靜止方向＋參考方向」對到「目標方向＋參考方向」的旋轉
@@ -271,11 +286,14 @@ export class Hero {
       socks: kitMaterial(u({ cA: { value: col(pal.sock) }, cB: { value: col(pal.trim2) }, cC: { value: col(pal.trim) } }), { color: '#ffffff', roughness: 0.95 }, `
         { diffuseColor.rgb = cA; }`, 'socks', { bump: 'h = knit(vec2(atan(vB.z, abs(vB.x) - 0.11) * 40.0, vB.y * 700.0)) * 0.0003;' }),
       // 釘鞋：深色鞋面、白色中底；鞋帶與車縫來自原本的貼圖
-      shoes: kitMaterial(u({ cA: { value: col(pal.shoe) }, cB: { value: col(pal.sole) } }), { map: tex.shoes, roughness: 0.45, color: '#ffffff' }, `
-        { float l = dot(diffuseColor.rgb, vec3(0.33)); vec3 c = cA * (0.55 + 0.9 * l);
+      shoes: kitMaterial(u({ cA: { value: col(pal.shoe) }, cB: { value: col(pal.sole) } }), { map: tex.shoes, roughness: 0.45, color: '#ffffff', side: THREE.DoubleSide }, `
+        { float l = dot(diffuseColor.rgb, vec3(0.33)); vec3 c = cA * (0.50 + 1.1 * l);
+          float side = smoothstep(0.35, 0.75, abs(vBN.x)); vec2 sp = vec2(vB.z, vB.y);                                  // 側面一道斜斜的飾條、鞋頭與後跟的車縫
+          float sl = (sp.x - 0.030) + (sp.y - 0.045) * 0.9; if (side > 0.5 && vB.y > 0.027 && vB.y < 0.066 && abs(sl) < 0.0065 + 0.10 * max(0.0, 0.055 - vB.y)) c = cB * 0.92;
           if (vB.y < 0.0225) c = cB * (0.75 + 0.25 * smoothstep(0.004, 0.02, vB.y)); else if (vB.y < 0.026) c = cA * 0.5;
-          if (vBN.y < -0.75 && vB.y < 0.02) c = cA * 0.7;
+          if (vBN.y < -0.75 && vB.y < 0.02) c = cA * 0.7; if (!gl_FrontFacing) c = vec3(0.02);
           diffuseColor.rgb = c; gRough = vB.y < 0.0225 ? 0.6 : 0.42; }`, 'shoes', { bump: 'h = (texNoise(vB * 800.0) - 0.5) * 0.00010;' }),
+      laces: kitMaterial(U, { color: '#e9e6de', roughness: 0.9 }, '', 'laces', { bump: 'h = (texNoise(vB * 1400.0) - 0.5) * 0.0005;' }),
       studs: kitMaterial(U, { color: '#b9bcc2', roughness: 0.35, metalness: 0.6 }, '', 'studs'),
       eyes: kitMaterial(U, { map: tex.eye, roughness: 0.16, transparent: true, depthWrite: false }, `
         { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), mn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), sat = mx - mn;
@@ -323,7 +341,7 @@ export class Hero {
     M.eyes.polygonOffset = true; M.eyes.polygonOffsetFactor = -1;
     this.meshes = {};
     const covered = gear.cap || gear.helmet || gear.catcher, hairGeo = covered ? 'hairCap' : 'hair';
-    const use = [['skin'], ['shirt'], ['shorts'], ['belt'], ['socks'], ['shoes'], ['studs'], ['eyes'], ['brows'], ['lashes'], [hairGeo, 'hair'], [hairGeo, 'hairSoft']];
+    const use = [['skin'], ['shirt'], ['shorts'], ['belt'], ['socks'], ['shoes'], ['studs'], ['laces'], ['eyes'], ['brows'], ['lashes'], [hairGeo, 'hair'], [hairGeo, 'hairSoft']];
     if (gear.cap) use.push(['cap']); if (gear.helmet) use.push(['helmet']);
     if (gear.catcher) use.push(['cmask'], ['chestp'], ['shinL', 'shin'], ['shinR', 'shin']);
     for (const [gn, mn = gn] of use) {
@@ -497,6 +515,7 @@ export const GRIPS = {
   open: { index: [0.12, 0.18, 0.1], middle: [0.15, 0.2, 0.12], ring: [0.2, 0.25, 0.15], pinky: [0.25, 0.28, 0.18], thumb: [0.0, 0.05, 0.1, 0.1] },
   ball: { index: [0.42, 0.70, 0.50, 0.10], middle: [0.44, 0.72, 0.50, -0.06], ring: [1.10, 1.45, 0.9, -0.10], pinky: [1.2, 1.5, 0.95, -0.16], thumb: [1.05, 0.30, 0.25, 0.35] },
   fist: { index: [1.3, 1.6, 1.0], middle: [1.35, 1.6, 1.0], ring: [1.4, 1.6, 1.0], pinky: [1.4, 1.6, 1.0], thumb: [0.7, 0.5, 0.6, 0.5] },
+  bat: { index: [1.1, 1.5, 0.9], middle: [1.1, 1.5, 0.9], ring: [1.1, 1.5, 0.9], pinky: [1.1, 1.5, 0.9], thumb: [0.95, 0.45, 0.55, 0.55] },
   hold: { index: [0.35, 0.35, 0.2, 0.12], middle: [0.35, 0.38, 0.2], ring: [0.38, 0.4, 0.2, -0.1], pinky: [0.4, 0.42, 0.22, -0.2], thumb: [0.2, 0.1, 0.15, 0.1] },
   glove: { index: [0.3, 0.4, 0.25], middle: [0.3, 0.4, 0.25], ring: [0.32, 0.42, 0.25], pinky: [0.35, 0.45, 0.25], thumb: [0.3, 0.1, 0.2, 0.1] },
 };
