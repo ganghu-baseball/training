@@ -386,7 +386,11 @@ export class Hero {
       set(s + 'ForeArm', align(rf.d, rf.r, A.f, A.front));
       const roll = align(rf.d, rf.nf, A.f, A.nf);
       set(s + 'ForeArmRoll', roll);
-      set(s + 'ForeArmTw1', w[s + 'ForeArm'].clone().slerp(roll, 0.5));
+      // 前臂中段：扭轉一半。角度取「這個動作自己的連續範圍」（rollC 是範圍的中心），不會在 180 度的地方突然翻面
+      const r0 = rf.nf.clone().applyQuaternion(w[s + 'ForeArm']); r0.addScaledVector(A.f, -r0.dot(A.f)).normalize();
+      const rc = (this.rollC ? this.rollC[s === 'Right' ? 'r' : 'l'] || 0 : 0) * Math.PI / 180, rt = Math.atan2(_v.crossVectors(r0, A.nf).dot(A.f), r0.dot(A.nf));
+      const rw = rt - 2 * Math.PI * Math.round((rt - rc) / (2 * Math.PI));
+      set(s + 'ForeArmTw1', Q().setFromAxisAngle(A.f, rw / 2).multiply(w[s + 'ForeArm']));
       set(s + 'Hand', align(rh.d, rh.r, A.hd, A.n));
     }
     for (const [s, L] of [['Right', S.rLeg], ['Left', S.lLeg]]) {
@@ -395,10 +399,14 @@ export class Hero {
       set(s + 'UpLeg', align(ru.d, ru.r, td, L.pole));
       const st = swingTwist(w.Hips, ru.d, ru.r, td, L.pole);
       set(s + 'UpLegSwing', st.swing);
-      set(s + 'UpLegTw1', Q().setFromAxisAngle(td, st.tw * 0.5).multiply(st.swing));
-      set(s + 'Leg', align(rl.d, rl.r, sd, L.pole));
+      let tw = st.tw; if (s === 'Right') { if (tw < -Math.PI * 0.6) tw += 2 * Math.PI; } else if (tw > Math.PI * 0.6) tw -= 2 * Math.PI;      // 髖外旋的角度要連續
+      set(s + 'UpLegTw1', Q().setFromAxisAngle(td, tw * 0.5).multiply(st.swing));
+      // 小腿：膝蓋是鉸鏈，正面方向由「膝蓋的轉軸」決定；彎到很深時才不會前後翻過來
+      const hinge = td.clone().cross(L.pole).normalize();
+      set(s + 'Leg', align(rl.d, rl.r, sd, hinge.cross(sd)));
       set(s + 'Foot', align(rfo.d, UP, L.fw, L.up));
-      set(s + 'ToeBase', align(rfo.d, UP, L.tw, L.up));
+      // 腳趾：跟著腳掌的左右軸彎，腳尖朝下踮起時才不會翻過來
+      set(s + 'ToeBase', align(rfo.d, UP, L.tw, L.fw.clone().cross(L.up).normalize().cross(L.tw)));
     }
     const PARENT = Hero.PARENT;
     for (const n of Hero.ORDER) {

@@ -88,6 +88,11 @@ def garment(name, par):
 DROP = float(os.environ.get('DROP', 26))
 PAR = dict(stretch=2e-9, press=6e-8, bend=2.2e-7, sub=8, mu=dict(shirt=0.10, pants=0.35), drag=3.0, damp=2.5, settle=1.0, reach=dict(shirt=0.13, pants=0.095))
 FPS, OUTFPS = 240, 120
+def smooth(b, nv, O, fps, sec=0.017):
+    # 時間上的輕微平滑（17 毫秒）：摩擦造成的細微抖動在慢動作裡很明顯，位移是相對於身體的，所以不會拖慢
+    s = sec * fps; r = max(1, int(np.ceil(3 * s))); k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2); k /= k.sum(); D = np.frombuffer(b, '<i2').reshape(O, nv * 3).astype(np.float32); E = np.pad(D, ((r, r), (0, 0)), 'edge'); R = np.zeros_like(D)
+    for i, w in enumerate(k): R += w * E[i:i + O]
+    return np.round(R).astype('<i2').tobytes()
 def name_of(key): return re.sub(r'[^A-Za-z0-9.-]+', '_', key).strip('_')
 if __name__ == '__main__':
     jobs = json.load(open(sys.argv[1])); only = set(sys.argv[2:]); GS = os.environ.get('GARMENTS', 'shirt,pants').split(',')      # GARMENTS=shirt：只重算球衣，球褲沿用上次的結果
@@ -107,6 +112,6 @@ if __name__ == '__main__':
     idx = json.load(open(OUT + 'index.json')) if os.path.exists(OUT + 'index.json') else {}
     for j in jobs:                                   # 一個動作一個檔：標頭（影格數、球衣點數、球褲點數、幀率、起始時間）＋兩件的位移（int16，1/20000 公尺）
         d = []
-        for g in ('shirt', 'pants'): b = open(f"{TMP}/{j['name']}.{g}.out", 'rb').read(); O, nv = struct.unpack('<ii', b[:8]); d.append((nv, b[16 + 4 * O:]))
+        for g in ('shirt', 'pants'): b = open(f"{TMP}/{j['name']}.{g}.out", 'rb').read(); O, nv = struct.unpack('<ii', b[:8]); d.append((nv, smooth(b[16 + 4 * O:], nv, O, j['out'])))
         open(OUT + j['name'] + '.bin', 'wb').write(struct.pack('<iiiiff', O, d[0][0], d[1][0], 0, j['out'], j['t0']) + d[0][1] + d[1][1]); idx[j['key']] = {'file': j['name'] + '.bin', 't0': j['t0'], 't1': j['t1']}
     json.dump(idx, open(OUT + 'index.json', 'w'), ensure_ascii=False, indent=0); print('done %.0fs' % (time.time() - t), 'errors', sum(1 for x in rc if x))

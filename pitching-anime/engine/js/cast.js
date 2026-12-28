@@ -28,10 +28,12 @@ export function moveS(S, M, q) {
   const f = (o, dep) => { const r = {}; for (const k in o) { const v = o[k]; r[k] = v && v.isVector3 ? (DIRS.has(k) ? v.clone().applyQuaternion(q) : v.clone().applyMatrix4(M)) : v && v.isQuaternion ? q.clone().multiply(v) : v && typeof v === 'object' && !Array.isArray(v) && dep > 0 ? f(v, dep - 1) : v; } return r; };
   return f(S, 1);
 }
+// 前臂扭轉的連續範圍中心（度）：每個動作自己的範圍，畫面才不會有一格翻面
+const ROLL = { swing: { r: 180, l: -50 }, catch: { l: 150 }, grounder: { l: -216 }, outfield: { l: 70 }, block: { l: 209 }, cthrow: { l: 90 }, stretch: { r: 34, l: 173 } };
 export class Player {
   constructor(scene, move, spot, opts = {}) {
     this.m = typeof move === 'string' ? P.MOVES[move](opts.move) : move; if (typeof move === 'string') this.m.key = 'play:' + move + (opts.move ? JSON.stringify(opts.move) : ''); const gs = this.m.props.gearSet;
-    this.hero = new Hero({ ...(ROLE_OPTS[gs] || ROLE_OPTS.fielder), ...opts }); this.root = this.hero.group; scene.add(this.root);
+    this.hero = new Hero({ ...(ROLE_OPTS[gs] || ROLE_OPTS.fielder), ...opts }); this.root = this.hero.group; scene.add(this.root); if (typeof move === 'string') this.hero.rollC = ROLL[move];
     this.ball = makeBaseball(); scene.add(this.ball); this.ball.visible = false; this.showBall = true;
     if (this.m.props.swing) { this.bat = makeBat(); this.root.add(this.bat); }
     this.offset = V(); this.yawQ = new THREE.Quaternion(); this.place(spot || { p: [0, 0], yaw: 0 }); this.hero.gloveOn = !this.m.props.swing; this.hero.grip.l = this.m.props.swing ? 'bat' : 'glove'; this.hero.grip.r = this.m.props.swing ? 'bat' : 'open';

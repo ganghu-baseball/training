@@ -281,8 +281,8 @@ function solveLeg(hip, f, k, ground) {
   const pp = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))).normalize();
   const knee = hip.clone().add(dn.clone().multiplyScalar(aa)).add(pp.multiplyScalar(hh));
   if (!reach) ankle = hip.clone().add(dn.clone().multiplyScalar(d));
-  // 腳趾：著地時平貼地面
-  const grounded = Math.max(0, Math.min(1, 1 - ((f.y || 0) - 0.004) / 0.03));
+  // 腳趾：著地時平貼地面；離地後腳尖還會往下找地面，慢慢才放鬆（一瞬間彈直會像機器人）
+  const lift = Math.max(0, Math.min(1, ((f.y || 0) - 0.002) / 0.13)), grounded = 1 - lift * lift * (3 - 2 * lift);
   const gToe = ground(f.x + fw0.x * DIM.toeLen, f.z + fw0.z * DIM.toeLen);
   const twG = fw0.clone().multiplyScalar(DIM.toeLen).add(V(0, gToe - gy, 0)).normalize();
   const tw = fw.clone().lerp(twG, grounded).normalize();
