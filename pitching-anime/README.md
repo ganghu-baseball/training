@@ -17,6 +17,9 @@
 - `tools/`：語音、時間軸、混音、算圖、輸出。
 - `ep0/`…`ep5/`：各集的工作資料夾。`content/`（旁白腳本與場景，不放進 repo）、`build/`、成品輸出到 `成品/`。
 
+手套模型不放在 repo 裡：第一次使用先跑 `python3 tools/build_glove.py`（約 13 秒，需要 `scikit-image`、`fast-simplification`），產生 `assets/glove/`。
+檢查工具：`node tools/mech_check.mjs '{}'` 量投球機制（分離、前壓、手臂時機…）；`node tools/glove_shots.mjs` 拍手套近照。改過動作之後要重算布料（`tools/cloth/bake.py`）。
+
 ## 重做一集（在該集資料夾裡執行）
 
 ```bash

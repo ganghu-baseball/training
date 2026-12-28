@@ -18,9 +18,14 @@ export const SPOTS = {
   left: { p: [-46, 44], yaw: 34, grass: true },
   right: { p: [-46, -44], yaw: -34, grass: true },
 };
+// 手套的皮色：每個位置不一樣
+export const LEATHER = {
+  walnut: { glove: '#6b3a1e', gloveWeb: '#5f3219', gloveDark: '#24120a', gloveThread: '#d8bf92', lace: '#c9a271' },
+  black: { glove: '#2a2523', gloveWeb: '#2a2523', gloveDark: '#0f0c0b', gloveThread: '#c9b48c', lace: '#bf955f' },
+};
 export const ROLE_OPTS = {
-  batter: { gear: { helmet: true }, battingGloves: '#e4e1d8', number: '27' }, catcher: { gear: { catcher: true }, number: '12' },
-  first: { number: '35' }, fielder: { number: '6' },
+  batter: { gear: { helmet: true }, battingGloves: '#e4e1d8', number: '27' }, catcher: { gear: { catcher: true }, number: '12', leather: LEATHER.walnut },
+  first: { gear: { glove: 'first' }, number: '35', leather: LEATHER.walnut }, fielder: { gear: { glove: 'field' }, number: '6', leather: LEATHER.black },
 };
 // 骨架搬到球場座標：位置用整個矩陣、方向只轉
 const DIRS = new Set(['F', 'U', 'R', 'pF', 'pR', 'pU', 'hd', 'n', 'h', 'f', 'd', 'fw', 'up', 'pole']);
@@ -29,7 +34,7 @@ export function moveS(S, M, q) {
   return f(S, 1);
 }
 // 前臂扭轉的連續範圍中心（度）：每個動作自己的範圍，畫面才不會有一格翻面
-const ROLL = { swing: { r: 180, l: -50 }, catch: { l: 150 }, grounder: { l: -216 }, outfield: { l: 70 }, block: { l: 209 }, cthrow: { l: 90 }, stretch: { r: 34, l: 173 } };
+const ROLL = { swing: { r: 180, l: -50 }, catch: { l: 150 }, grounder: { l: -60 }, outfield: { l: -22 }, block: { l: 209 }, cthrow: { l: -112 }, stretch: { r: 34, l: 173 } };
 export class Player {
   constructor(scene, move, spot, opts = {}) {
     this.m = typeof move === 'string' ? P.MOVES[move](opts.move) : move; if (typeof move === 'string') this.m.key = 'play:' + move + (opts.move ? JSON.stringify(opts.move) : ''); const gs = this.m.props.gearSet;
@@ -41,10 +46,10 @@ export class Player {
   place(s) { this.spot = s; this.yawQ.setFromAxisAngle(V(0, 1, 0), s.yaw * DEG); this.M = new THREE.Matrix4().makeRotationY(s.yaw * DEG).setPosition(s.p[0], s.y || 0, s.p[1]); this.yaw = s.yaw; this.pos = s.p; }
   setLocal(on) { const g = this.root; if (on) { g.position.set(0, 0, 0); g.rotation.y = 0; } else { g.position.setFromMatrixPosition(this.M); g.rotation.y = this.yaw * DEG; } g.updateMatrixWorld(true); }
   update(t) {
-    const m = this.m, h = this.hero, rel = m.props.rel; this.setLocal(true);
+    const m = this.m, h = this.hero, rel = m.props.rel, g0 = (m.props.ball && m.props.ball.swap || 0.2) - 0.135; this.setLocal(true);
     if (rel && !h._rel) { h.grip.r = 'ball'; h.update(solveSkeleton(P.playPose(m, rel))); this.root.updateMatrixWorld(true); h._rel = h.ballPos(V()); }
-    if (!m.props.swing) h.grip.r = !rel ? 'open' : t < 0.10 ? 'open' : t < 0.20 ? ['open', 'ball', (t - 0.10) / 0.10] : t < rel ? 'ball' : ['ball', 'open', Math.min(1, (t - rel) / 0.05)];
-    const S = solveSkeleton(P.playPose(m, t)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
+    if (!m.props.swing) h.grip.r = !rel ? 'open' : t < g0 ? 'open' : t < g0 + 0.07 ? ['open', 'ball', (t - g0) / 0.07] : t < rel ? 'ball' : ['ball', 'open', Math.min(1, (t - rel) / 0.05)];
+    const S = solveSkeleton(P.playPose(m, t)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t), P.gloveHit(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
     if (this.bat && S.bat) { this.bat.position.copy(S.bat.knob); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), S.bat.d); }
     const b = this.showBall && m.props.ball ? m.props.ball(t, S, h) : null; this.ball.visible = !!b;
     if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.ball.rotation.set(t * 9, t * 31, t * 5); }

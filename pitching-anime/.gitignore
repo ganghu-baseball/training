@@ -13,3 +13,5 @@ backup/
 __pycache__/
 *.pyc
 assets/cloth/
+# 手套模型：python3 tools/build_glove.py 重新產生（約 13 秒）
+assets/glove/

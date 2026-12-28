@@ -66,16 +66,5 @@ window.measure = t => {
     hipL: r(hipL), hipR: r(hipR), wristL: r(bp('LeftHand')), kneeFlexL: +(S.lLeg.kneeAng).toFixed(1), kneeFlexR: +(S.rLeg.kneeAng).toFixed(1),
     thighUpL: deg(Math.asin((bp('LeftLeg').y - hipL.y) / bp('LeftLeg').distanceTo(hipL))), handsUp: +(b.y - neck.y).toFixed(3), reachL: S.lLeg.reach, reachR: S.rLeg.reach };
 };
-// 準備姿勢：調整雙手的位置，讓球剛好在手套口袋裡
-window.tuneSet = (P, t = -1.4, name = 'set') => {
-  Object.assign(MO.ARM_POSE[name].r, { t: P.r, pro: P.rpro, wf: P.rwf }); Object.assign(MO.ARM_POSE[name].l, { t: P.l, pro: P.lpro, wf: P.lwf });
-  const m = MO.makePitch(), pose = MO.poseAt(m, t), S = solveSkeleton(pose); hero.update(S); scene.updateMatrixWorld(true);
-  const b = hero.ballPos(), g = hero.glove, pocket = g.localToWorld(new THREE.Vector3(0.030, 0.034, -0.004));
-  const gx = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion), gy = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion);
-  const loc = v => { const d = v.clone().sub(S.P3); return [d.dot(S.F), d.dot(S.U), d.dot(S.R)]; };
-  const dir = v => [v.dot(S.F), v.dot(S.U), v.dot(S.R)];
-  return { d: b.distanceTo(pocket), pocket: loc(pocket), ball: loc(b), gx: dir(gx), gy: dir(gy), nr: dir(S.rArm.n), hr: dir(S.rArm.hd), wsep: S.rArm.wrist.distanceTo(S.lArm.wrist),
-    fr: dir(S.rArm.f), fl: dir(S.lArm.f) };
-};
 window.hero = hero; window.shot(0); window.ready = true;
 </script></body></html>

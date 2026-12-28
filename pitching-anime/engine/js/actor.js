@@ -1,7 +1,7 @@
 // 演員：主角（蒙皮模型）＋球、藥球、水袋，依動作資料擺出每一格的姿勢
 import * as THREE from 'three';
 import { solveSkeleton, armAnglesFromTarget } from './rig.js';
-import { poseAt, ballFlight } from './motions.js';
+import { poseAt, ballFlight, pitchFold } from './motions.js';
 import { Hero } from './hero.js';
 import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
 
@@ -64,7 +64,7 @@ export class Actor {
     else h.grip.r = o.gripR || 'open';
     h.grip.l = h.gloveOn ? 'glove' : (kind === 'medball' || kind === 'chest') ? 'hold' : kind === 'waterbag' ? 'fist' : 'open';
     if (m.props.band) h.grip.r = h.grip.l = 'fist';      // 拉彈力帶：雙手握住握把
-    if (h.gloveOn) h.glove.userData.fold(0.38);           // 投手的手套自然半合
+    if (h.gloveOn) h.glove.userData.fold(kind === 'pitch' ? pitchFold(m, t) : 0.3);
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);

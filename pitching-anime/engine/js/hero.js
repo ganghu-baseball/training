@@ -2,7 +2,7 @@
 // 解算好的骨架（rig.js）→ 每根骨頭的世界朝向 → 蒙皮網格
 import * as THREE from 'three';
 import { toonMat, PALETTES } from './toon.js';
-import { makeGlove, makeMitt } from './props.js';
+import { loadGloves, makeGloveMesh, gloveFingers } from './glove.js';
 import { loadCloth, Cloth } from './cloth.js';
 import { clothFrag, clothUniforms, setWrinkles, occFrag, occUniforms } from './shade.js';
 
@@ -51,7 +51,7 @@ export async function loadHero(base = '../assets/human/') {
   const pos = {}; for (const b of meta.bones) pos[b.name] = VA(b.pos);
   SRC = { meta, geos, tex, rest, pos };
   fitBallGrip(SRC);
-  await loadCloth(base.replace(/human\/$/, ''));
+  await Promise.all([loadCloth(base.replace(/human\/$/, '')), loadGloves(base.replace(/human\/$/, 'glove/'))]);
   return SRC;
 }
 
@@ -354,7 +354,7 @@ export class Hero {
     this.grip = { r: 'ball', l: 'glove' };
     this._w = {};
     // 手套：獨立物件，每格依左手的位置與朝向擺放
-    this.glove = gear.catcher || gear.mitt ? makeMitt(pal) : makeGlove(pal);
+    this.gloveKind = gear.catcher ? 'mitt' : gear.glove || 'glove'; this.glove = makeGloveMesh(this.gloveKind, { ...pal, ...(opts.leather || {}) });
     this.group = new THREE.Group(); this.group.add(this.root, this.glove);
     this.gloveOn = true;
     this.head = { setFace: n => this.setFace(n), tint() {}, setOpacity() {}, group: this.bones.Head };
@@ -388,7 +388,7 @@ export class Hero {
       set(s + 'ForeArmRoll', roll);
       // 前臂中段：扭轉一半。角度取「這個動作自己的連續範圍」（rollC 是範圍的中心），不會在 180 度的地方突然翻面
       const r0 = rf.nf.clone().applyQuaternion(w[s + 'ForeArm']); r0.addScaledVector(A.f, -r0.dot(A.f)).normalize();
-      const rc = (this.rollC ? this.rollC[s === 'Right' ? 'r' : 'l'] || 0 : 0) * Math.PI / 180, rt = Math.atan2(_v.crossVectors(r0, A.nf).dot(A.f), r0.dot(A.nf));
+      const rc = (this.rollC ? this.rollC[s === 'Right' ? 'r' : 'l'] || 0 : 0) * Math.PI / 180, rt = Math.atan2(_v.crossVectors(r0, A.nf).dot(A.f), r0.dot(A.nf)); (this.rollRaw = this.rollRaw || {})[s] = rt;
       const rw = rt - 2 * Math.PI * Math.round((rt - rc) / (2 * Math.PI));
       set(s + 'ForeArmTw1', Q().setFromAxisAngle(A.f, rw / 2).multiply(w[s + 'ForeArm']));
       set(s + 'Hand', align(rh.d, rh.r, A.hd, A.n));
@@ -424,9 +424,6 @@ export class Hero {
       this.glove.position.copy(la.wrist).addScaledVector(la.hd, 0.078).addScaledVector(la.n, 0.016);
       this.glove.quaternion.setFromRotationMatrix(_m1.makeBasis(la.hd, la.n, la.hd.clone().cross(la.n).normalize()));
     }
-    // 戴手套時把左手手指收起來（藏在手套裡）
-    const fs = on ? 0.02 : 1;
-    for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) { const bn = this.bones['LeftHand' + f + '1']; if (bn) bn.scale.setScalar(fs); }
   }
 
   // 衣服：這一格的姿勢都擺好之後再算（key：動作名稱、t：動作時間）
@@ -439,6 +436,10 @@ export class Hero {
       // mode 可以是名稱，或 [起, 訖, 比例]（例如球離手時手指張開）
       const G = Array.isArray(mode) ? mixGrip(GRIPS[mode[0]], GRIPS[mode[1]], mode[2]) : (GRIPS[mode] || GRIPS.open);
       const palm = R[side + 'Hand'].r;
+      if (mode === 'glove') {                                     // 手真的伸在手套裡：每一節手指跟著指套彎
+        const k = (this.glove.userData.f || 0).toFixed(3); if (!this._gf || this._gf.k !== k) this._gf = { k, q: gloveFingers(this.gloveKind, +k, R, this.restPos, n => VA(SRC.meta.tails[n])) };
+        for (const [n, q] of Object.entries(this._gf.q)) if (b[n]) b[n].quaternion.copy(q); continue;
+      }
       for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) {
         const a = G[f.toLowerCase()];
         for (let k = 1; k <= 3; k++) {
