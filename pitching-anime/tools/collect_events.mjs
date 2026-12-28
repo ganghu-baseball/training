@@ -17,8 +17,10 @@ const events = await page.evaluate((fps) => {
   window.__collect = null; return out;
 }, fps);
 // 分割畫面同時有兩個人：同一種聲音 0.12 秒內只留一個；極慢的慢動作（< 0.12 倍）不出聲
+// 例外：sfx.json 的 slow_kinds 列出的種類，慢動作也出聲（混音時會放慢、壓低音高）
+const cfg = fs.existsSync('content/sfx.json') ? JSON.parse(fs.readFileSync('content/sfx.json', 'utf8')) : {}, SLOW = cfg.slow_kinds || ['hit'];
 const kept = [];
-for (const e of events) if ((e.rate >= 0.12 || e.kind === 'hit') && !kept.some(k => k.kind === e.kind && Math.abs(k.t - e.t) < 0.12)) kept.push(e);
+for (const e of events) if ((e.rate >= 0.12 || SLOW.includes(e.kind)) && !kept.some(k => k.kind === e.kind && Math.abs(k.t - e.t) < 0.12)) kept.push(e);
 fs.writeFileSync('content/sfx_events.json', JSON.stringify(kept));
 console.log(events.length, 'raw →', kept.length, 'sounds', JSON.stringify(kept.reduce((m, e) => (m[e.kind] = (m[e.kind] || 0) + 1, m), {})));
 await browser.close(); srv.close();

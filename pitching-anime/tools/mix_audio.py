@@ -200,7 +200,10 @@ if os.path.exists(SFX_CFG):
                 k, g = by_kind.get(ev['kind'], (None, 0))
                 # 背景裡一直重複投球的場景（講解卡片時）音效要小聲：scene_gain 指定各場景的音量
                 sg = cfg.get('scene_gain', {}).get(ev.get('scene'), cfg.get('scene_gain_default', 1.0))
-                if k and sg > 0: add(ev['t'], bank[k][i % 4], g * sg * (1.0 if ev.get('rate', 1) > 0.6 else 0.55))
+                if k and sg > 0:
+                    sig, r = bank[k][i % 4], ev.get('rate', 1)
+                    if r < 0.12: n0 = len(sig); sig = np.interp(np.arange(0, n0, 0.42), np.arange(n0), sig).astype(np.float32)      # 超慢動作：聲音也放慢、變低沉
+                    add(ev['t'], sig, g * sg * (1.0 if r > 0.6 or r < 0.12 else 0.55))
                 continue
             k, g = by_text.get(ev['text'], (None, 0))
             if k: add(ev['t'], bank[k][i % 4], g)

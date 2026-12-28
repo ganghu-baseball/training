@@ -165,14 +165,15 @@ function kitMaterial(U, params, frag = '', key = '', o = {}) {
     sh.vertexShader = 'attribute vec3 rgA; attribute vec3 rgB; attribute vec3 edge; uniform vec3 uHLa; uniform vec3 uHLb; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;\n'
       + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = position; vBN = normal; vEdge = edge; vKUv = uv; vArm = rgB; vHL = dot(rgA, uHLa) + dot(rgB, uHLb);')
         .replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `uniform vec3 uHLc; uniform vec4 uTint; uniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform sampler2D jt; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;
+    sh.fragmentShader = `uniform vec3 uHLc; uniform vec2 uHLn; uniform vec4 uTint; uniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform sampler2D jt; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;
       float gRough = -1.0; float gAO = 1.0;\n` + clothFrag + occFrag + (o.pre || '')
       + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n ${frag}
         diffuseColor.rgb = mix(diffuseColor.rgb, uTint.rgb, uTint.a);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uHLc, clamp(vHL, 0.0, 1.0) * 0.62);`)
+        float hlK = clamp(vHL, 0.0, 1.0) * (1.0 - smoothstep(uHLn.x, uHLn.y, vB.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uHLc * 1.08 + uHLc * 0.045, hlK * 0.62);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (gRough >= 0.0) roughnessFactor = gRough;')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n ${o.bump ? `{ float h = 0.0; ${o.bump} normal = bumpN(normal, h, -vViewPosition, faceDirection); }` : ''}`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uHLc * clamp(vHL, 0.0, 1.0) * 0.30;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += uHLc * hlK * (0.05 + 1.15 * pow(fr, 2.6)); }')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           { vec3 wn = inverseTransformDirection(normal, viewMatrix); float oc = capsuleOcc(vWP, wn) * gAO; reflectedLight.indirectDiffuse *= oc; reflectedLight.indirectSpecular *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); }`);
     if (o.skin) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
@@ -237,7 +238,7 @@ export class Hero {
     this.skeleton = new THREE.Skeleton(list);
     // 材質
     const col = c => new THREE.Color(c);
-    const U = this.U = { uHLa: { value: V() }, uHLb: { value: V() }, uHLc: { value: col('#ffd23f') }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) }, ...clothUniforms() };
+    const U = this.U = { uHLa: { value: V() }, uHLb: { value: V() }, uHLc: { value: col('#ffd23f') }, uHLn: { value: new THREE.Vector2(pos.Neck.y, (pos.Neck.y + pos.Head.y) / 2) }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) }, ...clothUniforms() };
     const u = (o) => ({ ...U, ...o });
     const H = meta.dim.height, e3 = v => new THREE.Vector3(...v);
     const num = opts.number || '18', gear = this.gear = { cap: opts.cap !== false, ...(opts.gear || {}) };
