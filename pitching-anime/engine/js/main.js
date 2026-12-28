@@ -267,6 +267,7 @@ function renderViews() {
   r.clear();
   r.setScissorTest(true);
   r.setClearColor(cc);
+  world.prepare();
   ctx.views.forEach((v, i) => {
     const [x, y, w, h] = v.rect;
     actors.forEach((a, k) => {
@@ -278,7 +279,7 @@ function renderViews() {
     r.setViewport(x * RS, (1080 - y - h) * RS, w * RS, h * RS);
     r.setScissor(x * RS, (1080 - y - h) * RS, w * RS, h * RS);
     r.info.render.frame++;    // 同 world.render：避免軀幹幾何沿用上一格
-    r.render(world.scene, viewCams[i]);
+    { const f = actors.find(a => a.root.visible && a.S), c = viewCams[i]; world.renderRect(c, f ? c.position.distanceTo(f.S.P0) : 6, [x * RS, (1080 - y - h) * RS, w * RS, h * RS]); }
   });
   r.setScissorTest(false);
   r.setViewport(0, 0, 1920 * RS, 1080 * RS);

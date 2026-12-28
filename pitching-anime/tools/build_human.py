@@ -367,8 +367,10 @@ for c in boundary_chain(shirt_faces):
 SP, SUV, SWD, shirt_faces = subdivide(np.array(SPl), np.array(SUVl), SWDl, SF)
 y = SP[:, 1]
 # 腰上面鼓出來一點（塞進褲子的球衣會有的樣子），皮帶以下收進褲子裡
-ease = 0.045 + 0.06 * np.exp(-((y - (BELT_Y + 0.42)) / 0.32) ** 2)
-SP = loosen(SP, shirt_faces, ease)
+# 真的球衣是寬鬆的：胸口撐開、從胸往下垂到腰，在皮帶上面堆出一圈
+torso_ = 1 - sm(1.55, 2.05, np.abs(SP[:, 0]))
+ease = 0.06 + torso_ * (0.07 + 0.17 * np.exp(-((y - (BELT_Y + 0.75)) / 0.75) ** 2)) + (1 - torso_) * 0.05
+SP = loosen(SP, shirt_faces, ease * sm(0.0, 0.5, 14.95 - y))
 def smooth(P, faces, mask, it=6, lam=0.5):              # 局部磨平（邊界不動）
     P = np.array(P, float); nb = {}
     for vs, _ in faces:
@@ -384,6 +386,7 @@ for S in ('Left', 'Right'):
     a, b = J[S + 'Arm'], J[S + 'ForeArm']; La = np.linalg.norm(b - a); t = (SP - a) @ (b - a) / La / La
     mk = np.maximum(mk, np.where((SP[:, 0] > 0) == (S == 'Left'), sm(0.30, 0.45, t) * (1 - sm(0.70, 0.84, t)), 0))
 SP = smooth(SP, shirt_faces, mk, 14, 0.6)
+SP = smooth(SP, shirt_faces, (1 - sm(1.45, 1.95, np.abs(SP[:, 0]))) * (1 - sm(14.0, 14.5, SP[:, 1])), 16, 0.55)      # 布不會貼著肌肉的溝走
 SP, SUV, SWD, shirt_faces = clip_mesh(SP, SUV, SWD, shirt_faces, lambda x: x[1] - (BELT_Y - 0.30))
 k = 1 - sm(BELT_Y - 0.10, BELT_Y + 0.22, SP[:, 1]); SP = loosen(SP, shirt_faces, -0.26 * k)
 SHIRT_HEM = BELT_Y

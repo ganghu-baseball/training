@@ -219,10 +219,10 @@ export function makeWall(pal = { line: '#2b1c16' }) {
 // 水袋：半透明的管子＋會晃動的水
 export function makeWaterBag(pal = { line: '#2b1c16' }) {
   const grp = new THREE.Group();
-  const tube = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.72, 8, 24), new THREE.MeshBasicMaterial({ color: '#e3f3ff', transparent: true, opacity: 0.82, depthWrite: false }));
+  const tube = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.72, 8, 24), new THREE.MeshBasicMaterial({ color: '#e3f3ff', transparent: true, opacity: 0.82, depthWrite: false, userData: { solid: true } }));
   tube.rotation.z = Math.PI / 2; tube.renderOrder = 1;      // 透明的管身先畫，水畫在它上面，才看得出是透明水袋
   const hull = new THREE.Mesh(tube.geometry, new THREE.MeshBasicMaterial({ color: pal.line, side: THREE.BackSide })); hull.scale.setScalar(1.035); hull.rotation.z = Math.PI / 2;
-  const water = new THREE.Mesh(SPH, new THREE.MeshBasicMaterial({ color: '#3d9be0', transparent: true, opacity: 0.95, depthWrite: false })); water.renderOrder = 2;
+  const water = new THREE.Mesh(SPH, new THREE.MeshBasicMaterial({ color: '#3d9be0', transparent: true, opacity: 0.95, depthWrite: false, userData: { solid: true } })); water.renderOrder = 2;
   water.scale.set(0.3, 0.06, 0.07);
   const hm = toonMat('#2c3444');
   const h1 = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 20), hm); h1.position.set(0.44, 0, 0); h1.rotation.y = Math.PI / 2;

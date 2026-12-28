@@ -266,8 +266,8 @@ export class Hero {
           if (vBN.z > 0.15 && vB.x > 0.020 && vB.x < 0.120 && vB.y > 1.165 && vB.y < 1.265) k = texture2D(jt, vec2((vB.x - 0.020) / 0.100 * 0.5, (vB.y - 1.165) / 0.100));
           if (vBN.z < -0.1 && ax < 0.140 && vB.y > 1.110 && vB.y < 1.375) k = texture2D(jt, vec2(0.5 + (0.5 - vB.x / 0.280) * 0.5, (vB.y - 1.110) / 0.265));
           c = mix(c, k.rgb, k.a); if (k.a > 0.5) gRough = 0.6;
-          vec4 cw = shirtFold(vB, vBN); gAO = 1.0 - 0.45 * cw.y; diffuseColor.rgb = c * (1.0 - 0.10 * cw.y); }`, 'shirt',
-        { bump: `h = shirtFold(vB, vBN).x + knit(vKUv * 900.0) * 0.00012;
+          vec4 cw = shirtFold(vB, vBN); gAO = 1.0 - 0.62 * cw.y; diffuseColor.rgb = c * (1.0 - 0.17 * cw.y) * (0.965 + 0.05 * texNoise(vB * 34.0)); }`, 'shirt',
+        { bump: `h = 1.35 * shirtFold(vB, vBN).x + knit(vKUv * 900.0) * 0.00012;
             if (vBN.z > 0.0) { h += 0.0009 * smoothstep(0.0195, 0.0170, abs(vB.x)); float by = mod(vB.y - 1.050, 0.082) - 0.041; h += 0.0011 * smoothstep(0.0066, 0.0054, length(vec2(vB.x, by))); }
             h -= 0.0006 * (1.0 - smoothstep(0.0, 0.0012, abs(vEdge.y - 0.010)));` }),
       // 棒球褲：外側滾邊、皺褶集中在膝蓋與胯下
@@ -276,7 +276,7 @@ export class Hero {
         { vec3 c = cA; vec3 q = legFrame(vB); float s = abs(q.z);
           if (vB.y < 0.93 && q.x > 0.0 && s < 0.0065) c = cB;
           else if (vB.y >= 0.93 && abs(vB.z - 0.005) < 0.0065) c = cB;
-          vec4 cw = pantFold(vB, vBN); gAO = 1.0 - 0.45 * cw.y; diffuseColor.rgb = c * (1.0 - 0.10 * cw.y); }`, 'pants', { bump: 'h = pantFold(vB, vBN).x + knit(vKUv * 900.0) * 0.00012;' }),
+          vec4 cw = pantFold(vB, vBN); gAO = 1.0 - 0.45 * cw.y; diffuseColor.rgb = c * (1.0 - 0.10 * cw.y) * (0.965 + 0.05 * texNoise(vB * 34.0)); }`, 'pants', { bump: 'h = pantFold(vB, vBN).x + knit(vKUv * 900.0) * 0.00012;' }),
       belt: kitMaterial(u({ cA: { value: col(pal.belt) }, cB: { value: col(pal.pants) } }), { color: '#ffffff', roughness: 0.38 }, `
         { float a = vKUv.x; vec3 c = cA; float w = 0.95;                                                 // w：腰圍（公尺）
           float bx = min(a, 1.0 - a) * w; gRough = 0.36;
