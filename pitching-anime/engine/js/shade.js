@@ -70,7 +70,7 @@ vec3 bumpN(vec3 n, float h, vec3 p, float face) {
 }
 // 回傳（高度、谷底程度）
 vec4 shirtFold(vec3 p, vec3 n) {
-  float th = atan(p.x, p.z), nz = texNoise(p * 9.0), nz2 = texNoise(p * 21.0 + 7.0), h = 0.0, v = 0.0;
+  float th = atan(p.x, abs(p.z) + 0.015), nz = texNoise(p * 9.0), nz2 = texNoise(p * 21.0 + 7.0), h = 0.0, v = 0.0;
   float torso = 1.0 - smoothstep(0.155, 0.215, abs(p.x)), low = 1.0 - smoothstep(1.06, 1.26, p.y);
   // 塞進褲子的布，腰上面自然垂出直向的褶
   float a = 0.0042 * low * torso * (0.4 + nz), r = ridge(th * 11.0 + nz * 5.0 + p.y * 9.0); h += a * r; v += (1.0 - r) * a;
@@ -82,7 +82,7 @@ vec4 shirtFold(vec3 p, vec3 n) {
   a = 0.0085 * min(f, 1.2) * torso * smoothstep(1.27, 1.10, p.y); r = ridge(p.y * 118.0 + nz * 5.0 + th * 1.4); h += a * r; v += (1.0 - r) * a;
   // 抬手：從腋下往胸口、背後放射的拉褶
   float s = p.x > 0.0 ? uSh.y : uSh.x; vec2 d = vec2(abs(p.x) - 0.185, p.y - 1.315); float l = length(d);
-  a = 0.0085 * s * exp(-l * l / 0.020) * (0.4 + 0.8 * nz2) * smoothstep(0.045, 0.10, l); r = ridge(atan(d.y, -d.x) * 8.5 + nz * 2.5); h += a * r; v += (1.0 - r) * a;
+  a = 0.0085 * s * exp(-l * l / 0.020) * (0.4 + 0.8 * nz2) * smoothstep(0.045, 0.10, l) * smoothstep(0.010, -0.030, d.x); r = ridge(atan(d.y, -d.x) * 8.5 + nz * 2.5); h += a * r; v += (1.0 - r) * a;
   // 袖子：鬆鬆的管子，幾道往下的褶
   float sl = smoothstep(0.20, 0.26, abs(p.x)); a = 0.0036 * sl; r = ridge((p.y + abs(p.x) * 0.7) * 85.0 + nz * 6.0); h += a * r; v += (1.0 - r) * a;
   // 鬆鬆的布本來就會有的大片起伏
@@ -109,7 +109,7 @@ vec4 pantFold(vec3 p, vec3 n) {
   // 跨步時從胯下拉到膝蓋的長褶
   a = 0.0068 * hb * leg * smoothstep(0.56, 0.70, p.y) * smoothstep(0.02, -0.04, q.x); r = ridge(p.y * 52.0 + q.z * 60.0 + nz * 5.0); h += a * r; v += (1.0 - r) * a;
   // 腰頭下面一點點的碎褶
-  a = 0.0016 * smoothstep(0.93, 1.0, p.y); r = ridge(atan(p.x, p.z) * 19.0 + nz * 6.0); h += a * r; v += (1.0 - r) * a;
+  a = 0.0016 * smoothstep(0.93, 1.0, p.y); r = ridge(atan(p.x, abs(p.z) + 0.015) * 19.0 + nz * 6.0); h += a * r; v += (1.0 - r) * a;
   { float big = texNoise(p * vec3(12.0, 6.0, 12.0) + 11.0) + 0.45 * texNoise(p * vec3(27.0, 13.0, 27.0) + 2.0); h += 0.0065 * (big - 0.72); v += 0.0026 * smoothstep(0.62, 0.30, big); }
   return vec4(h, clamp(v / 0.0080, 0.0, 1.0), 0.0, 0.0);
 }

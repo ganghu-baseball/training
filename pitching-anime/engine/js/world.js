@@ -29,8 +29,8 @@ function makeLens(renderer, W, H) {
       float coc(float a) { float z = 0.2 * exp2(a * 13.0); return clamp(uA * (z - uF) / z, -uMax * 0.6, uMax); }
       void main() {
         vec4 c0 = texture2D(tC, gl_FragCoord.xy * uPx); vec3 c = c0.rgb; float r = coc(c0.a);
-        if (r > 0.55) { vec3 s = c * c; float n = 1.0, a0 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) * step(3.0, r);
-          for (int i = 0; i < 20; i++) { float a = float(i) * 2.39996 + a0, q = sqrt((float(i) + 0.7) / 20.0) * r; vec2 u = clamp(gl_FragCoord.xy + vec2(cos(a), sin(a)) * q, uR.xy + 0.5, uR.zw - 0.5) * uPx; vec4 k = texture2D(tC, u); float w = smoothstep(q * 0.45, q * 0.75 + 0.05, coc(k.a)); vec3 t = k.rgb * k.rgb; w *= 1.0 + 1.5 * t.g; s += t * w; n += w; }
+        if (r > 0.55) { vec3 s = c * c * 0.35; float n = 0.35; int N = r < 3.0 ? 12 : r < 7.0 ? 22 : 34;
+          for (int i = 0; i < 34; i++) { if (i >= N) break; float a = float(i) * 2.39996, q = sqrt((float(i) + 0.6) / float(N)) * r; vec2 u = clamp(gl_FragCoord.xy + vec2(cos(a), sin(a)) * q, uR.xy + 0.5, uR.zw - 0.5) * uPx; vec4 k = texture2D(tC, u); float w = smoothstep(q * 0.45, q * 0.75 + 0.05, coc(k.a)); vec3 t = k.rgb * k.rgb; w *= 1.0 + 0.8 * t.g; s += t * w; n += w; }
           c = sqrt(s / n); }
         vec2 v = (gl_FragCoord.xy - uR.xy) / (uR.zw - uR.xy) - 0.5; c *= 1.0 - 0.22 * dot(v, v);
         gl_FragColor = vec4(c, 1.0); }` });

@@ -255,7 +255,7 @@ export class Hero {
         bump: 'h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;' }),
       // 球衣：前襟、鈕釦、滾邊、胸前與背後的號碼
       shirt: kitMaterial(u({ cA: { value: col(pal.shirt) }, cB: { value: col(pal.trim) }, cC: { value: col(pal.trim2) }, jt: { value: numberTexture(num, pal.text, pal.trim2) } }),
-        { color: '#ffffff', roughness: 0.82, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide }, `
+        { color: '#ffffff', roughness: 0.82, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.10, 0.10), side: THREE.DoubleSide }, `
         { vec3 c = cA; float ax = abs(vB.x), fr = step(0.0, vBN.z);
           if (vEdge.x < 0.017) c = cB;                                                                 // 領口
           else if (vEdge.y > 0.012 && vEdge.y < 0.022) c = cB; else if (vEdge.y > 0.026 && vEdge.y < 0.031) c = cC;       // 袖口兩條邊
@@ -272,7 +272,7 @@ export class Hero {
             h -= 0.0006 * (1.0 - smoothstep(0.0, 0.0012, abs(vEdge.y - 0.010)));` }),
       // 棒球褲：外側滾邊、皺褶集中在膝蓋與胯下
       shorts: kitMaterial(u({ cA: { value: col(pal.pants) }, cB: { value: col(pal.trim) }, cC: { value: col(pal.trim2) } }),
-        { color: '#ffffff', roughness: 0.84, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.35, 0.35), side: THREE.DoubleSide }, `
+        { color: '#ffffff', roughness: 0.84, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.10, 0.10), side: THREE.DoubleSide }, `
         { vec3 c = cA; vec3 q = legFrame(vB); float s = abs(q.z);
           if (vB.y < 0.93 && q.x > 0.0 && s < 0.0065) c = cB;
           else if (vB.y >= 0.93 && abs(vB.z - 0.005) < 0.0065) c = cB;

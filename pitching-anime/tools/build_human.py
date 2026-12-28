@@ -387,6 +387,23 @@ for S in ('Left', 'Right'):
     mk = np.maximum(mk, np.where((SP[:, 0] > 0) == (S == 'Left'), sm(0.30, 0.45, t) * (1 - sm(0.70, 0.84, t)), 0))
 SP = smooth(SP, shirt_faces, mk, 14, 0.6)
 SP = smooth(SP, shirt_faces, (1 - sm(1.45, 1.95, np.abs(SP[:, 0]))) * (1 - sm(14.0, 14.5, SP[:, 1])), 16, 0.55)      # 布不會貼著肌肉的溝走
+# 腋下與肩膀：衣服是一整片布，手臂抬起來時由一大片布一起分擔，不會在腋下撕開
+def smooth_weights(WD, faces, mask, it=20, lam=0.6):
+    from scipy.sparse import coo_matrix
+    names = sorted(set().union(*WD)); ix = {n: i for i, n in enumerate(names)}; M = np.zeros((len(WD), len(names)))
+    for i, w in enumerate(WD):
+        t = sum(w.values()) or 1.0
+        for n, x in w.items(): M[i, ix[n]] = x / t
+    e = {(vs[k], vs[(k + 1) % len(vs)]) for vs, _ in faces for k in range(len(vs))}; e |= {(b, a) for a, b in e}; e = np.array(sorted(e))
+    A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(WD), len(WD))).tocsr(); dg = np.maximum(np.asarray(A.sum(1)).ravel(), 1); m = (mask * (np.asarray(A.sum(1)).ravel() > 0) * lam)[:, None]
+    for _ in range(it): M = M * (1 - m) + (A @ M / dg[:, None]) * m
+    return [{names[j]: float(r[j]) for j in np.argsort(r)[-4:] if r[j] > 0.004} for r in M]
+arm_k = np.zeros(len(SP))
+for S in ('Left', 'Right'):
+    a, b = J[S + 'Arm'], J[S + 'ForeArm']; u = (b - a) / np.linalg.norm(b - a); c_ = a + u * 0.35 + np.array([0, -0.55, 0])
+    arm_k = np.maximum(arm_k, np.exp(-(np.linalg.norm(SP - c_, axis=1) / 1.35) ** 4))
+SWD = smooth_weights(SWD, shirt_faces, arm_k, 34, 0.7)
+SP = smooth(SP, shirt_faces, arm_k * 0.8, 10, 0.5)
 SP, SUV, SWD, shirt_faces = clip_mesh(SP, SUV, SWD, shirt_faces, lambda x: x[1] - (BELT_Y - 0.30))
 k = 1 - sm(BELT_Y - 0.10, BELT_Y + 0.22, SP[:, 1]); SP = loosen(SP, shirt_faces, -0.26 * k)
 SHIRT_HEM = BELT_Y
