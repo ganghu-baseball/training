@@ -220,5 +220,5 @@ export function makeAirplane(o = {}) {
   for (const k of HANDS_SET) keys.push({ ...k, t: 0 }, { ...k, t: S1 }, { ...k, t: E1 + 0.3 }, { ...k, t: E2 });
   for (const k of arms) keys.push({ ...k, t: T1 - 0.2 }, { ...k, t: R1 + 0.1 });
   addIkArmKeys(c, keys);
-  return new Motion(c, { props: { kind: 'hip', ground: FLAT, headRel: true, band }, events: { T: T1, REP, N, T2, R1 } });
+  return new Motion(c, { props: { kind: 'hip', ground: FLAT, headRel: true, band: band ? { at: [0.55, 0.95, -1.6], both: true } : null }, events: { T: T1, REP, N, T2, R1 } });
 }

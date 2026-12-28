@@ -1,5 +1,6 @@
 // 場景元件庫：用設定檔組出一個場景（演員、動作時間、鏡頭、畫面上的標示）
 // 時間寫法：數字＝秒；'L2'＝第 3 句旁白開始；'L2e'＝該句結束；'L2+0.5'；'end'、'end-1'
+import { makeSkip, makeMassage, makeBandER } from './warmups.js';
 import * as THREE from 'three';
 import { pchip, smooth, clamp, easeOut, easeInOut, lerp } from './interp.js';
 
@@ -169,7 +170,7 @@ function resolveMotion(ctx, m) {
   throw new Error('motion ' + m);
 }
 export const MOTIONS = {
-  medball: (ctx, o) => ctx.DR.makeMedballThrow(o), chestRot: (ctx) => ctx.DR.makeChestRotation(), waterbag: (ctx, o) => ctx.DR.makeWaterbag(o), jump: (ctx, o) => ctx.DR.makeJump(o),
+  medball: (ctx, o) => ctx.DR.makeMedballThrow(o), chestRot: (ctx) => ctx.DR.makeChestRotation(), waterbag: (ctx, o) => ctx.DR.makeWaterbag(o), skip: () => makeSkip(), massage: () => makeMassage(), bandER: () => makeBandER(), jump: (ctx, o) => ctx.DR.makeJump(o),
   hipSupine: ctx => ctx.HD.makeHipSupine(), kneeToT: ctx => ctx.HD.makeKneeToT(), finishReturn: ctx => ctx.HD.makeFinishReturn(), airplane: (ctx, o) => ctx.HD.makeAirplane(o),
 };
 

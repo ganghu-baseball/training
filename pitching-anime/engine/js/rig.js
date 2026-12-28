@@ -150,6 +150,7 @@ function clearArm(A, side, S, fk) {
 }
 // ik.chest：手腕位置 p 用胸口座標 [前, 上, 右] 寫，手掌方向用 ik.wrist 的關節角度；ik.inGlove：p、hd、n 用左手手套的座標寫（投球手伸進手套裡握球）
 function toWorldIK(ik, S) {
+  if (ik.local) { const w = a => S.F.clone().multiplyScalar(a[0]).addScaledVector(S.U, a[1]).addScaledVector(S.R, a[2]); return { ...ik, p: w(ik.p).add(S.P3).toArray(), hd: w(ik.hd).toArray(), n: w(ik.n).toArray() }; }
   if (ik.chest) return { ...ik, p: S.F.clone().multiplyScalar(ik.p[0]).addScaledVector(S.U, ik.p[1]).addScaledVector(S.R, ik.p[2]).add(S.P3).toArray(), hd: [1, 0, 0], n: [0, 1, 0] };
   if (ik.inGlove) { const L = S.lArm, z = L.hd.clone().cross(L.n).normalize(), g = ([a, b, c]) => L.hd.clone().multiplyScalar(a).addScaledVector(L.n, b).addScaledVector(z, c); return { ...ik, p: g(ik.p).add(gloveOrigin(L)).toArray(), hd: g(ik.hd).toArray(), n: g(ik.n).toArray() }; }
   return ik;

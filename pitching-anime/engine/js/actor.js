@@ -4,6 +4,8 @@ import { solveSkeleton, armAnglesFromTarget } from './rig.js';
 import { poseAt, ballFlight, pitchFold, pitchSqueeze } from './motions.js';
 import { Hero } from './hero.js';
 import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
+import { setWater } from './gear.js';
+import { Gear } from './warmups.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -73,7 +75,7 @@ export class Actor {
     else if (kind === 'waterbag') h.grip.r = 'fist';
     else h.grip.r = o.gripR || 'open';
     h.grip.l = h.gloveOn ? 'glove' : (kind === 'medball' || kind === 'chest') ? 'hold' : kind === 'waterbag' ? 'fist' : 'open';
-    if (m.props.band) h.grip.r = h.grip.l = 'fist';      // 拉彈力帶：雙手握住握把
+    if (m.props.band) h.grip.r = h.grip.l = 'bat'; if (m.props.grips) Object.assign(h.grip, m.props.grips);      // 拉彈力帶：雙手握住握把
     if (h.gloveOn) h.glove.userData.fold(kind === 'pitch' ? pitchFold(m, t) : 0.3, 0, null, null, kind === 'pitch' ? pitchSqueeze(m, t) : 0);
     h.update(S);
     this.S = S;
@@ -156,6 +158,9 @@ export class Actor {
     if (kind === 'medball') this.updateMedball(t, S);
     if (kind === 'waterbag') this.updateWaterbag(t, S);
     if (kind === 'chest') this.updateMedball(t, S, true);
+    // 跳繩、按摩球、彈力帶：握把放在手指圈住的地方（跟 hero.js 的 fitBatGrip 同一個位置）
+    const grip = (side, A) => { const e = A.hd.clone().cross(A.n).multiplyScalar(side === 'Right' ? 1 : -1); return { c: A.wrist.clone().addScaledVector(A.hd, 0.088).addScaledVector(A.n, 0.026), ax: e.multiplyScalar(Math.cos(0.38)).addScaledVector(A.hd, Math.sin(0.38)).normalize() }; };
+    (this.gear || (this.gear = new Gear(this.root))).update(t, S, this.motion, this.offset, grip);
   }
 
   itemWorld(S, l) {
@@ -229,10 +234,7 @@ export class Actor {
     // 水的晃動（預先模擬好的表格）
     const sl = this.slosh || (this.slosh = this.computeSlosh());
     const s = sl.at(t);
-    const water = wb.userData.water;
-    water.position.set(s.x, -0.02 - Math.abs(s.x) * 0.06, 0);
-    water.scale.set(0.3 + Math.abs(s.v) * 0.08, 0.055 + Math.abs(s.v) * 0.01, 0.068);
-    water.rotation.z = -s.v * 0.35;
+    setWater(wb, s, t);
   }
 
   computeSlosh() {

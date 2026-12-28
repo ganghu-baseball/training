@@ -287,7 +287,7 @@ export function poseAt(m, t) {
     lf: { x: g('lf.x'), y: g('lf.y'), z: g('lf.z'), yaw: g('lf.yaw', -90), pitch: g('lf.pitch') },
     rk: { yaw: g('rk.yaw'), up: g('rk.up'), soft: g('rk.soft') },
     lk: { yaw: g('lk.yaw'), up: g('lk.up'), soft: g('lk.soft') },
-    ...(m.has('gl.f') ? gloveIK(m, t) : {}),
+    ...(m.has('gl.f') ? gloveIK(m, t) : m.props.ik ? m.props.ik(t) : {}),
     head: { look: m.props.look || [18.4, 0.95, 0], lookChest: !!m.props.lookChest, rel: !!m.props.headRel, yawOff: g('head.yaw'), pitchOff: g('head.pitch'), lim: m.props.headLim },
     ground: m.props.ground || MOUND,
   };

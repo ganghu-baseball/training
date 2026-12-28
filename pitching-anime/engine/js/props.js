@@ -1,4 +1,4 @@
-// 道具：球棒、棒球、藥球、水袋、牆（柔和立體風的材質）
+// 道具：球棒、棒球、藥球（水袋、牆與其他器材在 gear.js）
 import * as THREE from 'three';
 import { toonMat, softMat } from './toon.js';
 import { clothFrag, clothUniforms } from './shade.js';
@@ -57,39 +57,17 @@ export function makeBaseball(pal = { line: '#2b1c16' }, scale = 1) {
   return m;
 }
 
+// 橡膠表面的小顆粒
+function pebble() { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 1024, 512); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26000; i++) { const x = R() * 1024, y = R() * 512, r = 1.1 + R() * 1.2; g.fillStyle = `rgba(255,255,255,${0.25 + 0.4 * R()})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#202020'; for (const x of [0, 256, 512, 768]) g.fillRect(x, 0, 3, 512); g.fillRect(0, 230, 1024, 4); g.fillRect(0, 280, 1024, 4); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; }
 export function makeMedball(r = 0.115, pal = { line: '#2b1c16' }) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
   g.fillStyle = '#414c55'; g.fillRect(0, 0, 512, 256);
   g.fillStyle = '#f47a22'; g.fillRect(0, 116, 512, 24);
   for (const x of [0, 128, 256, 384]) g.fillRect(x, 0, 12, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), softMat({ map: t }, { rough: 0.7 }));
-  m.castShadow = true;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), softMat({ map: t, bumpMap: pebble(), bumpScale: 1.1 }, { rough: 0.78 }));
+  m.castShadow = m.receiveShadow = true;
   return m;
 }
 
-export function makeWall(pal = { line: '#2b1c16' }) {
-  const grp = new THREE.Group();
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 4.5), toonMat('#7d8f9c'));
-  wall.position.set(0.1, 1.6, 0); wall.receiveShadow = true;
-  const tMat = new THREE.MeshBasicMaterial({ color: '#f47a22', side: THREE.DoubleSide });
-  for (const [a, b] of [[0.26, 0.3], [0.1, 0.13]]) { const ring = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), tMat); ring.rotation.y = -Math.PI / 2; ring.position.set(-0.005, 1.3, 0); grp.add(ring); }
-  grp.add(wall);
-  return grp;
-}
-
-// 水袋：半透明的管子＋會晃動的水
-export function makeWaterBag(pal = { line: '#2b1c16' }) {
-  const grp = new THREE.Group();
-  const tube = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.72, 8, 24), new THREE.MeshBasicMaterial({ color: '#e3f3ff', transparent: true, opacity: 0.82, depthWrite: false, userData: { solid: true } }));
-  tube.rotation.z = Math.PI / 2; tube.renderOrder = 1;      // 透明的管身先畫，水畫在它上面，才看得出是透明水袋
-  const hull = new THREE.Mesh(tube.geometry, new THREE.MeshBasicMaterial({ color: pal.line, side: THREE.BackSide })); hull.scale.setScalar(1.035); hull.rotation.z = Math.PI / 2;
-  const water = new THREE.Mesh(SPH, new THREE.MeshBasicMaterial({ color: '#3d9be0', transparent: true, opacity: 0.95, depthWrite: false, userData: { solid: true } })); water.renderOrder = 2;
-  water.scale.set(0.3, 0.06, 0.07);
-  const hm = toonMat('#2c3444');
-  const h1 = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 20), hm); h1.position.set(0.44, 0, 0); h1.rotation.y = Math.PI / 2;
-  const h2 = h1.clone(); h2.position.set(-0.44, 0, 0);
-  grp.add(hull, water, tube, h1, h2);
-  grp.userData = { tube, water };
-  return grp;
-}
+export { makeWall, makeWaterBag } from './gear.js';
