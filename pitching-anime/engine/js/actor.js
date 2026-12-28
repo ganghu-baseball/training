@@ -69,7 +69,7 @@ export class Actor {
   }
 
   applyHoldIK(pose, m, t) {
-    const S0 = solveSkeleton(pose);
+    const S0 = solveSkeleton(pose), kind = m.props.kind;
     const item = this.itemLocal(m, t);
     if (!item) return;
     const w = m.get('hold', t, 1);
@@ -80,7 +80,7 @@ export class Actor {
     for (const side of ['r', 'l']) {
       const tgt = cW ? cW.clone().add(dirW(g[side]).multiplyScalar(Math.hypot(...g[side]))) : toW(item[side]);
       const pole = dirW(item[side + 'Pole'] || g[side + 'Pole']);
-      const ang = armAnglesFromTarget(S0, side === 'r' ? 1 : -1, tgt, pole);
+      const ang = armAnglesFromTarget(S0, side === 'r' ? 1 : -1, tgt, pole, kind === 'medball' ? 0.06 : 0);   // 推球時手肘漸漸伸直，不會一瞬間鎖死
       const a = side === 'r' ? pose.ra : pose.la;
       for (const k of ['abd', 'hz', 'er', 'ef']) a[k] = a[k] * (1 - w) + ang[k] * w;
     }

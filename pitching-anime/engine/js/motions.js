@@ -112,7 +112,7 @@ function applyVariants(c, o) {
   if (o.earlyPush) {
     // 太早往側面蹬：骨盆提早上升、後腳提早離地
     c['pel.y'] = scaleBetween(c['pel.y'], -0.5, 0, (v, t) => v + 0.04 * Math.sin(Math.PI * (t + 0.5) / 0.5));
-    c['rf.pitch'] = K([-3, 0], [-0.40, 0], [-0.30, 25], [-0.15, 45], [0, 60], [0.08, 65], [0.145, 72], [0.22, 76], [0.30, 70], [0.40, 48], [0.50, 25], [0.62, 6], [0.68, 0], [1.15, 0]);
+    c['rf.pitch'] = K([-3, 0], [-0.40, 0], [-0.30, 25], [-0.15, 45], [0, 60], [0.08, 65], [0.145, 74], [0.22, 86], [0.30, 110], [0.40, 135], [0.50, 125], [0.60, 70], [0.72, 22], [0.84, 0], [1.15, 0]);
     c['pel.yaw'] = scaleBetween(c['pel.yaw'], -0.3, 0, v => v + 12);
   }
   // 開得太開：骨盆早就轉走，後腳跟要提早離地才跟得上（不然會在一瞬間彈起來）
@@ -229,7 +229,21 @@ export function makePitch(opt = {}) {
   addIkArmKeys(c, ikKeys);
   for (const [t, n] of HANDS) for (const side of ['r', 'l']) for (const k of ['pro', 'wf']) c[side + 'a.' + k] = setKey(c[side + 'a.' + k] || [], t, ARM_POSE[n][side][k] || 0);
   const br = EV.BR + off + (opt.lateArm ? 0.01 : 0);
-  return new Motion(c, { events: { ...EV, BR: br, FC: off, MER: EV.MER + off, PKH: EV.PKH }, props: { kind: 'pitch', release: br, flightTime: opt.armOnly ? 0.72 : 0.46 } });
+  const props = { kind: 'pitch', release: br, flightTime: opt.armOnly ? 0.72 : 0.46 };
+  easeHeel(c, new Motion(c, { props }), -0.45, 0.30 + off);
+  return new Motion(c, { events: { ...EV, BR: br, FC: off, MER: EV.MER + off, PKH: EV.PKH }, props });
+}
+
+// 後腳跟離地：重心往前走、腿搆不到了，腳跟會被「拉」起來。照每一刻搆不搆得到去算，會在三、四格之內彈起來；
+// 真人是提早一點、順順地離地。做法：先算出每一刻至少要墊多高，往前後多留 W 秒，再平滑（結果一定 ≥ 需要的高度，腳不會離開小腿）
+function easeHeel(c, m, t0, t1, W = 0.055, dt = 1 / 240) {
+  const n = Math.round((t1 - t0) / dt), w = Math.round(W / dt), need = [];
+  for (let i = -2 * w; i <= n + 2 * w; i++) { const L = solveSkeleton(poseAt(m, t0 + i * dt)).rLeg; need.push(Math.atan2(-L.fw.y, L.fw.dot(L.fw0)) * 180 / Math.PI); }
+  const top = need.map((_, i) => Math.max(...need.slice(Math.max(0, i - w), i + w + 1))), g = []; let sum = 0;
+  for (let j = -w; j <= w; j++) { const k = Math.cos(j / (w + 1) * Math.PI / 2) ** 2; g.push(k); sum += k; }
+  const keys = [];
+  for (let i = 0; i <= n; i += 2) { const q = i + 2 * w; let v = 0; for (let j = -w; j <= w; j++) v += top[q + j] * g[j + w] / sum; const u = Math.min(1, (n - i) * dt / 0.08); keys.push([t0 + i * dt, need[q] + (v - need[q]) * u * u * (3 - 2 * u)]); }
+  c['rf.pitch'] = [...c['rf.pitch'].filter(k => k[0] < t0 - 1e-6 || k[0] > t1 + 1e-6), ...keys];
 }
 
 // 由 Motion 取出某時刻的姿勢

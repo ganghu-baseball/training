@@ -141,8 +141,10 @@ function clearChest(W, S, rad) { return W.addScaledVector(S.F, chestPush(W, S, r
 // 整隻手臂都不穿進身體：手腕、前臂往前推，手肘往外推，再用同一套關節重新解一次
 function clearArm(A, side, S, fk) {
   const pad = S.pad || 0.050, mid = A.wrist.clone().lerp(A.elbow, 0.5), a = chestPush(A.wrist, S, pad), b = chestPush(mid, S, pad), c = chestPush(A.elbow, S, pad);
-  if (a + b + c < 0.0015) return A;
-  const W = A.wrist.clone().addScaledVector(S.F, Math.max(a, b * 0.9)), E = A.elbow.clone().addScaledVector(S.R, side * 1.5 * Math.max(c, b * 0.7)).addScaledVector(S.F, b * 0.8 + c * 0.4);
+  const sum = a + b + c; if (sum < 0.0015) return A;
+  // 剛碰到身體時從 0 開始推：手臂幾乎打直時，手肘只要突然偏 2 mm，整隻手臂就會轉一下
+  const k = 1 - 0.0015 / sum;
+  const W = A.wrist.clone().addScaledVector(S.F, k * Math.max(a, b * 0.9)), E = A.elbow.clone().addScaledVector(S.R, k * side * 1.5 * Math.max(c, b * 0.7)).addScaledVector(S.F, k * (b * 0.8 + c * 0.4));
   const g = armAnglesFromTarget(S, side, W, E.sub(A.sh).normalize()), B = solveArm({ ...g, pro: fk.pro, wf: fk.wf }, side, S);
   if (A.miss !== undefined) { B.hd = A.hd; B.n = A.n; setHand(B); B.miss = A.miss; } return B;
 }
@@ -193,14 +195,14 @@ function batArms(p, S, H) {
 }
 
 // 由目標位置反求手臂角度（用在雙手抱球、握水袋等姿勢）
-export function armAnglesFromTarget(S, side, target, pole) {
+export function armAnglesFromTarget(S, side, target, pole, soft = 0) {
   // 肩關節位置會跟著手臂角度（肩胛帶）移動：先用中立位置求一次，再代回去修正兩次
-  let ang = armAnglesFrom(S, side, target, pole, null);
+  let ang = armAnglesFrom(S, side, target, pole, null, soft);
   let sh = clavicle(ang, side, S).sh;
-  for (let i = 0; i < 7; i++) { ang = armAnglesFrom(S, side, target, pole, sh); sh = sh.clone().lerp(clavicle(ang, side, S).sh, 0.8); }
+  for (let i = 0; i < 7; i++) { ang = armAnglesFrom(S, side, target, pole, sh, soft); sh = sh.clone().lerp(clavicle(ang, side, S).sh, 0.8); }
   return ang;
 }
-function armAnglesFrom(S, side, target, pole, sh0) {
+function armAnglesFrom(S, side, target, pole, sh0, soft = 0) {
   const { F, U, R, P3, qC } = S;
   const Rs = R.clone().multiplyScalar(side);
   const sh = sh0 || S.Pc.clone().add(V(DIM.clav[0] + DIM.armOff[0], DIM.clav[1] + DIM.armOff[1], side * (DIM.clav[2] + DIM.armOff[2])).applyQuaternion(qC));
@@ -208,6 +210,7 @@ function armAnglesFrom(S, side, target, pole, sh0) {
   const toT = target.clone().sub(sh);
   let d = toT.length();
   const dn = toT.clone().normalize();
+  if (soft && d > L1 + L2 - soft) d = L1 + L2 - soft * Math.exp(-(d - (L1 + L2 - soft)) / soft);     // 快伸直時漸進，不會一下子鎖死
   d = Math.min(d, L1 + L2 - 1e-4);
   d = Math.max(d, Math.abs(L1 - L2) + 0.02);
   const aa = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
