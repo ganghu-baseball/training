@@ -43,7 +43,11 @@ export class Actor {
     else if (pose.head && pose.head.look) pose.head.look = [pose.head.look[0] + (m.props.lookFollow ? this.offset.x : 0), pose.head.look[1], pose.head.look[2] + this.offset.z];
     const ground = pose.ground;
     if (this.offset.x || this.offset.z) pose.ground = (x, z) => ground(x - this.offset.x, z - this.offset.z);
-    if (o.ground) pose.ground = o.ground;
+    if (o.ground) {
+      // 投手丘的動作搬到平地做：骨盆跟著降下來（兩腳底下高度差的平均），不然人會浮在半空
+      const drop = f => pose.ground(f.x, f.z) - o.ground(f.x, f.z);
+      pose.pel.y -= (drop(pose.rf) + drop(pose.lf)) / 2; pose.ground = o.ground;
+    }
     return solveSkeleton(pose);
   }
 
