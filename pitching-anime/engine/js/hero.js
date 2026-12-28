@@ -55,14 +55,13 @@ export async function loadHero(base = '../assets/human/') {
   return SRC;
 }
 
-// 四縫線握球：依這隻手的骨架，把每一節手指彎到剛好貼住球面（不穿進球、也不懸空）
-const BALL_R = 0.0365;
-function fitBallGrip({ meta, rest, pos }) {
-  const palm = rest.RightHand.r, hd = rest.RightHand.d;
-  const mcp = pos.RightHandIndex1.clone().lerp(pos.RightHandMiddle1, 0.5);
-  const c = mcp.clone().addScaledVector(hd, 0.020).addScaledVector(palm, 0.0465);
-  const dist = (a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, c.clone().sub(a).dot(ab) / ab.lengthSq())); return a.clone().addScaledVector(ab, t).distanceTo(c); };
-  // 給定各關節角度，算每一節到球心的距離與指尖位置
+// 四縫線握球：球心在手掌骨頭的座標、每一節手指的角度，都是用實際的皮膚表面算出來的（食指、中指、拇指的指腹貼住球，
+// 拇指在兩指的正對面，球和手掌之間留一點空隙；誤差 1 公釐以內）
+const BALL_AT = [-0.00259, -0.09267, 0.11461];
+const BALL_GRIP = { index: [-0.042, 0.473, 0.635, 0.100], middle: [0.095, 0.630, 0.597, -0.050], ring: [0.885, 0.664, 0.741, -0.100], pinky: [0.750, 1.050, 0.600, -0.180], thumb: [-0.299, 0.514, 0.407, 0.273] };
+function fitBallGrip(src) {
+  const { meta, pos } = src;
+  // 給定各關節角度，算每一節到目標的距離與指尖位置
   const chain0 = (names, axes, pre, dist) => {
     const offs = names.map((n, k) => (k < names.length - 1 ? pos[names[k + 1]] : VA(meta.tails[n])).clone().sub(pos[n]));
     return ang => {
@@ -71,7 +70,6 @@ function fitBallGrip({ meta, rest, pos }) {
       return { d, tip: p };
     };
   };
-  const chain = (n, a, p) => chain0(n, a, p, dist);
   // 在角度範圍裡找最好的組合（先粗後細）
   const search = (cost, lo, hi) => {
     let best = null, c0 = lo.map((v, i) => (v + hi[i]) / 2), span = lo.map((v, i) => (hi[i] - v) / 2);
@@ -86,40 +84,9 @@ function fitBallGrip({ meta, rest, pos }) {
     }
     return best;
   };
-  const G = GRIPS.ball;
-  // 食指、中指貼著球面包上去；無名指、小指盡量收起來靠在球的側面
-  for (const [f, spread, half, hi, want] of [['Index', 0.10, 0.0078, [1.3, 1.5, 1.1], null], ['Middle', -0.05, 0.0080, [1.3, 1.5, 1.1], null],
-    ['Ring', -0.10, 0.0074, [1.25, 1.5, 0.9], [0.7, 1.15, 0.7]], ['Pinky', -0.18, 0.0066, [1.3, 1.5, 0.9], [0.9, 1.25, 0.8]]]) {
-    const names = [1, 2, 3].map(k => 'RightHand' + f + k), axes = names.map(n => new THREE.Vector3().crossVectors(rest[n].d, palm).normalize());
-    const fk = chain(names, axes, Q().setFromAxisAngle(palm, -spread)), rho = BALL_R + half;
-    const best = search(ang => {
-      const { d } = fk(ang);
-      let v = 0;
-      for (let k = 0; k < 3; k++) v += (d[k] < rho ? 40 : want ? 0 : (k ? 1 : 0.15)) * 1e4 * (d[k] - rho) ** 2;      // 穿進球罰很重；食指、中指的第二、三節要貼住
-      if (want) v += 0.5 * ((ang[0] - want[0]) ** 2 + (ang[1] - want[1]) ** 2 + (ang[2] - want[2]) ** 2);
-      return v + 0.002 * (ang[0] ** 2 + ang[1] ** 2 + ang[2] ** 2);
-    }, [-0.35, -0.1, 0], hi);
-    G[f.toLowerCase()] = [best.ang[0] + REST_CURL[0], best.ang[1] + REST_CURL[1], best.ang[2] + REST_CURL[2], spread];
-  }
-  // 拇指：指腹扣在球的下面偏拇指側（食指、中指的對面）
-  const across = pos.RightHandPinky1.clone().sub(pos.RightHandIndex1).normalize();
-  const bend = across.clone().multiplyScalar(0.8).addScaledVector(palm, 0.45).normalize();
-  const names = [1, 2, 3].map(k => 'RightHandThumb' + k), axes = names.map(n => new THREE.Vector3().crossVectors(rest[n].d, bend).normalize());
-  const opAx = new THREE.Vector3().crossVectors(rest.RightHandThumb1.d, palm).normalize(), rho = BALL_R + 0.0092;
-  const target = c.clone().addScaledVector(palm.clone().multiplyScalar(0.62).addScaledVector(across, -0.72).addScaledVector(hd, -0.05).normalize(), rho);
-  let bt = null;
-  for (let op = 0; op <= 1.8; op += 0.1) {
-    const fk = chain(names, axes, Q().setFromAxisAngle(opAx, op));
-    const r = search(ang => {
-      const { d, tip } = fk(ang);
-      let v = 0; for (let k = 0; k < 3; k++) if (d[k] < rho) v += 40e4 * (d[k] - rho) ** 2;
-      return v + 1e4 * tip.distanceToSquared(target) + 0.002 * (ang[0] ** 2 + ang[1] ** 2 + ang[2] ** 2);
-    }, [-0.4, -0.3, -0.2], [1.0, 1.0, 1.1]);
-    if (!bt || r.v < bt.v) bt = { v: r.v, op, ang: r.ang };
-  }
-  G.thumb = [bt.op, bt.ang[0], bt.ang[1], bt.ang[2]];
-  SRC.ballLocal = c.clone().sub(pos.RightHand);
-  fitBatGrip(SRC, chain0, search);
+  Object.assign(GRIPS.ball, BALL_GRIP);
+  src.ballLocal = VA(BALL_AT);
+  fitBatGrip(src, chain0, search);
 }
 // 握棒：手指一節一節繞著握把（圓柱）捲起來，拇指從另一邊扣住食指、中指。握把的位置跟 rig.js 的 solveBat 一致
 function fitBatGrip({ meta, rest, pos }, chain0, search) {
@@ -340,13 +307,13 @@ export class Hero {
       brows: kitMaterial(U, { map: tex.brow, roughness: 0.8, transparent: true, depthWrite: false, color: '#1c1512' }, 'diffuseColor.a = clamp(pow(diffuseColor.a, 0.62) * 1.05, 0.0, 1.0);', 'brows'),
       lashes: kitMaterial(U, { map: tex.lash, roughness: 0.8, transparent: true, depthWrite: false, color: '#0e0b0a' }, 'diffuseColor.a *= 0.42;', 'lashes'),
       // 頭髮分兩層：實心的部分先畫（寫深度），邊緣的細髮再用半透明疊上去
-      hair: kitMaterial(U, { map: tex.hair, roughness: 0.46, alphaTest: 0.55, side: THREE.DoubleSide }, 'diffuseColor.rgb = diffuseColor.rgb * 1.7 + vec3(0.030, 0.026, 0.024);', 'hair'),
-      hairSoft: kitMaterial(U, { map: tex.hair, roughness: 0.46, transparent: true, depthWrite: false, side: THREE.DoubleSide }, 'diffuseColor.rgb = diffuseColor.rgb * 1.7 + vec3(0.030, 0.026, 0.024); if (diffuseColor.a > 0.55) discard;', 'hairSoft'),
+      hair: kitMaterial(U, { map: tex.hair, roughness: 0.46, alphaTest: 0.55, side: THREE.DoubleSide }, 'diffuseColor.rgb = diffuseColor.rgb * 1.7 + vec3(0.030, 0.026, 0.024);', 'hair', { late: 'reflectedLight.indirectSpecular *= 0.35; reflectedLight.directSpecular *= 0.5;' }),
+      hairSoft: kitMaterial(U, { map: tex.hair, roughness: 0.46, transparent: true, depthWrite: false, side: THREE.DoubleSide }, 'diffuseColor.rgb = diffuseColor.rgb * 1.7 + vec3(0.030, 0.026, 0.024); if (diffuseColor.a > 0.55) discard;', 'hairSoft', { late: 'reflectedLight.indirectSpecular *= 0.35; reflectedLight.directSpecular *= 0.5;' }),
       cap: kitMaterial(u({ cA: { value: col(pal.cap) }, cB: { value: col(pal.capDark) }, jt: { value: emblemTexture(pal.capDark) } }),
         { color: '#ffffff', roughness: 0.86, side: THREE.DoubleSide }, `
         { vec3 c = cA; float y = vKUv.y;
           if (y > 2.0 && y < 4.0 && !gl_FrontFacing) discard;              // 帽舌上下兩層只畫朝外的那面，邊緣很薄的地方才不會互相閃爍
-          if (y > 3.0) c = cB * 0.82;                                     // 帽舌底面、帽頂扣
+          if (y > 3.0 && y < 4.0) c = mix(cB, vec3(0.085, 0.092, 0.110), 0.75); else if (y > 3.0) c = cB * 0.82;                                     // 帽舌底面、帽頂扣
           else if (y > 2.0) { c = mix(cA, cB, 0.15); }                    // 帽舌
           else {
             float sx = abs(fract(vKUv.x * 6.0 + 0.5) - 0.5) / 6.0;         // 六片布的車縫線
@@ -355,7 +322,7 @@ export class Hero {
             vec2 e = vec2((vKUv.x - 0.5) / 0.075 + 0.5, (y - 0.20) / 0.27);
             if (e.x > 0.0 && e.x < 1.0 && e.y > 0.0 && e.y < 1.0) { vec4 k = texture2D(jt, e); c = mix(c, k.rgb, k.a); }
           }
-          diffuseColor.rgb = c; }`, 'cap', { late: 'if (vKUv.y > 3.0 && vKUv.y < 4.0) { reflectedLight.directDiffuse *= 0.0; reflectedLight.directSpecular *= 0.0; }', bump: `if (vKUv.y > 2.0 && vKUv.y < 3.0) { float qq = (vKUv.y - 2.0) * 7.0, w = fwidth(qq); h = -0.00035 * (1.0 - smoothstep(0.0, 0.16 + 1.5 * w, abs(fract(qq) - 0.5))) * (1.0 - smoothstep(0.05, 0.16, w)); }
+          diffuseColor.rgb = c; }`, 'cap', { late: 'if (vKUv.y > 3.0 && vKUv.y < 4.0) reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(0.46, 0.48, 0.42));', bump: `if (vKUv.y > 2.0 && vKUv.y < 3.0) { float qq = (vKUv.y - 2.0) * 7.0, w = fwidth(qq); h = -0.00035 * (1.0 - smoothstep(0.0, 0.16 + 1.5 * w, abs(fract(qq) - 0.5))) * (1.0 - smoothstep(0.05, 0.16, w)); }
             else if (vKUv.y <= 1.01) { float sx = abs(fract(vKUv.x * 6.0 + 0.5) - 0.5) / 6.0; h = -0.0008 * (1.0 - smoothstep(0.0, 0.004, sx)); vec2 e = vec2((vKUv.x - 0.5) / 0.075 + 0.5, (vKUv.y - 0.20) / 0.27) - 0.5; h += 0.0012 * smoothstep(0.42, 0.38, length(e)); }
             h += (texNoise(vB * 1500.0) - 0.5) * 0.00016;` }),
       helmet: kitMaterial(u({ cA: { value: col(pal.cap) }, cB: { value: col(pal.capDark) } }), { color: '#ffffff', roughness: 0.16, side: THREE.DoubleSide, clearcoat: 0.7, clearcoatRoughness: 0.08 }, `
