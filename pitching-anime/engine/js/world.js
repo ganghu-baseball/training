@@ -19,6 +19,8 @@ export function keepDepth(m, depth = false) {
   if (depth) { m.defines = { ...(m.defines || {}), DEPTH_ALPHA: '' }; m.blendSrc = THREE.ConstantAlphaFactor; m.blendDst = THREE.OneMinusConstantAlphaFactor; m.blendAlpha = m.opacity; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.ZeroFactor; }
   else { m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
 }
+// 軟體算圖時 if 不會真的跳過，迴圈才會：把「不在影子範圍內」的地方改用迴圈跳過，省下整段陰影取樣
+{ const k = 'shadowmap_pars_fragment', c = THREE.ShaderChunk[k], n = c.replace(/if\s*\(\s*frustumTest\s*\)\s*\{/, 'for ( int sk = int( frustumTest ); sk > 0; sk -- ) {'); if (n === c) console.error('shadow chunk changed'); THREE.ShaderChunk[k] = n; }
 // 清楚的地方直接照抄；失焦的地方只取「同樣在後面」的像素，人的邊緣不會糊掉
 function makeLens(renderer, W, H) {
   const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
