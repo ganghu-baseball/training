@@ -173,3 +173,16 @@ export function makeChair(h = 0.45) {
     for (const z of [0.21, -0.27]) { const f = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.03, 14), rub)); f.position.set(x, 0.012, z); g.add(f); } }
   rod([-0.195, h * 0.42, 0.193], [0.195, h * 0.42, 0.193], 0.009); rod([-0.195, h * 0.42, -0.235], [0.195, h * 0.42, -0.235], 0.009); return g;
 }
+
+// ───────── 腳下的紙巾＋地上的旋轉箭頭（原點在腳掌下方，turn 為轉動角度）─────────
+export function makeTissue(w = 0.27) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#cfe6f7'; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(70,120,170,0.30)';
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.beginPath(); g.arc(x * 16 + (y % 2 ? 8 : 0) + 4, y * 16 + 8, 2.2, 0, 7); g.fill(); } g.strokeStyle = 'rgba(60,110,165,0.75)'; g.lineWidth = 6; g.strokeRect(9, 9, 238, 238);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const geo = new THREE.PlaneGeometry(w, w, 24, 24); geo.rotateX(-Math.PI / 2); const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i) / w * 2, z = P.getZ(i) / w * 2, e = Math.max(0, Math.max(Math.abs(x), Math.abs(z)) - 0.55) / 0.45; P.setY(i, e * e * (0.010 + 0.006 * Math.sin(x * 7 + z * 4) + 0.004 * Math.sin(z * 11))); } geo.computeVertexNormals();
+  const grp = new THREE.Group(), paper = shadow(new THREE.Mesh(geo, softMat({ map: t, side: THREE.DoubleSide }, { rough: 0.95 }))); grp.add(paper); grp.userData.paper = paper; return grp;
+}
+export function makeTurnArrow(r = 0.27, from = 0.5, to = 2.5, color = '#f47a22') {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), grp = new THREE.Group(), ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.016, r + 0.016, 48, 1, from, to - from), m), h = new THREE.Shape(); h.moveTo(-0.045, 0); h.lineTo(0.045, 0); h.lineTo(0, 0.085); h.closePath();
+  const tip = new THREE.Mesh(new THREE.ShapeGeometry(h), m); tip.position.set(Math.cos(to) * r, Math.sin(to) * r, 0); tip.rotation.z = to; grp.add(ring, tip); const o = new THREE.Group(); o.add(grp); grp.rotation.x = Math.PI / 2; return o;      // 平放在地上：畫面的 (x, y) → 地面的 (x, z)
+}
