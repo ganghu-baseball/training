@@ -62,6 +62,8 @@ export function joint(actor, name) {
     case 'ankleR': return S.rLeg.ankle; case 'ankleL': return S.lLeg.ankle; case 'footR': return S.rLeg.ball; case 'footL': return S.lLeg.ball; case 'toeR': return S.rLeg.toe; case 'toeL': return S.lLeg.toe;
     case 'shR': return S.rArm.sh; case 'shL': return S.lArm.sh; case 'elbowR': return S.rArm.elbow; case 'elbowL': return S.lArm.elbow;
     case 'wristR': return S.rArm.wrist; case 'wristL': return S.lArm.wrist; case 'handR': return S.rArm.hand; case 'glove': { const g = actor.hero && actor.hero.gloveOn && actor.hero.glove; if (g && g.updateWorldMatrix) { g.updateWorldMatrix(true, false); return new THREE.Vector3(0.075, 0.015, 0).applyMatrix4(g.matrixWorld); } return S.lArm.hand.clone().addScaledVector(S.lArm.hd, 0.08); }
+    // 出手點：離手前跟著球，離手後停在出手的位置（不跟著球飛走）
+    case 'release': { const m = actor.motion, rel = m && m.props.release; return rel != null && actor.mt >= rel ? actor.releasePos(m) : actor.ball.position; }
     case 'ball': return actor.ball.position; case 'feet': return mid(S.rLeg.ball, S.lLeg.ball); case 'med': return actor.medball ? actor.medball.position : S.P3; case 'bag': return actor.waterbag ? actor.waterbag.position : S.P3;
   }
   throw new Error('joint ' + name);
