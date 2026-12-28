@@ -59,6 +59,9 @@ async function renderChunk(ctx, c) {
   const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
     '-c:v', 'libx264', '-preset', preset, '-crf', crf, '-pix_fmt', 'yuv420p', '-r', String(fps), '-g', '60', tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
   const closed = new Promise(res => ff.on('close', res));
+  ff.stdin.on('error', () => {});
+  // 這一段中途失敗時要關掉編碼程式，否則重算後主程式會一直等它、不會結束
+  try {
   for (let f = c.f0; f < c.f1; f++) {
     const t = from + f / fps;
     await ctx.page.evaluate(tt => window.renderAt(tt), t);
@@ -70,6 +73,7 @@ async function renderChunk(ctx, c) {
       console.log(`[chunk ${c.i}] frame ${f}/${nFrames}  overall ${(doneFrames / nFrames * 100).toFixed(1)}%  ${fpsNow.toFixed(2)} fps  eta ${((nFrames - doneFrames) / Math.max(fpsNow, 0.01) / 60).toFixed(0)} min`);
     }
   }
+  } catch (e) { ff.kill('SIGKILL'); await closed; throw e; }
   ff.stdin.end();
   const code = await closed;
   if (code !== 0) throw new Error('ffmpeg exit ' + code);
