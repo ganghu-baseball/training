@@ -160,6 +160,40 @@ function swingTwist(parentQ, restD, restR, dir, ref) {
 // ── 材質：共用「分區發光、整體染色、膠囊遮蔽（身體各部位互相擋光）」，各部位再加自己的顏色與花樣 ──
 // o.bump：GLSL，算出高度 h（公尺）；用螢幕微分轉成法線，做出皺褶、車縫線、皮革紋
 // o.skin：皮膚的柔光（光會透進皮膚，明暗交界偏紅）
+// 手臂的座標：at＝沿著前臂（0 手肘、1 手腕），ap1/an1＝手背方向，ap2/an2＝拇指方向
+const ARM_FRAME = `float aR = step(vB.x, 0.0); vec3 aE = mix(elL, elR, aR), aW = mix(wrL, wrR, aR); vec3 aX = aW - aE; float aL = length(aX); aX /= aL; vec3 aP = vB - aE; float at = dot(aP, aX) / aL; aP -= aX * at * aL;
+  vec3 a1 = normalize(vec3(0.0, 1.0, 0.0) - aX * aX.y); vec3 a2 = cross(aX, a1); a2 *= sign(a2.z); float ap1 = dot(aP, a1), ap2 = dot(aP, a2), an1 = dot(vBN, a1), an2 = dot(vBN, a2); float armW = aR > 0.5 ? vArm.y : vArm.z;`;
+const ARM_GLSL = `
+  float gs(float x, float s) { return exp(-x * x / (s * s)); }
+  float bnd(float t, float a, float b, float f) { return smoothstep(a - f, a + f, t) * (1.0 - smoothstep(b - f, b + f, t)); }
+  // 淺層靜脈：手背側兩條、掌側一條，走勢彎彎的
+  float veins(float t, float p2, float n1) {
+    float d = smoothstep(0.15, 0.55, n1), v = smoothstep(-0.10, -0.50, n1);
+    float a = gs(p2 - (0.013 + 0.006 * sin(t * 7.0) + 0.0025 * sin(t * 19.0 + 1.0)), 0.0017) * bnd(t, 0.18, 1.12, 0.10);
+    float b = gs(p2 - (-0.012 + 0.005 * sin(t * 6.0 + 2.0) + 0.0025 * sin(t * 17.0)), 0.0016) * bnd(t, 0.45, 1.16, 0.10);
+    float c = gs(p2 - (mix(0.013, -0.012, clamp((t - 0.62) / 0.26, 0.0, 1.0)) + 0.002 * sin(t * 25.0)), 0.0015) * bnd(t, 0.63, 0.87, 0.03);
+    float e = gs(p2 - (0.004 + 0.012 * (0.5 - t) + 0.004 * sin(t * 9.0 + 0.6)), 0.0018) * bnd(t, -0.10, 0.62, 0.08);
+    return max(max(a, b), c * 0.8) * d + e * v; }
+  float armRelief(float t, float p1, float p2, float n1, float n2, float L) {
+    float dors = smoothstep(0.10, 0.55, n1), palm = smoothstep(-0.30, -0.75, n1), h = 0.0;
+    h += 0.00055 * veins(t, p2, n1);
+    h += palm * bnd(t, 0.74, 1.0, 0.06) * (0.0011 * gs(p2 - 0.0015, 0.0024) + 0.0009 * gs(p2 - 0.0105, 0.0026));                    // 手腕掌側的兩條肌腱
+    h -= 0.0010 * bnd(t, 0.02, 0.86, 0.10) * smoothstep(0.1, 0.6, -n2) * gs(n1 - 0.15, 0.22);                                      // 尺骨邊緣的溝
+    h -= 0.0012 * bnd(t, 0.02, 0.60, 0.12) * dors * gs(p2 - mix(0.024, 0.008, clamp(t / 0.6, 0.0, 1.0)), 0.0060);                    // 肱橈肌與伸肌之間
+    h -= 0.0009 * bnd(t, 0.05, 0.55, 0.12) * palm * gs(p2 - mix(0.012, 0.004, clamp(t / 0.55, 0.0, 1.0)), 0.0060);                   // 屈肌與肱橈肌之間
+    float k = clamp((t - 1.02) / 0.30, 0.0, 1.0);                                                                                   // 手背：四條伸指肌腱往指節散開
+    float f = 0.0; for (int i = 0; i < 4; i++) { float q = 1.5 - float(i); f = max(f, gs(p2 - (0.002 + q * mix(0.0035, 0.0195, k)), 0.0022)); }
+    h += 0.00085 * f * dors * bnd(t, 1.08, 1.32, 0.05);
+    h += 0.00022 * sin(t * L * 1500.0 + 3.0 * sin(p2 * 160.0)) * dors * bnd(t, -0.03, 0.035, 0.02);                                // 手肘的皺皮
+    return h; }
+  vec3 armTint(float t, float p1, float p2, float n1, float n2, float L) {
+    float dors = smoothstep(0.10, 0.55, n1); vec3 c = vec3(1.0);
+    c = mix(c, vec3(0.93, 0.975, 1.0), 0.75 * veins(t, p2, n1));
+    c = mix(c, vec3(1.03, 0.90, 0.86), 0.60 * dors * bnd(t, -0.05, 0.05, 0.05));
+    c = mix(c, vec3(1.03, 0.91, 0.88), 0.55 * dors * bnd(t, 1.29, 1.40, 0.03));
+    c = mix(c, vec3(1.04, 0.93, 0.90), 0.50 * smoothstep(-0.30, -0.75, n1) * smoothstep(1.02, 1.12, t));
+    return c; }
+`;
 function kitMaterial(U, params, frag = '', key = '', o = {}) {
   const m = new (o.physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ metalness: 0, ...params });
   m.onBeforeCompile = sh => {
@@ -177,10 +211,10 @@ function kitMaterial(U, params, frag = '', key = '', o = {}) {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n ${o.bump ? `{ float h = 0.0; ${o.bump} normal = bumpN(normal, h, -vViewPosition, faceDirection); }` : ''}`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += uHLc * hlK * (0.05 + 1.15 * pow(fr, 2.6)); }')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          { vec3 wn = inverseTransformDirection(normal, viewMatrix); float oc = capsuleOcc(vWP, wn) * gAO; reflectedLight.indirectDiffuse *= oc; reflectedLight.indirectSpecular *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); ${o.skin ? 'reflectedLight.indirectDiffuse *= vec3(1.42, 1.14, 0.96); reflectedLight.indirectSpecular *= 0.50;' : ''} }`);      // 皮膚：陰影裡也要有血色，不要灰灰的
+          { vec3 wn = inverseTransformDirection(normal, viewMatrix); float oc = capsuleOcc(vWP, wn) * gAO; reflectedLight.indirectDiffuse *= oc; reflectedLight.indirectSpecular *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); ${o.late || ''} ${o.skin ? 'reflectedLight.indirectDiffuse *= vec3(1.42, 1.14, 0.96); reflectedLight.indirectSpecular *= 0.50; { float uj = smoothstep(1.500, 1.515, vB.y) * (1.0 - smoothstep(1.562, 1.580, vB.y)) * smoothstep(0.015, 0.040, vB.z) * smoothstep(0.15, -0.20, vBN.y) * (1.0 - smoothstep(0.085, 0.10, abs(vB.x))); reflectedLight.directDiffuse *= 1.0 - 0.92 * uj; reflectedLight.directSpecular *= 1.0 - uj; reflectedLight.indirectSpecular *= (1.0 - uj) * smoothstep(-0.02, 0.14, dot(normalize(geometryNormal), normalize(vViewPosition))); reflectedLight.directSpecular *= smoothstep(-0.02, 0.10, dot(normalize(geometryNormal), normalize(vViewPosition))); }' : ''} }`);      // 皮膚：陰影裡也要有血色，不要灰灰的
     if (o.skin) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      `{ float nl0 = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.34, 0.14, 0.09); vec3 wr = clamp((nl0 + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0); reflectedLight.directDiffuse += mix(irradiance, wr * directLight.color, 0.75) * BRDF_Lambert( material.diffuseColor ); }`));
+      `{ float nl0 = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.22, 0.13, 0.10); vec3 wr = clamp((nl0 + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0); reflectedLight.directDiffuse += mix(irradiance, wr * directLight.color, 0.75) * BRDF_Lambert( material.diffuseColor ); }`));
   };
   m.customProgramCacheKey = () => 'kit:' + key;
   return m;
@@ -211,8 +245,8 @@ function emblemTexture(edge) {
 // 表情 = 幾個臉部單元的組合
 const FACE_W = {
   calm: { smile: 0.30 },
-  focus: { browDown: 0.50, slit: 0.20, compress: 0.40 },
-  grit: { browDown: 0.90, slit: 0.50, compress: 0.50, retract: 0.40 },
+  focus: { browDown: 0.50, slit: 0.20, compress: 0.12 },
+  grit: { browDown: 0.90, slit: 0.50, compress: 0.22, retract: 0.45 },
   shout: { browDown: 0.50, open: 0.35, retract: 0.30 },
   smile: { smile: 0.85, slit: 0.30, browUp: 0.15 },
   closed: { blink: 1, smile: 0.25 },
@@ -251,11 +285,18 @@ export class Hero {
     const su = { sR: { value: c4(sl.r) }, sL: { value: c4(sl.l) }, bG: { value: c4(bg) }, wrR: { value: pos.RightHand }, wrL: { value: pos.LeftHand }, elR: { value: pos.RightForeArm }, elL: { value: pos.LeftForeArm } };
     const M = this.mats = {
       skin: kitMaterial(u(su), { map: tex.skin, roughness: 0.52, color: away ? '#ece4df' : '#ffffff', ior: 1.42 }, `
+        { float ax = abs(vB.x), n = texNoise(vB * vec3(1500.0, 420.0, 1500.0)), st = smoothstep(1.574, 1.612, vB.y) * (1.0 - smoothstep(0.026, 0.044, vB.z));      // 髮際線：後頸與鬢角慢慢變短的短髮，不會像貼上去的
+          st = max(st, smoothstep(1.636, 1.668, vB.y) * smoothstep(0.066, 0.072, vB.z) * (1.0 - smoothstep(0.080, 0.096, vB.z)) * smoothstep(0.070, 0.076, ax));
+          st *= 1.0 - smoothstep(0.10, 0.11, ax); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.034, 0.030), clamp(st * 1.25 - 0.45 * n * (1.0 - st), 0.0, 0.88)); }
         { float R = step(vB.x, 0.0); vec3 E = mix(elL, elR, R), Wr = mix(wrL, wrR, R); vec3 ax = Wr - E; float t = dot(vB - E, ax) / dot(ax, ax); float arm = R > 0.5 ? vArm.y : vArm.z; vec4 sc = mix(sL, sR, R);
           float inS = sc.a * step(0.5, arm) * step(t, 0.93);
           if (inS > 0.5) { diffuseColor.rgb = sc.rgb * (0.94 + 0.06 * sin(t * 900.0)); gRough = 0.78; if (t > 0.905) diffuseColor.rgb *= 0.8; }
-          if (bG.a > 0.5 && arm > 0.5 && t > 0.90) { vec3 nv = vec3(0.030, 0.045, 0.095); float palm = smoothstep(-0.10, -0.35, vBN.y); float kn = band(t, 1.24, 1.36) * (1.0 - palm); vec3 gc = mix(bG.rgb, vec3(0.50, 0.50, 0.50), palm); gc = mix(gc, nv, kn); gc = mix(nv, gc, clamp((t - 1.015) / max(fwidth(t), 1e-5) + 0.5, 0.0, 1.0)); diffuseColor.rgb = gc * (0.94 + 0.10 * texNoise(vB * 420.0)); gRough = t < 1.015 ? 0.85 : 0.58; } }`, 'skin', { skin: true, pre: 'uniform vec4 sR; uniform vec4 sL; uniform vec4 bG; uniform vec3 wrR; uniform vec3 wrL; uniform vec3 elR; uniform vec3 elL;\n',
-        bump: 'h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;' }),
+          if (bG.a > 0.5 && arm > 0.5 && t > 0.90) { vec3 nv = vec3(0.030, 0.045, 0.095); float palm = smoothstep(-0.10, -0.35, vBN.y); float kn = band(t, 1.24, 1.36) * (1.0 - palm); vec3 gc = mix(bG.rgb, vec3(0.50, 0.50, 0.50), palm); gc = mix(gc, nv, kn); gc = mix(nv, gc, clamp((t - 1.015) / max(fwidth(t), 1e-5) + 0.5, 0.0, 1.0)); diffuseColor.rgb = gc * (0.94 + 0.10 * texNoise(vB * 420.0)); gRough = t < 1.015 ? 0.85 : 0.58; }
+          else if (inS < 0.5) { ${ARM_FRAME} diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * armTint(at, ap1, ap2, an1, an2, aL), armW); } }`, 'skin', { skin: true, pre: ARM_GLSL + 'uniform vec4 sR; uniform vec4 sL; uniform vec4 bG; uniform vec3 wrR; uniform vec3 wrL; uniform vec3 elR; uniform vec3 elL;\n',
+        bump: `h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;
+          { ${ARM_FRAME} if (armW > 0.02) { h += armW * armRelief(at, ap1, ap2, an1, an2, aL); } }
+          { float sq = (length(dFdx(vB)) + length(dFdy(vB))) / max(length(dFdx(vViewPosition)) + length(dFdy(vViewPosition)), 1e-7); h *= clamp(2.2 - sq, 0.0, 1.0); }      // 皮膚被擠在一起的地方（脖子轉、關節彎），紋路不能跟著擠成一團
+         ` }),
       // 球衣：前襟、鈕釦、滾邊、胸前與背後的號碼
       shirt: kitMaterial(u({ cA: { value: col(pal.shirt) }, cB: { value: col(pal.trim) }, cC: { value: col(pal.trim2) }, jt: { value: numberTexture(num, pal.text, pal.trim2) } }),
         { color: '#ffffff', roughness: 0.82, side: THREE.DoubleSide }, `
@@ -304,6 +345,7 @@ export class Hero {
       cap: kitMaterial(u({ cA: { value: col(pal.cap) }, cB: { value: col(pal.capDark) }, jt: { value: emblemTexture(pal.capDark) } }),
         { color: '#ffffff', roughness: 0.86, side: THREE.DoubleSide }, `
         { vec3 c = cA; float y = vKUv.y;
+          if (y > 2.0 && y < 4.0 && !gl_FrontFacing) discard;              // 帽舌上下兩層只畫朝外的那面，邊緣很薄的地方才不會互相閃爍
           if (y > 3.0) c = cB * 0.82;                                     // 帽舌底面、帽頂扣
           else if (y > 2.0) { c = mix(cA, cB, 0.15); }                    // 帽舌
           else {
@@ -313,7 +355,7 @@ export class Hero {
             vec2 e = vec2((vKUv.x - 0.5) / 0.075 + 0.5, (y - 0.20) / 0.27);
             if (e.x > 0.0 && e.x < 1.0 && e.y > 0.0 && e.y < 1.0) { vec4 k = texture2D(jt, e); c = mix(c, k.rgb, k.a); }
           }
-          diffuseColor.rgb = c; }`, 'cap', { bump: `if (vKUv.y > 2.0 && vKUv.y < 3.0) { float q = fract((vKUv.y - 2.0) * 7.0); h = -0.0004 * (1.0 - smoothstep(0.0, 0.10, abs(q - 0.5))); }
+          diffuseColor.rgb = c; }`, 'cap', { late: 'if (vKUv.y > 3.0 && vKUv.y < 4.0) { reflectedLight.directDiffuse *= 0.0; reflectedLight.directSpecular *= 0.0; }', bump: `if (vKUv.y > 2.0 && vKUv.y < 3.0) { float qq = (vKUv.y - 2.0) * 7.0, w = fwidth(qq); h = -0.00035 * (1.0 - smoothstep(0.0, 0.16 + 1.5 * w, abs(fract(qq) - 0.5))) * (1.0 - smoothstep(0.05, 0.16, w)); }
             else if (vKUv.y <= 1.01) { float sx = abs(fract(vKUv.x * 6.0 + 0.5) - 0.5) / 6.0; h = -0.0008 * (1.0 - smoothstep(0.0, 0.004, sx)); vec2 e = vec2((vKUv.x - 0.5) / 0.075 + 0.5, (vKUv.y - 0.20) / 0.27) - 0.5; h += 0.0012 * smoothstep(0.42, 0.38, length(e)); }
             h += (texNoise(vB * 1500.0) - 0.5) * 0.00016;` }),
       helmet: kitMaterial(u({ cA: { value: col(pal.cap) }, cB: { value: col(pal.capDark) } }), { color: '#ffffff', roughness: 0.16, side: THREE.DoubleSide, clearcoat: 0.7, clearcoatRoughness: 0.08 }, `

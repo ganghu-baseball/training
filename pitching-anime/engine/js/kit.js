@@ -397,3 +397,14 @@ export function html(o) {
     update(lt) { const a = vis(this, lt), s = easeOut(clamp((lt - this._at) / 0.4, 0, 1)); this.el.style.opacity = a; if (o.rise !== false) this.el.style.transform = `translateY(${(1 - s) * 24}px)`; } };
 }
 export { win, div, svgEl, vis, proj };
+
+// 從上面看的兩條線：骨盆（橘）和肩膀（藍），加上兩者的夾角
+export const sepLines = (at, to, a = 0, view, label = true) => ({ at, to, a, view,
+  build(el, ctx, info, st) { const mk = c => svgEl('line', { stroke: c, 'stroke-width': 14, 'stroke-linecap': 'round', opacity: 0 }, st.svg); this.bg1 = mk('#fff'); this.bg2 = mk('#fff'); this.bg1.setAttribute('stroke-width', 24); this.bg2.setAttribute('stroke-width', 24); this.lp = mk('#f47a22'); this.ls = mk('#2f7fd6'); this.el = div('tag navy', '', el, 'opacity:0'); },
+  update(lt, ctx, info, st) { const A = st.live[this.a], o = vis(this, lt); if (!A) return; const S = A.S, ext = (p, q, k) => [p.clone().lerp(q, -k), q.clone().lerp(p, -k)];
+    const set = (ls, a, b) => { const pa = proj(ctx, st, a, this.view), pb = proj(ctx, st, b, this.view); for (const l of ls) { l.setAttribute('x1', pa.x); l.setAttribute('y1', pa.y); l.setAttribute('x2', pb.x); l.setAttribute('y2', pb.y); l.setAttribute('opacity', o); } };
+    set([this.bg1, this.lp], ...ext(S.rLeg.hip, S.lLeg.hip, 1.3)); set([this.bg2, this.ls], ...ext(S.rArm.sh, S.lArm.sh, 0.55));
+    const yaw = v => Math.atan2(-v.z, v.x), d = THREE.MathUtils.radToDeg(yaw(S.pF) - yaw(S.F)), c = proj(ctx, st, S.P3, this.view);
+    this.el.style.opacity = label ? o : 0; this.el.style.left = c.x + (this.dx ?? 250) + 'px'; this.el.style.top = c.y + (this.dy ?? -150) + 'px'; this.el.innerHTML = d < 12 && S.F.x > 0.5 ? '肩膀跟著轉過來' : `肩髖分離 <span class="num" style="font-size:42px">${Math.round(Math.max(0, d))}°</span>`; } });
+// 鏡頭切到本壘後面的捕手手套：看球打進口袋、手套夾住（自動捕手會在球到的時候接住）
+export const mittCam = (at, o = {}) => ({ at, dur: 0, abs: true, pos: [17.95, 0.80, 0.55], look: [19.36, 0.47, -0.13], fov: 21, f: 5, fd: 1.6, to: { pos: [18.10, 0.72, 0.40] }, ...o });

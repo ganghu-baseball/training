@@ -96,6 +96,11 @@ for m, mw in mus.items():
         apply(f'macrodetails/proportions/male-young-{m}-{w}-uncommonproportions', k * pun)
 for name, w in DETAIL.items():
     for s in ('l', 'r'): apply(name.format(s=s), w)
+# 臉：嘴唇薄一點、嘴巴窄一點、臉頰收、顴骨與下巴線條清楚、眼睛張開一點（運動員的臉，不是娃娃臉）
+FACE = {'mouth/mouth-scale-horiz-decr': 0.45, 'mouth/mouth-upperlip-volume-decr': 0.75, 'mouth/mouth-lowerlip-volume-decr': 0.75, 'mouth/mouth-upperlip-height-decr': 0.50, 'mouth/mouth-lowerlip-height-decr': 0.55,
+        'cheek/{s}-cheek-volume-decr': 0.45, 'cheek/{s}-cheek-bones-incr': 0.30, 'head/head-fat-decr': 0.35, 'chin/chin-prominent-incr': 0.20, 'chin/chin-bones-incr': 0.25, 'eyes/{s}-eye-height2-incr': 0.35, 'eyes/{s}-eye-scale-incr': 0.20}
+for _n, _w in FACE.items():
+    for _s in (('l', 'r') if '{s}' in _n else ('',)): apply(_n.format(s=_s), _w)
 for _n, _w in (('neck/neck-scale-horiz-incr', 0.45), ('neck/neck-scale-depth-incr', 0.30)):
     if os.path.exists(f'{MP}/targets/{_n}.target.gz'): apply(_n, _w)
 # 頭身比：原本接近八頭身、頭偏小，放大一點點（以頸根為中心，往上漸漸放大）
@@ -613,7 +618,7 @@ def skull_r(d, cone=0.975):
 RIM_SIDE = EAR_TOP + 4.0
 def cap_rim(a):                       # 帽緣的仰角：前面在額頭中間，兩側剛好在耳朵上面，後面壓低到後腦
     c = np.cos(a)
-    return np.radians(RIM_SIDE + (8.5 * c if c > 0 else 7.0 * c))
+    return np.radians(RIM_SIDE + (12.5 * c if c > 0 else 7.0 * c))
 adir = lambda a, e: np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
 ROWS, COLS = 22, 72
 AZ = [-np.pi + 2 * np.pi * j / COLS for j in range(COLS + 1)]              # 接縫放在後面
@@ -647,7 +652,7 @@ for layer in (0, 1):
         for k in range(BC + 1):
             t = k / BC; q = inner + fw * ln * t
             q[1] -= (0.17 * t + 0.05 * t * t) * ln / 0.80 + 0.05 * s_ * s_ * t
-            if layer: q[1] -= 0.042 * (1 - t ** 5) * (1 - abs(s_) ** 5)
+            if layer: q[1] -= 0.045 * (1 - t ** 9) * (1 - abs(s_) ** 9)
             cp.append(q); cuv.append((0.5 + 0.5 * s_, 2 + layer + 0.999 * t))
     for i in range(BR):
         for k in range(BC):
