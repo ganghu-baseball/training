@@ -41,8 +41,11 @@ export function solveSkeleton(p) {
   S.pF = V(1, 0, 0).applyQuaternion(qP); S.pR = V(0, 0, 1).applyQuaternion(qP); S.pU = V(0, 1, 0).applyQuaternion(qP);
 
   // ── 手臂（胸廓座標系內的角度）──
-  S.rArm = solveArm(p.ra, +1, S);
-  S.lArm = solveArm(p.la, -1, S);
+  if (p.bat) solveBat(p, S);
+  else {
+    S.rArm = p.rIK && p.rIK.w > 0 ? solveArmIK(p.ra, p.rIK, +1, S) : solveArm(p.ra, +1, S);
+    S.lArm = p.lIK && p.lIK.w > 0 ? solveArmIK(p.la, p.lIK, -1, S) : solveArm(p.la, -1, S);
+  }
 
   // ── 雙腳 ──
   const hipR = P0.clone().add(V(0, 0, DIM.hipHalf).applyQuaternion(qP));
@@ -68,8 +71,8 @@ export function solveSkeleton(p) {
     const lim = ((p.head && p.head.lim) || 85) * DEG;
     rel = Math.max(-lim, Math.min(lim, rel));
     yaw = chestYaw + rel + ((p.head && p.head.yawOff) || 0) * DEG;
-    const pitch = Math.max(-35 * DEG, Math.min(30 * DEG, Math.asin(d.y) + ((p.head && p.head.pitchOff) || 0) * DEG));
-    const tilt = (U.z * Math.cos(yaw) + U.x * Math.sin(yaw)) * 0.45; // 跟著軀幹側傾一部分
+    const pitch = Math.max(((p.head && p.head.pitchMin) || -35) * DEG, Math.min(30 * DEG, Math.asin(d.y) + ((p.head && p.head.pitchOff) || 0) * DEG));
+    const tilt = (U.z * Math.cos(yaw) + U.x * Math.sin(yaw)) * ((p.head && p.head.tiltK) ?? 0.45); // 跟著軀幹側傾一部分
     qH = quatYZX(tilt, yaw, pitch);
   }
   S.qH = qH;
@@ -121,6 +124,46 @@ function solveArm(a, side, S) {
   const hand = wrist.clone().add(hd.clone().multiplyScalar(0.075)).add(n2.clone().multiplyScalar(0.012));
   const ball = wrist.clone().add(hd.clone().multiplyScalar(0.105)).add(n2.clone().multiplyScalar(0.040));
   return { sh, elbow, wrist, hand, ball, h, f, hd, n: n2, nf: n, p, front, clavQ: cl.q, clavHead: cl.head, side };
+}
+
+// 手要到指定的地方、朝指定的方向（接球、傳球前的換球、握棒）。
+// ik：{ p: 掌心那一點（球或手套口袋）的位置, hd: 手指方向, n: 掌心方向, pole: 手肘往哪邊（胸口座標）, off: [沿手指, 沿掌心, 側邊] 從手腕到那一點, w: 比重 }
+// w < 1 時跟關節角度（FK）的姿勢混合：接球用 IK、甩臂用 FK，中間連續過渡
+const near = (a, b) => { while (a - b > 180) a -= 360; while (a - b < -180) a += 360; return a; };
+export function solveArmIK(fk, ik, side, S) {
+  const hd = V(...ik.hd).normalize(), n = V(...ik.n); n.addScaledVector(hd, -n.dot(hd)).normalize();
+  const o = ik.off, W = V(...ik.p).addScaledVector(hd, -o[0]).addScaledVector(n, -o[1]).addScaledVector(hd.clone().cross(n), -o[2]);
+  const pole = S.F.clone().multiplyScalar(ik.pole[0]).addScaledVector(S.U, ik.pole[1]).addScaledVector(S.R, ik.pole[2]).normalize();
+  const a = armAnglesFromTarget(S, side, W, pole), w = Math.min(1, ik.w ?? 1), b = {};
+  for (const k of ['abd', 'hz', 'er', 'ef']) b[k] = w >= 1 ? a[k] : fk[k] + (near(a[k], fk[k]) - fk[k]) * w;
+  const A = solveArm({ ...b, pro: fk.pro, wf: fk.wf }, side, S);
+  if (w < 1) { A.hd = A.hd.clone().lerp(hd, w).normalize(); const m = A.n.clone().lerp(n, w); m.addScaledVector(A.hd, -m.dot(A.hd)).normalize(); A.n = m; } else { A.hd = hd; A.n = n; }
+  setHand(A); A.miss = A.wrist.distanceTo(W) * w; return A;
+}
+// 手掌方向定了以後，前臂的扭轉跟著掌心走
+function setHand(A) {
+  const nf = A.n.clone().addScaledVector(A.f, -A.n.dot(A.f)); if (nf.lengthSq() > 1e-4) A.nf = nf.normalize();
+  A.hand = A.wrist.clone().addScaledVector(A.hd, 0.075).addScaledVector(A.n, 0.012); A.ball = A.wrist.clone().addScaledVector(A.hd, 0.105).addScaledVector(A.n, 0.040);
+}
+// 雙手握棒。bat：{ h: 雙手中間的位置, d: 棒頭方向, rp/lp: 兩邊手肘往哪邊（胸口座標）, low: 'l' 左手在下（右打）, wr/wl: 手還握著棒子的比重（收棒時上面的手可以放開） }
+export const BAT_GRIP = { low: 0.058, high: 0.150, mid: 0.104, r: 0.0135 };
+function solveBat(p, S) {
+  const b = p.bat, d = V(...b.d).normalize(), H = V(...b.h); S.bat = { d, h: H, knob: H.clone().addScaledVector(d, -BAT_GRIP.mid) };
+  for (const [side, key] of [[1, 'r'], [-1, 'l']]) {
+    const at = (b.low === key ? BAT_GRIP.low : BAT_GRIP.high), C = S.bat.knob.clone().addScaledVector(d, at), fk = side > 0 ? p.ra : p.la, w = b['w' + key] ?? 1;
+    const pole = b[key + 'p'], pw = S.F.clone().multiplyScalar(pole[0]).addScaledVector(S.U, pole[1]).addScaledVector(S.R, pole[2]).normalize();
+    // 手指方向：盡量順著前臂、又要跟棒子垂直（棒子斜斜地橫過手指，所以留 22 度的斜角）
+    let hd = C.clone().sub(S.P3).normalize(), n, W, ang, A;
+    for (let i = 0; i < 5; i++) {
+      hd.addScaledVector(d, -hd.dot(d)).normalize(); n = side > 0 ? d.clone().cross(hd) : hd.clone().cross(d);
+      const h2 = hd.clone().multiplyScalar(Math.cos(0.38)).addScaledVector(d, Math.sin(0.38));       // 斜角
+      W = C.clone().addScaledVector(h2, -0.088).addScaledVector(n, -0.026);
+      ang = armAnglesFromTarget(S, side, W, pw); A = solveArm({ ...ang, pro: 0, wf: 0 }, side, S); A._h2 = h2; hd = hd.lerp(A.f, 0.7).normalize();
+    }
+    if (w < 1) { const q = {}; for (const k of ['abd', 'hz', 'er', 'ef']) q[k] = fk[k] + (near(ang[k], fk[k]) - fk[k]) * w; const B = solveArm({ ...q, pro: fk.pro, wf: fk.wf }, side, S); B.hd = B.hd.clone().lerp(A._h2, w).normalize(); const m = B.n.clone().lerp(n, w); m.addScaledVector(B.hd, -m.dot(B.hd)).normalize(); B.n = m; A = B; }
+    else { A.hd = A._h2; A.n = n.clone().addScaledVector(A.hd, -n.dot(A.hd)).normalize(); }
+    setHand(A); A.miss = w >= 1 ? A.wrist.distanceTo(W) : 0; S[key + 'Arm'] = A;
+  }
 }
 
 // 由目標位置反求手臂角度（用在雙手抱球、握水袋等姿勢）

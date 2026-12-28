@@ -145,6 +145,24 @@ export function makeMitt(pal) {
   return g;
 }
 
+// 球棒：長 0.864 公尺（34 吋）、棒頭直徑 6.5 公分、握把 2.5 公分；局部座標 +Y 朝棒頭、原點在握把尾端
+export function makeBat() {
+  const prof = [[0, 0], [0.0225, 0.001], [0.0255, 0.006], [0.0250, 0.012], [0.0170, 0.018], [0.0135, 0.026], [0.0124, 0.05], [0.0122, 0.16], [0.0126, 0.26], [0.0142, 0.36], [0.0180, 0.45], [0.0235, 0.53], [0.0285, 0.60], [0.0315, 0.67], [0.0326, 0.74], [0.0326, 0.82], [0.0315, 0.848], [0.0280, 0.858], [0.0220, 0.8605], [0.0190, 0.856], [0, 0.852]];
+  const c = new THREE.SplineCurve(prof.map(p => new THREE.Vector2(...p))), g = new THREE.LatheGeometry(c.getPoints(120), 36);
+  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.18 });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, clothUniforms());
+    sh.vertexShader = 'varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;');
+    sh.fragmentShader = 'varying vec3 vLo;\n' + clothFrag + sh.fragmentShader
+      // 楓木：沿著棒身的木紋；握把 5–40 公分塗了松焦油，顏色深、不反光；靠近尾端與棒頭保留原木色
+      .replace('#include <color_fragment>', `#include <color_fragment>\n float a0 = atan(vLo.x, vLo.z); float gr = texNoise(vec3(a0 * 3.0, vLo.y * 3.0, 1.0)) * 0.6 + texNoise(vec3(a0 * 14.0, vLo.y * 9.0, 4.0)) * 0.4; float fine = texNoise(vec3(a0 * 60.0, vLo.y * 26.0, 9.0));
+        vec3 wood = mix(vec3(0.60, 0.36, 0.17), vec3(0.42, 0.22, 0.09), gr) * (0.88 + 0.24 * fine); float tar = smoothstep(0.045, 0.06, vLo.y) * (1.0 - smoothstep(0.30 + 0.05 * gr, 0.42, vLo.y)); wood = mix(wood, vec3(0.055, 0.036, 0.024), tar * (0.70 + 0.25 * fine)); diffuseColor.rgb = wood;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(0.30, 0.85, tar);')
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n');
+  };
+  m.customProgramCacheKey = () => 'bat'; const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; return o;
+}
+
 let BALL_TEX = null;
 export function makeBaseball(pal = { line: '#2b1c16' }, scale = 1) {
   if (!BALL_TEX) {

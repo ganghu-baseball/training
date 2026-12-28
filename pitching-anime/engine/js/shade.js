@@ -78,7 +78,7 @@ vec4 shirtFold(vec3 p, vec3 n) {
   a = 0.0060 * min(f, 1.2) * torso * smoothstep(1.27, 1.10, p.y); r = ridge(p.y * 118.0 + nz * 5.0 + th * 1.4); h += a * r; v += (1.0 - r) * a;
   // 抬手：從腋下往胸口、背後放射的拉褶
   float s = p.x > 0.0 ? uSh.y : uSh.x; vec2 d = vec2(abs(p.x) - 0.185, p.y - 1.315); float l = length(d);
-  a = 0.0062 * s * exp(-l * l / 0.020) * (0.4 + 0.8 * nz2); r = ridge(atan(d.y, -d.x) * 8.5 + nz * 2.5); h += a * r; v += (1.0 - r) * a;
+  a = 0.0050 * s * exp(-l * l / 0.020) * (0.4 + 0.8 * nz2) * smoothstep(0.045, 0.10, l); r = ridge(atan(d.y, -d.x) * 8.5 + nz * 2.5); h += a * r; v += (1.0 - r) * a;
   // 袖子：鬆鬆的管子，幾道往下的褶
   float sl = smoothstep(0.20, 0.26, abs(p.x)); a = 0.0022 * sl; r = ridge((p.y + abs(p.x) * 0.7) * 85.0 + nz * 6.0); h += a * r; v += (1.0 - r) * a;
   return vec4(h, clamp(v / 0.0055, 0.0, 1.0), 0.0, 0.0);
