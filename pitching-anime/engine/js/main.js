@@ -365,6 +365,7 @@ window.renderAt = (t) => {
       } }
     brandEl.style.opacity = Math.max(0, bo); if (bo < 1 && !(ctx.views && ctx.views.length)) window.__moved = (window.__moved || 0) + 1; }
   // 揚塵：守備動作自己登記；投手是前腳落地與後腳離開的那兩下
+  for (const x of actors) if (x.motion) x.dirt = world.stage === 'field' && world._mound !== false && !(ctx.views && ctx.views.length);
   world.dust(actors.filter(a => a.used && a.S).flatMap(a => a.fx ? a.fx() : []).concat(ctx.dust || []));
   if (ctx.views && ctx.views.length) renderViews(); else { setOccluders(actors.filter(a => a.used && a.S && a.root.visible).map(a => a.S)); world.render(); }
   window.__tRender = performance.now() - pq1;

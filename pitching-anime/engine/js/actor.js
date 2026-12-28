@@ -25,6 +25,14 @@ export class Actor {
   ensureMedball() { if (!this.medball) { this.medball = makeMedball(0.115, this.hero.pal); this.root.parent.add(this.medball); } return this.medball; }
   ensureWaterbag() { if (!this.waterbag) { this.waterbag = makeWaterBag(this.hero.pal); this.root.parent.add(this.waterbag); } return this.waterbag; }
 
+  // 投球時釘鞋帶起的紅土：前腳踩地、後腳腳尖拖過投手丘
+  fx() {
+    const m = this.motion; if (!m || m.props.kind !== 'pitch' || m.events.FC === undefined || !this.dirt) return [];
+    if (this._fxM !== m) { this._fxM = m; const at = (t, k) => { const p = this.solveAt(t)[k].ball; return [p.x - this.offset.x, p.y, p.z - this.offset.z]; }, F = m.events.FC, B = m.props.release;
+      this._fx = [{ t: F, p: at(F + 0.02, 'lLeg'), dir: [0.55, 0], a: 0.95 }, { t: F + 0.045, p: at(F + 0.02, 'lLeg'), dir: [0.2, 0.25], a: 0.5 }, { t: B - 0.02, p: at(B - 0.02, 'rLeg'), dir: [0.4, 0], a: 0.30 }]; }
+    return this._fx.map((f, i) => ({ age: (this.mt ?? 0) - f.t, p: [f.p[0] + this.offset.x, f.p[1], f.p[2] + this.offset.z], dir: f.dir, a: f.a, seed: i * 17 + 3 }));
+  }
+
   // 某時刻的骨架（含位移）
   solveAt(t, o = {}) {
     const m = this.motion, pose = poseAt(m, t), kind = m.props.kind;
@@ -52,6 +60,7 @@ export class Actor {
     else h.grip.r = o.gripR || 'open';
     h.grip.l = h.gloveOn ? 'glove' : (kind === 'medball' || kind === 'chest') ? 'hold' : kind === 'waterbag' ? 'fist' : 'open';
     if (m.props.band) h.grip.r = h.grip.l = 'fist';      // 拉彈力帶：雙手握住握把
+    if (h.gloveOn) h.glove.userData.fold(0.38);           // 投手的手套自然半合
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);

@@ -168,12 +168,22 @@ function thrown(hp, dir, mph, up = 0.06, aim) {
 // 球的流程：飛來 → 在手套裡 → 換到手裡 → 出手
 function ballPath({ inc, t0 = -0.6, kind = 'glove', swap, rel, dir = 0, mph = 80, up, aim }) {
   let hold = null;
-  return (t, S, hero) => {
+  const fn = (t, S, hero) => {
     if (t < t0) return null; if (t < 0) return inc(t);
     if (swap === undefined || t < swap) return pocketPos(S, kind);
     if (rel === undefined || t < rel) { const h = hero.ballPos(V()); if (t < swap + 0.05) return pocketPos(S, kind).lerp(h, (t - swap) / 0.05); return h; }
     if (!hold) return hero._rel ? thrown(hero._rel, dir, mph, up, aim)(t - rel) : null;
   };
+  fn.swap = swap; return fn;
+}
+// 手套開合：平常半開、球快到時張到最開、球一碰到口袋就合起來夾住，換球時再張開
+const sm = (t, a, b) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+export function gloveFold(m, t) {
+  const b = m.props.ball; if (!b || m.props.noCatch) return 0.12;
+  let f = 0.30 * (1 - sm(t, -0.85, -0.30));
+  if (t > 0.002) f = 1 - Math.exp(-(t - 0.002) / 0.022) * Math.cos((t - 0.002) * 42);
+  if (b.swap !== undefined) f += (0.32 - f) * sm(t, b.swap - 0.075, b.swap + 0.015);
+  return f;
 }
 
 // ─────────────────────────── 捕手 ───────────────────────────

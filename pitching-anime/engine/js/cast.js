@@ -42,7 +42,7 @@ export class Player {
     const m = this.m, h = this.hero, rel = m.props.rel; this.setLocal(true);
     if (rel && !h._rel) { h.grip.r = 'ball'; h.update(solveSkeleton(P.playPose(m, rel))); this.root.updateMatrixWorld(true); h._rel = h.ballPos(V()); }
     if (!m.props.swing) h.grip.r = !rel ? 'open' : t < 0.10 ? 'open' : t < 0.20 ? ['open', 'ball', (t - 0.10) / 0.10] : t < rel ? 'ball' : ['ball', 'open', Math.min(1, (t - rel) / 0.05)];
-    const S = solveSkeleton(P.playPose(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
+    const S = solveSkeleton(P.playPose(m, t)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
     if (this.bat && S.bat) { this.bat.position.copy(S.bat.knob); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), S.bat.d); }
     const b = this.showBall && m.props.ball ? m.props.ball(t, S, h) : null; this.ball.visible = !!b;
     if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.ball.rotation.set(t * 9, t * 31, t * 5); }

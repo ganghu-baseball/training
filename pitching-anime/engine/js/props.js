@@ -5,17 +5,17 @@ import { clothFrag, clothUniforms } from './shade.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // 皮革：細小的毛孔與摺痕（用雜訊算高度）、使用過的深淺；side 兩面都畫
-export function leatherMat(color, rough = 0.46) {
+export function leatherMat(color, rough = 0.46, base = false) {          // base：用沒變形前的位置算皮紋（手套合起來時皮紋才不會滑動）
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, clothUniforms());
-    sh.vertexShader = 'varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;');
+    sh.vertexShader = `varying vec3 vLo; ${base ? 'attribute vec3 aLo;' : ''}\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vLo = ${base ? 'aLo' : 'position'};`);
     sh.fragmentShader = 'varying vec3 vLo;\n' + clothFrag + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n { float a = texNoise(vLo * 38.0), b = texNoise(vLo * 130.0 + 5.0), c = texNoise(vLo * 700.0); diffuseColor.rgb *= 0.78 + 0.32 * a + 0.12 * b - 0.05 * smoothstep(0.66, 0.80, c); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (texNoise(vLo * 60.0) - 0.5) * 0.25, 0.2, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float cr = abs(texNoise(vLo * 95.0) - 0.5) * 2.0; float h = (texNoise(vLo * 900.0) - 0.5) * 0.00022 + smoothstep(0.0, 0.30, cr) * 0.00035 + texNoise(vLo * 30.0) * 0.0016; normal = bumpN(normal, h, -vViewPosition, faceDirection); }');
   };
-  m.customProgramCacheKey = () => 'leather';
+  m.customProgramCacheKey = () => base ? 'leather-b' : 'leather';
   return m;
 }
 const DEG = Math.PI / 180, Y_UP = V(0, 1, 0);
@@ -47,11 +47,35 @@ function stallGeo(rings, capStart = true, capEnd = true) {
   return g;
 }
 
+// 手套合起來：沿著「掌根 → 網子」這條線對折，手指那一側和拇指那一側往球包過去。f = 0 張開、1 夾住球
+// c = 折線經過的點 (x, z)、ang = 折線方向、fin/thb = 兩側折起來的角度、L = 彎曲的那一段寬度；x0~x1：靠手腕的地方不折
+function foldable(g, { c, ang, fin, thb, L, x0, x1 }) {
+  const ux = Math.cos(ang * DEG), uz = -Math.sin(ang * DEG), wx = -uz, wz = ux, P = [];
+  g.updateMatrixWorld(true);
+  g.children.forEach(m => { const q = m.geometry.clone(); m.updateMatrix(); q.applyMatrix4(m.matrix); m.position.set(0, 0, 0); m.scale.set(1, 1, 1); m.quaternion.identity(); m.updateMatrix(); m.geometry = q; m.frustumCulled = false;
+    const p = q.attributes.position, n = q.attributes.normal; q.setAttribute('aLo', new THREE.BufferAttribute(p.array.slice(), 3)); P.push({ p, n, p0: p.array.slice(), n0: n.array.slice() }); });
+  let last = 0;
+  g.userData.fold = f => {
+    if (Math.abs(f - last) < 1e-4) return; last = f;
+    for (const { p, n, p0, n0 } of P) { const a = p.array, b = n.array;
+      for (let i = 0; i < a.length; i += 3) {
+        const x = p0[i] - c[0], y = p0[i + 1], z = p0[i + 2] - c[1], s = x * wx + z * wz, r = x * ux + z * uz, sg = s < 0 ? -1 : 1, d = Math.abs(s);
+        let k = (p0[i] - x0) / (x1 - x0); k = k < 0 ? 0 : k > 1 ? 1 : k; k = k * k * (3 - 2 * k);
+        const T = (s < 0 ? thb : fin) * DEG * f * k, K = T / L, th = d < L ? K * d : T;       // 轉了多少角度
+        let ds, dy; if (T < 1e-5 && T > -1e-5) { ds = d; dy = 0; } else { ds = Math.sin(th) / K; dy = (1 - Math.cos(th)) / K; if (d > L) { ds += (d - L) * Math.cos(th); dy += (d - L) * Math.sin(th); } }
+        const C = Math.cos(th), S = Math.sin(th), s2 = sg * (ds - S * y), y2 = dy + C * y;
+        a[i] = c[0] + ux * r + wx * s2; a[i + 1] = y2; a[i + 2] = c[1] + uz * r + wz * s2;
+        const nx = n0[i], ny = n0[i + 1], nz = n0[i + 2], ns = (nx * wx + nz * wz) * sg, nr = nx * ux + nz * uz, n2 = (ns * C - ny * S) * sg, ny2 = ns * S + ny * C;
+        b[i] = ux * nr + wx * n2; b[i + 1] = ny2; b[i + 2] = uz * nr + wz * n2;
+      } p.needsUpdate = n.needsUpdate = true; }
+  };
+}
+
 // 棒球手套（左手）：局部座標 x = 手指方向、y = 掌心（口袋）方向、z = 小指側；大拇指在 -z 側。原點在掌心。
 // 真的手套的樣子：扁扁的皮指套緊靠在一起、拇指和食指之間一整片網、背面有滾邊與腕帶、指尖用皮繩串起來
 export function makeGlove(pal) {
   const g = new THREE.Group();
-  const M = { glove: leatherMat(pal.glove, 0.48), dark: leatherMat(pal.gloveDark, 0.56),
+  const M = { glove: leatherMat(pal.glove, 0.48, true), dark: leatherMat(pal.gloveDark, 0.56, true),
     lace: toonMat(pal.lace, { rough: 0.6 }), patch: toonMat(pal.sleeve) };
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const tube = (pts, r, mat) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.max(8, pts.length * 6), r, 6, false), mat);
@@ -105,6 +129,7 @@ export function makeGlove(pal) {
     add(stallGeo(rings), M.dark); }
   { const m = add(new THREE.BoxGeometry(0.022, 0.003, 0.030), M.patch); m.position.set(-0.070, -0.0300, 0.012); }
   for (let k = 0; k < 5; k++) { const m = add(SPH, M.lace); m.position.set(-0.112, 0.012, -0.036 + k * 0.019); m.scale.set(0.004, 0.005, 0.007); }
+  foldable(g, { c: [-0.02, -0.035], ang: 25, fin: 58, thb: 50, L: 0.075, x0: -0.10, x1: -0.01 });
   return g;
 }
 
@@ -112,7 +137,7 @@ export function makeGlove(pal) {
 // 座標跟一般手套一樣：x = 手指方向、y = 掌心（口袋）方向、z = 小指側
 export function makeMitt(pal) {
   const g = new THREE.Group();
-  const M = { glove: leatherMat(pal.glove), dark: leatherMat(pal.gloveDark), lace: toonMat(pal.lace, { rough: 0.6 }), edge: leatherMat(pal.gloveDark, 0.7) };
+  const M = { glove: leatherMat(pal.glove, 0.46, true), dark: leatherMat(pal.gloveDark, 0.46, true), lace: toonMat(pal.lace, { rough: 0.6 }), edge: leatherMat(pal.gloveDark, 0.7, true) };
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const tube = (pts, r, mat, closed = false) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed, 'centripetal'), Math.max(12, pts.length * 8), r, 8, closed), mat);
   // 外形：俯看是略寬的圓，靠手腕那側收窄，拇指與食指之間有一個缺口（用網補起來）
@@ -142,6 +167,7 @@ export function makeMitt(pal) {
   // 手背：腕帶與手掌套
   { const rings = []; for (let i = 0; i <= 8; i++) { const s = i / 8, e = Math.sqrt(Math.max(0.05, 1 - Math.pow(2 * s - 1, 2))); rings.push({ p: V(-0.062 + 0.010 * s, -0.022, -0.052 + 0.104 * s), b: V(1, 0, 0), w: 0.052 * (0.5 + 0.5 * e), th: 0.016 * (0.5 + 0.5 * e) }); } add(stallGeo(rings), M.dark); }
   g.userData.pocket = V(0.030, 0.052, -0.012); g.userData.mitt = true;
+  foldable(g, { c: [0.022, -0.006], ang: 35.5, fin: 44, thb: 48, L: 0.085, x0: -0.11, x1: 0.0 });
   return g;
 }
 

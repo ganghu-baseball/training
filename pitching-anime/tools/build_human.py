@@ -410,6 +410,17 @@ SHIRT_HEM = BELT_Y
 
 shoes = load_proxy('clothes/shoes05/shoes05.json'); HP, HWD = fit(shoes)
 GROUND = HP[:, 1].min()
+# 腳踝以下的權重自己算：鞋底是硬的，只在前掌（趾根）彎，不能被小腿拉著變形
+def foot_wd(p, old=None):
+    S = 'Left' if p[0] > 0 else 'Right'; ft, tb = J[S + 'Foot'], J[S + 'ToeBase']
+    u = (p[1] - ft[1]) - 0.55 * (p[2] - ft[2]); leg = float(sm(-0.02, 0.62, u)); toe = float(sm(tb[2] - 0.10, tb[2] + 0.42, p[2])) * (1 - leg)
+    n = {S + 'Leg': leg, S + 'ToeBase': toe, S + 'Foot': 1 - leg - toe}
+    if old is not None:                                      # 往上慢慢接回原本的權重
+        k = float(sm(ft[1] + 0.55, ft[1] + 1.15, p[1])); t = sum(old.values()) or 1.0; n = {q: n.get(q, 0) * (1 - k) + old.get(q, 0) / t * k for q in set(n) | set(old)}
+    return {q: w for q, w in n.items() if w > 0.004}
+HWD = [foot_wd(p) for p in HP]
+for v in range(len(V)):
+    if V[v, 1] < J['LeftFoot'][1] + 1.2 and W[v] and sum(w for n, w in W[v].items() if 'Leg' in n or 'Foot' in n or 'Toe' in n) > 0.5 * sum(W[v].values()): W[v] = foot_wd(V[v], W[v])
 
 # 被衣服蓋住的皮膚先挖掉（動起來才不會穿出來）
 def interior(vidx, P, faces, margin, extra=None, reach=0.9):
