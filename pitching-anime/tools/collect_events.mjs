@@ -20,7 +20,8 @@ const part = async (a, b) => {
   }, [fps, a, b]);
   await browser.close(); return r;
 };
-const F = Math.ceil(END * fps), events = (await Promise.all(Array.from({ length: N }, (_, i) => part(Math.round(F * i / N), Math.round(F * (i + 1) / N))))).flat();
+// START、END（秒）：只收集某一段；PARTS：同時開幾個瀏覽器（算圖還在跑時用 1，記憶體才夠）
+const F0 = Math.round(+(process.env.START || 0) * fps), F = Math.ceil(END * fps) - F0, events = (await Promise.all(Array.from({ length: N }, (_, i) => part(F0 + Math.round(F * i / N), F0 + Math.round(F * (i + 1) / N))))).flat();
 // 分割畫面同時有兩個人：同一種聲音 0.12 秒內只留一個；極慢的慢動作（< 0.12 倍）不出聲
 // 例外：sfx.json 的 slow_kinds 列出的種類，慢動作也出聲（混音時會放慢、壓低音高）
 const cfg = fs.existsSync('content/sfx.json') ? JSON.parse(fs.readFileSync('content/sfx.json', 'utf8')) : {}, SLOW = cfg.slow_kinds || ['hit'];
