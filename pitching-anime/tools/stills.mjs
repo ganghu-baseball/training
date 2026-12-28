@@ -22,12 +22,13 @@ page.on('pageerror', e => console.log('PAGEERR', e.message));
 page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) console.log('ERR', m.text()); });
 await page.goto(`http://localhost:${srv.address().port}/engine/index.html`);
 await page.waitForFunction(() => window.ready === true, null, { timeout: 180000 });
+if (process.env.NOBLUR) await page.evaluate(() => { window.__noBlur = 1; });                 // 預覽用：關掉動態模糊，比較快
 const tmp = fs.mkdtempSync('/tmp/claude-0/stills-');
 const files = [];
 for (let i = 0; i < items.length; i++) {
   await page.evaluate(tt => window.renderAt(tt), items[i].t);
   const f = path.join(tmp, `s${String(i).padStart(3, '0')}.png`);
-  await page.screenshot({ path: f });
+  await page.screenshot({ path: f, timeout: 180000 });
   if (width !== '1920') execFileSync('python3', ['-c', `from PIL import Image; im=Image.open('${f}'); im.resize((${width}, ${Math.round(+width * 9 / 16)}), Image.LANCZOS).save('${f}')`]);
   files.push({ f, label: `${items[i].id}@${items[i].rel} (t=${items[i].t.toFixed(1)})` });
 }
