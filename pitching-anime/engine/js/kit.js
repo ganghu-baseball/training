@@ -115,7 +115,7 @@ function camState(ctx, key, lt, actors) {
   const pos = look.clone().add(off).add(_a.set(...d));
   if (pos.y < 0.12) pos.y = 0.12;
   setLens(ctx, key, actor, pos);
-  const fov = (key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov) * (base.anchor === 'pelvis' && !base.up ? 0.93 : 1);      // 全身鏡頭再靠近一點，人物大一點
+  const fov = key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov;
   return { pos: pos.toArray(), look: look.toArray(), fov, up: key.up || base.up };
 }
 function prepCam(list, info) {

@@ -62,6 +62,13 @@ export class Cloth {
       const mesh = new THREE.Mesh(geo, mats[n]); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.name = n; hero.root.add(mesh); this.m[n] = { mesh, geo, g, x: new Float32Array(g.nv * 3) };
     }
   }
+  // 護具底下的布：貼著身體、再往裡縮一點（護具會把衣服壓住）。geos：護具的幾何
+  press(name, geos, near = 0.030, far = 0.062, depth = 0.010) {
+    const { g } = this.m[name], P = g.P, N = new Float32Array(g.nv * 3), k = new Float32Array(g.nv), S = 0.07, grid = new Map(), id = (x, y, z) => `${Math.floor(x / S)},${Math.floor(y / S)},${Math.floor(z / S)}`; normals(P, g.T, N);
+    for (const q of geos) { const a = q.attributes.position; for (let i = 0; i < a.count; i++) { const v = [a.getX(i), a.getY(i), a.getZ(i)], c = id(...v); (grid.get(c) || grid.set(c, []).get(c)).push(v); } }
+    for (let i = 0; i < g.nv; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; let d = 9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const v of grid.get(id(x + a * S, y + b * S, z + c * S)) || []) d = Math.min(d, Math.hypot(v[0] - x, v[1] - y, v[2] - z)); const u = Math.max(0, Math.min(1, (far - d) / (far - near))); k[i] = u * u * (3 - 2 * u); }
+    this.m[name].press = { k, N, depth };
+  }
   update(key, t) {
     if (window.__clothLog) { const a = window.__clothLog[key] || (window.__clothLog[key] = [t, t, 0]); a[0] = Math.min(a[0], t); a[1] = Math.max(a[1], t); a[2]++; return; }      // tools/cloth/collect.mjs：只記錄用到哪些動作、哪段時間
     const h = this.hero, B = this.B; h.root.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(h.root.matrixWorld).invert(), m = new THREE.Matrix4();
@@ -69,13 +76,13 @@ export class Cloth {
     const c = key ? clip(key) : null; let f = 0, w = null, fr = null;
     if (c) { f = Math.max(0, Math.min(c.O - 1, (t - c.t0) * c.fps)); const i = Math.min(Math.max(0, c.O - 2), Math.floor(f)), u = f - i, k = j => Math.max(0, Math.min(c.O - 1, j)); fr = [k(i - 1), k(i), k(i + 1), k(i + 2)]; w = [(-u + 2 * u * u - u * u * u) / 2, (2 - 5 * u * u + 3 * u * u * u) / 2, (u + 4 * u * u - 3 * u * u * u) / 2, (u * u * u - u * u) / 2].map(x => x / 20000); }
     for (const n of ['shirt', 'pants']) {
-      const { g, x, geo } = this.m[n], { P, I, W, nv } = g;
+      const { g, x, geo, press: pr } = this.m[n], { P, I, W, nv } = g;
       for (let i = 0; i < nv; i++) {
-        const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2]; let X = 0, Y = 0, Z = 0;
+        let px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], X = 0, Y = 0, Z = 0; if (pr && pr.k[i]) { const q = pr.k[i] * pr.depth; px -= pr.N[i * 3] * q; py -= pr.N[i * 3 + 1] * q; pz -= pr.N[i * 3 + 2] * q; }
         for (let k = 0; k < 4; k++) { const ww = W[i * 4 + k]; if (ww <= 0) continue; const o = I[i * 4 + k] * 12; X += ww * (B[o] * px + B[o + 1] * py + B[o + 2] * pz + B[o + 3]); Y += ww * (B[o + 4] * px + B[o + 5] * py + B[o + 6] * pz + B[o + 7]); Z += ww * (B[o + 8] * px + B[o + 9] * py + B[o + 10] * pz + B[o + 11]); }
         x[i * 3] = X; x[i * 3 + 1] = Y; x[i * 3 + 2] = Z;
       }
-      if (c) { const d = c[n], L = nv * 3, o0 = fr[0] * L, o1 = fr[1] * L, o2 = fr[2] * L, o3 = fr[3] * L; for (let i = 0; i < L; i++) x[i] += w[0] * d[o0 + i] + w[1] * d[o1 + i] + w[2] * d[o2 + i] + w[3] * d[o3 + i]; }
+      if (c) { const d = c[n], L = nv * 3, o0 = fr[0] * L, o1 = fr[1] * L, o2 = fr[2] * L, o3 = fr[3] * L; for (let i = 0; i < L; i++) x[i] += (w[0] * d[o0 + i] + w[1] * d[o1 + i] + w[2] * d[o2 + i] + w[3] * d[o3 + i]) * (pr ? 1 - pr.k[(i / 3) | 0] : 1); }
       const pa = geo.attributes.position, na = geo.attributes.normal; apply(g.sub, x, pa.array, 3); normals(pa.array, g.sub.T, na.array); pa.needsUpdate = na.needsUpdate = true;
     }
   }

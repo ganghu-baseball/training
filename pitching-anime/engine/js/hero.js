@@ -350,7 +350,7 @@ export class Hero {
       if (n === 'brows' || n === 'lashes') mesh.renderOrder = 2; if (n === 'eyes') mesh.renderOrder = 1; if (n === 'hairSoft') mesh.renderOrder = 3;
       this.root.add(mesh); this.meshes[n] = mesh;
     }
-    this.cloth = new Cloth(this, { shirt: M.shirt, pants: M.shorts }); this.meshes.shirt = this.cloth.m.shirt.mesh; this.meshes.shorts = this.cloth.m.pants.mesh;
+    this.cloth = new Cloth(this, { shirt: M.shirt, pants: M.shorts }); this.meshes.shirt = this.cloth.m.shirt.mesh; this.meshes.shorts = this.cloth.m.pants.mesh; if (gear.catcher) { this.cloth.press('shirt', [this.meshes.chestp.geometry]); this.cloth.press('pants', [this.meshes.shinL.geometry, this.meshes.shinR.geometry]); }
     this.grip = { r: 'ball', l: 'glove' };
     this._w = {};
     // 手套：獨立物件，每格依左手的位置與朝向擺放
