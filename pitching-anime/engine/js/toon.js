@@ -1,14 +1,14 @@
-// 柔和立體風（港湖 3D 人物模組「小朋友人物」的樣子）：PBR 材質、柔光、沒有描邊
-// 服裝依「靜止姿勢」的座標上色：白色港湖 T 恤（橘色領口、袖口、側邊條）、深藍短褲、條紋襪、球鞋、護腕
+// 柔和立體風：PBR 材質、柔光、沒有描邊
+// 服裝依「靜止姿勢」的座標上色：白色 T 恤（橘色領口、袖口、側邊條）、深藍短褲、條紋襪、球鞋、護腕
 import * as THREE from 'three';
 
 export const PALETTES = {
-  // 港湖配色（沿用港湖 3D 人物模組的主色）
-  home: { shirt: '#fbfaf6', sleeve: '#ef7412', pants: '#262f52', sock: '#f8f7f3', shoe: '#222a4a', sole: '#f6f4ee', skin: '#eeb086', cap: '#f47a22', capDark: '#c85d12',
-    hair: '#3a2e29', text: '#ee7c1e', trim: '#262f52', belt: '#1b1d25', line: '#2b1c16', glove: '#a9602a', gloveDark: '#6f3c1a', lace: '#e9c89a', eye: '#5b3a22', band: '#fbfaf6' },
-  // 對照用（錯誤示範）：灰藍色系
-  away: { shirt: '#e6eaee', sleeve: '#7d8ea0', pants: '#56606e', sock: '#e6eaee', shoe: '#3a414c', sole: '#eeeeee', skin: '#e6b596', cap: '#5d7186', capDark: '#45566a',
-    hair: '#39322e', text: '#7d8ea0', trim: '#56606e', belt: '#23262d', line: '#2b1c16', glove: '#a09588', gloveDark: '#786e64', lace: '#c2b8ac', eye: '#4a3a2a', band: '#e6eaee' },
+  // 主場：白色球衣、深藍配件，滾邊帶一點磚橘色
+  home: { shirt: '#f1efe9', trim: '#18233f', trim2: '#c9561c', sleeve: '#18233f', pants: '#efede6', sock: '#18233f', shoe: '#161c2e', sole: '#e9e7e1', skin: '#eeb086', cap: '#17213c', capDark: '#0d1428',
+    hair: '#3a2e29', text: '#18233f', belt: '#12182a', line: '#2b1c16', glove: '#9c5a2a', gloveDark: '#6a3819', lace: '#d9b27c', eye: '#5b3a22', band: '#f1efe9' },
+  // 客場（錯誤示範、對手）：灰色球衣、炭黑配件
+  away: { shirt: '#a9adb1', trim: '#2b2f36', trim2: '#6d747d', sleeve: '#2b2f36', pants: '#a6aaae', sock: '#2b2f36', shoe: '#22252b', sole: '#d8d8d6', skin: '#e6b596', cap: '#30353d', capDark: '#1d2026',
+    hair: '#39322e', text: '#2b2f36', belt: '#1c1e23', line: '#2b1c16', glove: '#4a3a30', gloveDark: '#2c221c', lace: '#b9a888', eye: '#4a3a2a', band: '#a9adb1' },
 };
 
 // 一般材質：color、rough（粗糙度）、side
@@ -31,7 +31,7 @@ function jerseyTexture(pal) {
   const g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = "700 176px 'Noto Sans TC','PingFang TC',sans-serif";
-  g.fillStyle = pal.text; g.fillText('港湖', 256, 132);
+  g.fillStyle = pal.text; g.fillText('投球', 256, 132);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
   TEXTS[pal.text] = t; return t;
 }
@@ -85,7 +85,7 @@ export function bodyMaterial(pal, opts = {}) {
             if (dz < 0.0042) return NAVY;
             if (dz > 0.0085 && dz < 0.0150) return OR;
           }
-          // 胸前「港湖」
+          // 胸前的字
           if (n.z > 0.0 && ax < 0.094 && p.y > 1.286 && p.y < 1.380) {
             vec4 k = texture2D(jt, vec2(0.5 + p.x / 0.188, (p.y - 1.286) / 0.094));
             c = mix(c, k.rgb, k.a);

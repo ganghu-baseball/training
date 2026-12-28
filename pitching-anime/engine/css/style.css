@@ -1,4 +1,4 @@
-/* 投球原理動畫｜港湖特訓班的教學影片樣式：藍色背景、暗角、白底圓角標籤與卡片、橘色重點、白色字幕 */
+/* 投球原理動畫｜教學影片樣式：藍色背景、暗角、白底圓角標籤與卡片、橘色重點、白色字幕 */
 :root { --navy: #1b2540; --navy2: #28314f; --or: #f47a22; --or-d: #c85d12; --or-l: #ff9a4d; --yellow: #ffd23f; --cream: #fff8ea; --red: #e5484d; --green: #2f9e6b; --blue: #2f7fd6; --muted: #6b7a90; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 1920px; height: 1080px; overflow: hidden; background: #1b2540; }
@@ -12,7 +12,7 @@ body { font-family: 'Noto Sans TC', sans-serif; color: var(--navy); -webkit-font
 #curtain { position: absolute; inset: 0; background: #131b30; opacity: 0; }
 /* 暗角：四周和底部暗一點，視線集中在人物，字幕也清楚 */
 #vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 80% 86% at 50% 44%, rgba(8, 16, 36, 0) 48%, rgba(8, 16, 36, 0.46) 100%), linear-gradient(to bottom, rgba(10, 16, 32, 0.34) 0%, rgba(10, 16, 32, 0) 15%, rgba(10, 16, 32, 0) 70%, rgba(10, 16, 32, 0.66) 100%); }
-/* 左上角：港湖特訓班標誌＋影片名稱 */
+/* 左上角：棒球小圖示＋影片名稱 */
 #brand { position: absolute; left: 40px; top: 24px; display: flex; align-items: center; gap: 14px; pointer-events: none; }
 #brand img { height: 84px; display: block; filter: drop-shadow(0 4px 8px rgba(6, 12, 28, 0.45)); }
 #brand .l1 { font-size: 21px; font-weight: 700; letter-spacing: 3px; color: #fff; opacity: 0.92; text-shadow: 0 2px 6px rgba(6, 12, 28, 0.6); margin-bottom: 6px; }

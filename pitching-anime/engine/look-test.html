@@ -15,7 +15,7 @@ import { solveSkeleton } from './js/rig.js';
 import { makeBaseball } from './js/props.js';
 const qs = new URLSearchParams(location.search);
 const W = innerWidth, H = innerHeight;
-await document.fonts.load("700 40px 'Noto Sans TC'", '港湖'); await document.fonts.load("900 40px 'Noto Sans TC'", '港湖');
+await document.fonts.load("700 40px 'Noto Sans TC'", '投球'); await document.fonts.load("900 40px 'Noto Sans TC'", '投球');
 await loadHero();
 const world = createWorld(W, H); document.getElementById('gl').appendChild(world.renderer.domElement);
 if (qs.get('vig') === '0') document.getElementById('vig').style.display = 'none';

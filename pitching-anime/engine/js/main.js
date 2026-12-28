@@ -14,7 +14,7 @@ import * as KIT from './kit.js';
 
 const W = 1920, H = 1080;
 const qs = new URLSearchParams(location.search);
-await Promise.all(["900 40px 'Noto Sans TC'", "700 40px 'Noto Sans TC'", "700 40px 'Barlow Condensed'"].map(f => document.fonts.load(f, '港湖7')));
+await Promise.all(["900 40px 'Noto Sans TC'", "700 40px 'Noto Sans TC'", "700 40px 'Barlow Condensed'"].map(f => document.fonts.load(f, '投球7')));
 await loadHero();
 const world = createWorld(W, H);
 document.getElementById('gl').appendChild(world.renderer.domElement);

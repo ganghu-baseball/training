@@ -267,25 +267,126 @@ waist = J['Spine'][1]
 shirt_faces = [f for f in suit['faces'] if cy[comp[f[0][0]]] > waist - 1.0]
 pants_faces = [f for f in suit['faces'] if cy[comp[f[0][0]]] <= waist - 1.0]
 print('suit components', {int(c): (int((comp == c).sum()), round(float(y), 2)) for c, y in cy.items()})
-# 短褲：牛仔褲在膝蓋上方裁掉
-knee_y = (J['LeftLeg'][1] + J['RightLeg'][1]) / 2; hip_y = (J['LeftUpLeg'][1] + J['RightUpLeg'][1]) / 2
-HEM_Y = knee_y + 0.30 * (hip_y - knee_y)
-PP, PUV, PWD, short_faces = clip_mesh(SP, suit['uv'], SWD, pants_faces, lambda x: x[1] - HEM_Y)
-# T 恤與短褲都往外放鬆一點（原本是貼身剪裁），肌肉撐起來的地方才不會穿出來
+
+# 細分一次（Catmull–Clark）：布料的表面才圓滑，不會看到一塊一塊的三角形
+def subdivide(P, UV, WD, faces):
+    P = np.asarray(P, float); UV = np.asarray(UV, float); NP = [None] * len(P); newP = list(P); newUV = list(UV); newWD = list(WD)
+    mixw = lambda ws: (lambda d: d)({n: sum(w.get(n, 0) for w in ws) / len(ws) for n in set().union(*ws)})
+    fc = [P[vs].mean(0) for vs, _ in faces]; ef = {}; vf = {}; ve = {}
+    for i, (vs, _) in enumerate(faces):
+        for k in range(len(vs)):
+            a, b = vs[k], vs[(k + 1) % len(vs)]; e = (min(a, b), max(a, b)); ef.setdefault(e, []).append(i); vf.setdefault(a, []).append(i)
+            ve.setdefault(a, set()).add(e); ve.setdefault(b, set()).add(e)
+    epi, euv, out = {}, {}, []
+    for e, fs in ef.items():
+        m = (P[e[0]] + P[e[1]]) / 2
+        epi[e] = len(newP); newP.append((P[e[0]] + P[e[1]] + fc[fs[0]] + fc[fs[1]]) / 4 if len(fs) == 2 else m); newWD.append(mixw([WD[e[0]], WD[e[1]]]))
+    for v, es in ve.items():
+        bd = [e for e in es if len(ef[e]) == 1]
+        if bd: newP[v] = 0.75 * P[v] + 0.25 * np.mean([P[e[0]] + P[e[1]] - P[v] for e in bd], 0) if len(bd) == 2 else P[v]
+        else:
+            n = len(es); Fm = np.mean([fc[i] for i in vf[v]], 0); Rm = np.mean([(P[e[0]] + P[e[1]]) / 2 for e in es], 0)
+            newP[v] = (Fm + 2 * Rm + (n - 3) * P[v]) / n
+    for i, (vs, us) in enumerate(faces):
+        ci = len(newP); newP.append(fc[i]); newWD.append(mixw([WD[v] for v in vs])); cu = len(newUV); newUV.append(UV[us].mean(0)); n = len(vs); eu = []
+        for k in range(n):
+            a, b = us[k], us[(k + 1) % n]; e = (min(a, b), max(a, b))
+            if e not in euv: euv[e] = len(newUV); newUV.append((UV[a] + UV[b]) / 2)
+            eu.append(euv[e])
+        ei = [epi[(min(vs[k], vs[(k + 1) % n]), max(vs[k], vs[(k + 1) % n]))] for k in range(n)]
+        for k in range(n): out.append(([vs[k], ei[k], ci, ei[k - 1]], [us[k], eu[k], cu, eu[k - 1]]))
+    return np.array(newP), np.array(newUV), newWD, out
 def loosen(P, faces, amount):
-    tv = []
-    for vs, _ in faces:
-        for k in range(1, len(vs) - 1): tv.append([vs[0], vs[k], vs[k + 1]])
-    n = vertex_normals(np.asarray(P), tv); used = np.unique(np.array(tv)); Q = np.array(P, float); Q[used] += amount * n[used]
+    tv = [[vs[0], vs[k], vs[k + 1]] for vs, _ in faces for k in range(1, len(vs) - 1)]
+    n = vertex_normals(np.asarray(P), tv); used = np.unique(np.array(tv)); Q = np.array(P, float); Q[used] += (np.broadcast_to(np.asarray(amount, float).reshape(-1, 1), (len(Q), 1)) * n)[used]
     return Q
-SP = loosen(SP, shirt_faces, 0.035); PP = loosen(PP, short_faces, 0.05)
-# 下襬蓋住褲腰：下襬再鬆一點，褲腰往裡收
-used = np.unique(np.array([v for vs, _ in shirt_faces for v in vs])); SHIRT_HEM = SP[used, 1].min()
-k = 1 - sm(SHIRT_HEM, SHIRT_HEM + 1.6, SP[:, 1]); SP = loosen(SP * 1.0, shirt_faces, 0.0) ; 
-tv = [[vs[0], vs[i], vs[i + 1]] for vs, _ in shirt_faces for i in range(1, len(vs) - 1)]; nn = vertex_normals(SP, tv); SP[used] += (0.07 * k[:, None] * nn)[used]
-used = np.unique(np.array([v for vs, _ in short_faces for v in vs]))
-tv = [[vs[0], vs[i], vs[i + 1]] for vs, _ in short_faces for i in range(1, len(vs) - 1)]; nn = vertex_normals(PP, tv)
-k = sm(SHIRT_HEM - 0.2, SHIRT_HEM + 0.5, PP[:, 1]); PP[used] -= (0.09 * k[:, None] * nn)[used]
+SUV = suit['uv']
+knee_y = (J['LeftLeg'][1] + J['RightLeg'][1]) / 2; hip_y = (J['LeftUpLeg'][1] + J['RightUpLeg'][1]) / 2; ank_y = (J['LeftFoot'][1] + J['RightFoot'][1]) / 2
+used_s = np.unique(np.array([v for vs, _ in shirt_faces for v in vs])); used_p = np.unique(np.array([v for vs, _ in pants_faces for v in vs]))
+BELT_Y = SP[used_p, 1].max() - 0.05                    # 褲腰（皮帶）的高度
+
+# ── 棒球褲：長度到小腿中段，褲腳束起來蓋住長襪（膝蓋附近最寬鬆、褲腳貼著小腿）──
+HEM_Y = knee_y - 0.40 * (knee_y - ank_y)
+PP, PUV, PWD, short_faces = clip_mesh(SP, SUV, SWD, pants_faces, lambda x: x[1] - HEM_Y)
+PP, PUV, PWD, short_faces = subdivide(PP, PUV, PWD, short_faces)
+y = PP[:, 1]; calf = sm(HEM_Y, HEM_Y + 0.55, y)
+ease = 0.05 + 0.045 * sm(knee_y + 2.6, knee_y + 0.4, y) * calf + 0.055 * np.exp(-((y - (HEM_Y + 0.75)) / 0.55) ** 2)
+PP = loosen(PP, short_faces, ease)
+for S in ('Left', 'Right'):                            # 褲腳：往小腿收攏
+    side = PP[:, 0] > 0 if S == 'Left' else PP[:, 0] <= 0
+    a, b = J[S + 'Leg'], J[S + 'Foot']; t = np.clip((y - a[1]) / (b[1] - a[1]), 0, 1); cx = a[None] + (b - a)[None] * t[:, None]
+    k = (1 - sm(HEM_Y - 0.05, HEM_Y + 0.40, y)) * side
+    body_leg = np.array([v for v in sorted(groups['body']) if (V[v, 0] > 0) == (S == 'Left') and HEM_Y - 0.4 < V[v, 1] < HEM_Y + 0.8])
+    d, i = cKDTree(V[body_leg]).query(PP); target = V[body_leg][i] + NV[body_leg][i] * 0.055
+    PP = PP * (1 - k[:, None]) + (target * np.array([1, 0, 1]) + PP * np.array([0, 1, 0])) * k[:, None]
+
+# ── 球衣：袖子加長到手肘上緣（從原本的袖口沿著手臂往下接），下襬塞進褲子裡 ──
+SF = [(list(vs), list(us)) for vs, us in shirt_faces]
+def boundary_chain(faces):
+    nxt = {}
+    cnt = {}
+    for vs, us in faces:
+        for k in range(len(vs)):
+            a, b = vs[k], vs[(k + 1) % len(vs)]; cnt[(min(a, b), max(a, b))] = cnt.get((min(a, b), max(a, b)), 0) + 1
+    for vs, us in faces:
+        for k in range(len(vs)):
+            a, b = vs[k], vs[(k + 1) % len(vs)]
+            if cnt[(min(a, b), max(a, b))] == 1: nxt[a] = (b, us[k], us[(k + 1) % len(vs)])
+    out, seen = [], set()
+    for a in nxt:
+        if a in seen: continue
+        c, x = [], a
+        while x in nxt and x not in seen: seen.add(x); c.append((x, nxt[x][1])); x = nxt[x][0]
+        out.append(c)
+    return out
+SPl, SUVl, SWDl = [np.array(p) for p in SP], [np.array(p) for p in SUV], list(SWD)
+btree = cKDTree(V[sorted(groups['body'])]); bidx = np.array(sorted(groups['body']))
+for c in boundary_chain(shirt_faces):
+    P0c = np.array([SPl[v] for v, _ in c]); cen0 = P0c.mean(0)
+    if abs(cen0[0]) < 0.8 * J['LeftArm'][0]: continue
+    S = 'Left' if cen0[0] > 0 else 'Right'; a, b = J[S + 'Arm'], J[S + 'ForeArm']; ax = (b - a) / np.linalg.norm(b - a); La = np.linalg.norm(b - a)
+    t0 = (P0c - a) @ ax; tgt = 0.86 * La; prev = [(v, u) for v, u in c]; rad = P0c - (a + np.outer(t0, ax)); N_ = 5
+    print('sleeve', S, 'cuff at', round(float(t0.mean() / La), 2), 'of upper arm')
+    for r in range(1, N_ + 1):
+        s_ = r / N_; cur = []
+        for k, (v, u) in enumerate(c):
+            tt = t0[k] + (tgt - t0[k]) * s_; cenp = a + ax * tt; rr = rad[k] * (1.0 - 0.10 * s_); p = cenp + rr
+            # 袖子是垂著的寬管子：離手臂表面至少 0.16，下緣多垂一點
+            dd, ii = btree.query(p); n_ = NV[bidx[ii]]; out_ = float((p - V[bidx[ii]]) @ n_)
+            u_ = rr / max(np.linalg.norm(rr), 1e-6); p = p + u_ * max(0.0, 0.13 + 0.04 * s_ - out_) + np.array([0, -0.05 * s_ * max(0, -u_[1]), 0])
+            wv = {}
+            dq, iq = btree.query(cenp + u_ * 0.5, k=3)
+            for q_ in bidx[iq]:
+                for n__, w__ in W[q_].items(): wv[n__] = wv.get(n__, 0) + w__ / 3
+            wv = {n__: w__ for n__, w__ in wv.items() if 'ForeArm' not in n__} or {S + 'Arm': 1.0}
+            SPl.append(p); SWDl.append(wv); SUVl.append(SUVl[u] + np.array([0.0, 0.0])); cur.append((len(SPl) - 1, len(SUVl) - 1))
+        m = len(c)
+        for k in range(m):
+            k2 = (k + 1) % m; SF.append(([prev[k2][0], prev[k][0], cur[k][0], cur[k2][0]], [prev[k2][1], prev[k][1], cur[k][1], cur[k2][1]]))
+        prev = cur
+SP, SUV, SWD, shirt_faces = subdivide(np.array(SPl), np.array(SUVl), SWDl, SF)
+y = SP[:, 1]
+# 腰上面鼓出來一點（塞進褲子的球衣會有的樣子），皮帶以下收進褲子裡
+ease = 0.045 + 0.06 * np.exp(-((y - (BELT_Y + 0.42)) / 0.32) ** 2)
+SP = loosen(SP, shirt_faces, ease)
+def smooth(P, faces, mask, it=6, lam=0.5):              # 局部磨平（邊界不動）
+    P = np.array(P, float); nb = {}
+    for vs, _ in faces:
+        for k in range(len(vs)): a, b = vs[k], vs[(k + 1) % len(vs)]; nb.setdefault(a, set()).add(b); nb.setdefault(b, set()).add(a)
+    bd = set(boundary_verts(faces)); ids = [v for v in nb if mask[v] > 0.01 and v not in bd]
+    for _ in range(it):
+        Q = P.copy()
+        for v in ids: Q[v] = P[v] + lam * mask[v] * (P[list(nb[v])].mean(0) - P[v])
+        P = Q
+    return P
+mk = np.zeros(len(SP))
+for S in ('Left', 'Right'):
+    a, b = J[S + 'Arm'], J[S + 'ForeArm']; La = np.linalg.norm(b - a); t = (SP - a) @ (b - a) / La / La
+    mk = np.maximum(mk, np.where((SP[:, 0] > 0) == (S == 'Left'), sm(0.30, 0.45, t) * (1 - sm(0.70, 0.84, t)), 0))
+SP = smooth(SP, shirt_faces, mk, 14, 0.6)
+SP, SUV, SWD, shirt_faces = clip_mesh(SP, SUV, SWD, shirt_faces, lambda x: x[1] - (BELT_Y - 0.30))
+k = 1 - sm(BELT_Y - 0.10, BELT_Y + 0.22, SP[:, 1]); SP = loosen(SP, shirt_faces, -0.26 * k)
+SHIRT_HEM = BELT_Y
 
 shoes = load_proxy('clothes/shoes05/shoes05.json'); HP, HWD = fit(shoes)
 GROUND = HP[:, 1].min()
@@ -301,9 +402,9 @@ body_idx = np.array(sorted(groups['body']))
 covered = np.zeros(len(V), bool)
 flag = suit['delv'][body_idx]
 covered[body_idx] |= flag & interior(body_idx, SP, shirt_faces, 0.30)
-covered[body_idx] |= flag & interior(body_idx, PP, short_faces, 0.30, lambda x: x[:, 1] > HEM_Y + 0.28)
+covered[body_idx] |= flag & interior(body_idx, PP, short_faces, 0.30, lambda x: x[:, 1] > HEM_Y + 0.20)
 covered[body_idx] |= shoes['delv'][body_idx] & (V[body_idx, 1] < J['LeftFoot'][1] - 0.05)
-SOCK_TOP = J['LeftFoot'][1] + 0.36 * (J['LeftLeg'][1] - J['LeftFoot'][1])
+SOCK_TOP = HEM_Y + 0.55                                 # 長襪：一路拉進褲腳裡
 def fore_t(v):
     S = 'Left' if V[v, 0] > 0 else 'Right'; a, b = J[S + 'ForeArm'], J[S + 'Hand']
     return float((V[v] - a) @ (b - a) / ((b - a) @ (b - a)))
@@ -311,7 +412,6 @@ arm_w = lambda v: sum(w for n, w in W[v].items() if 'ForeArm' in n or 'Hand' in 
 leg_w = lambda v: sum(w for n, w in W[v].items() if 'Leg' in n or 'Foot' in n or 'Toe' in n) > 0.6
 for v in body_idx:
     if leg_w(v) and V[v, 1] < SOCK_TOP - 0.22: covered[v] = True
-    if arm_w(v) and 0.745 < fore_t(v) < 0.885: covered[v] = True
 skin_faces = [f for f in body_faces if not all(covered[v] for v, _ in f)]
 # 留下來但還在衣服底下的皮膚（袖口、領口、褲腳裡面）：往裡縮一點，動起來才不會從衣服穿出來
 VS = V.copy()
@@ -325,43 +425,8 @@ tuck(SP, shirt_faces); tuck(PP, short_faces)
 vp, vn, vuv, vw, tris = faces_to_mesh(skin_faces, VS, NV, W, VT)
 add_mesh('skin', vp, vn, vuv, vw, tris, {'src': LAST['src']})
 
-proxy_mesh('shirt', SP, suit['uv'], SWD, shirt_faces)
+proxy_mesh('shirt', SP, SUV, SWD, shirt_faces)
 proxy_mesh('shorts', PP, PUV, PWD, short_faces)
-# 衣服的開口（領口、袖口、下襬、褲腰、褲腳）：每個頂點記下離各開口的距離，滾邊就照這個距離上色
-def loops(faces):
-    cnt = {}
-    for vs, _ in faces:
-        for k in range(len(vs)):
-            e = tuple(sorted((vs[k], vs[(k + 1) % len(vs)]))); cnt[e] = cnt.get(e, 0) + 1
-    adj = {}
-    for (a, b), c in cnt.items():
-        if c == 1: adj.setdefault(a, []).append(b); adj.setdefault(b, []).append(a)
-    seen, out = set(), []
-    for v in adj:
-        if v in seen: continue
-        st, lp = [v], []
-        while st:
-            x = st.pop()
-            if x in seen: continue
-            seen.add(x); lp.append(x); st += adj[x]
-        out.append(lp)
-    return out
-def edge_dist(mesh, sets):
-    for k, pts in enumerate(sets):
-        if len(pts): mesh['ED'][:, k] = cKDTree(np.asarray(pts)).query(mesh['P'])[0]
-ms = {m['name']: m for m in MESHES}
-lp = loops(shirt_faces); cen = [SP[l].mean(0) for l in lp]; shx = J['LeftArm'][0]
-collar = [SP[v] for l, c in zip(lp, cen) if abs(c[0]) < 0.5 * shx and c[1] > J['Spine2'][1] for v in l]
-sleeve = [SP[v] for l, c in zip(lp, cen) if abs(c[0]) > 0.8 * shx for v in l]
-hem = [SP[v] for l, c in zip(lp, cen) if abs(c[0]) < 0.5 * shx and c[1] < J['Spine2'][1] for v in l]
-print('shirt loops', [(len(l), np.round(c, 2).tolist()) for l, c in zip(lp, cen)])
-edge_dist(ms['shirt'], [collar, sleeve, hem])
-lp = loops(short_faces); cen = [PP[l].mean(0) for l in lp]
-print('shorts loops', [(len(l), np.round(c, 2).tolist()) for l, c in zip(lp, cen)])
-edge_dist(ms['shorts'], [[PP[v] for l, c in zip(lp, cen) if c[1] < HEM_Y + 0.5 for v in l], [PP[v] for l, c in zip(lp, cen) if c[1] >= HEM_Y + 0.5 for v in l], []])
-# 球鞋本來附一截灰襪子（另一塊獨立的網格）：拿掉，改用自己的白襪
-scomp = components(len(HP), shoes['faces']); big = {c for c in np.unique(scomp) if (scomp == c).sum() > 300}
-proxy_mesh('shoes', HP, shoes['uv'], HWD, [f for f in shoes['faces'] if scomp[f[0][0]] in big])
 # 衣服的開口（領口、袖口、下襬、褲腰、褲腳）：每個頂點記下離各開口的距離，滾邊就照這個距離上色
 def loops(faces):
     cnt = {}
@@ -398,6 +463,42 @@ edge_dist(ms['shorts'], [[PP[v] for l, c in zip(lp, cen) if c[1] < HEM_Y + 0.5 f
 SHP, SHUV, SHWD, shoe_faces = clip_mesh(HP, shoes['uv'], HWD, shoes['faces'], lambda x: (J['LeftFoot'][1] + 0.22) - x[1])
 proxy_mesh('shoes', SHP, SHUV, SHWD, shoe_faces)
 
+# 皮帶：沿著褲腰外面一圈，厚 4 mm、寬 40 mm（uv.x：繞一圈 0~1，0 在正前方；uv.y：0 下緣、1 上緣）
+_u = np.unique(np.array([v for vs, _ in short_faces for v in vs])); _w = _u[PP[_u, 1] > BELT_Y - 1.3]; _pt = cKDTree(PP[_w]); _c = PP[_w].mean(0)
+bn, NB = 96, 4; rad_ = np.zeros((NB + 1, bn))
+_pp = PP[_w]; _ang = np.arctan2(_pp[:, 0] - _c[0], _pp[:, 2] - _c[2]); _rr = np.hypot(_pp[:, 0] - _c[0], _pp[:, 2] - _c[2])
+for i in range(NB + 1):
+    yy = BELT_Y - 0.36 + 0.40 * i / NB
+    for j in range(bn):
+        a_ = 2 * np.pi * j / bn; da = np.abs((_ang - a_ + np.pi) % (2 * np.pi) - np.pi); w_ = np.exp(-(da / 0.10) ** 2 - ((_pp[:, 1] - min(yy, _pp[:, 1].max() - 0.04)) / 0.16) ** 2); rad_[i, j] = (w_ @ _rr) / w_.sum()
+for _ in range(4): rad_ = (rad_ + np.roll(rad_, 1, 1) + np.roll(rad_, -1, 1)) / 3
+bp, buv, bwd, btr = [], [], [], []
+prof = [(0, 0.015)] + [(i / NB, 0.055 if 0 < i < NB else 0.048) for i in range(NB + 1)] + [(1, 0.0)]
+for (h_, o_) in prof:
+    yy = BELT_Y - 0.36 + 0.40 * h_
+    for j in range(bn + 1):
+        a_ = 2 * np.pi * j / bn; r_ = rad_[int(round(h_ * NB)), j % bn] + o_
+        p = np.array([_c[0] + np.sin(a_) * r_, yy, _c[2] + np.cos(a_) * r_]); bp.append(p); buv.append((j / bn, h_)); bwd.append(PWD[_w[_pt.query(p)[1]]])
+for i in range(len(prof) - 1):
+    for j in range(bn):
+        a_, b_, c_, d_ = i * (bn + 1) + j, i * (bn + 1) + j + 1, (i + 1) * (bn + 1) + j, (i + 1) * (bn + 1) + j + 1; btr += [[a_, b_, c_], [b_, d_, c_]]
+bp = np.array(bp); add_mesh('belt', bp, vertex_normals(bp, btr), buv, bwd, btr)
+
+# 釘鞋的鞋釘：前掌六顆、後跟三顆（站著的時候會吃進土裡）
+sp_, suv_, sw_, st_ = [], [], [], []
+for S, sg in (('Left', 1), ('Right', -1)):
+    tb, ft = J[S + 'ToeBase'], J[S + 'Foot']; sole = HP[(HP[:, 0] * sg > 0)]
+    x0 = (sole[:, 0].min() + sole[:, 0].max()) / 2; zmax, zmin = sole[:, 2].max(), sole[:, 2].min()
+    for (dx, dz, bone) in [(0.0, zmax - 0.42, 'ToeBase'), (-0.24, zmax - 0.72, 'ToeBase'), (0.24, zmax - 0.76, 'ToeBase'), (-0.27, zmax - 1.12, 'ToeBase'), (0.27, zmax - 1.18, 'ToeBase'), (0.0, zmax - 1.02, 'ToeBase'),
+                           (-0.19, zmin + 0.62, 'Foot'), (0.19, zmin + 0.62, 'Foot'), (0.0, zmin + 0.30, 'Foot')]:
+        cx_, cz_ = x0 + dx, dz; near = sole[(np.abs(sole[:, 0] - cx_) < 0.16) & (np.abs(sole[:, 2] - cz_) < 0.16)]
+        y0 = near[:, 1].min() + 0.03 if len(near) else GROUND + 0.03; o = len(sp_)
+        for (yy, wx, wz) in ((y0, 0.095, 0.040), (y0 - 0.10, 0.075, 0.022), (y0 - 0.10, 0.0, 0.0)):
+            for q in range(8): a_ = 2 * np.pi * q / 8; sp_.append(np.array([cx_ + np.cos(a_) * wx, yy, cz_ + np.sin(a_) * wz])); suv_.append((0, 0)); sw_.append({S + bone: 1.0})
+        for r_ in range(2):
+            for q in range(8): a_, b_, c_, d_ = o + r_ * 8 + q, o + r_ * 8 + (q + 1) % 8, o + (r_ + 1) * 8 + q, o + (r_ + 1) * 8 + (q + 1) % 8; st_ += [[a_, b_, c_], [b_, d_, c_]]
+sp_ = np.array(sp_); add_mesh('studs', sp_, vertex_normals(sp_, st_), suv_, sw_, st_)
+
 # 襪子、護腕：身體表面往外推一點的薄殼
 def shell(name, keep, thick, uvfn):
     faces = [f for f in body_faces if all(keep(v) for v, _ in f)]
@@ -405,7 +506,7 @@ def shell(name, keep, thick, uvfn):
     vp, vn, vuv, vw, tris = faces_to_mesh(faces, P2, NV, W, VT)
     vuv = [uvfn(np.array(p)) for p in vp]
     add_mesh(name, vp, vn, vuv, vw, tris)
-shell('socks', lambda v: leg_w(v) and V[v, 1] < SOCK_TOP and V[v, 1] > GROUND + 0.25, 0.032, lambda p: ((p[1] - GROUND) / (SOCK_TOP - GROUND), 0.5))
+shell('socks', lambda v: leg_w(v) and V[v, 1] < SOCK_TOP and V[v, 1] > GROUND + 0.12, 0.032, lambda p: ((p[1] - GROUND) / (SOCK_TOP - GROUND), 0.5))
 shell('bands', lambda v: arm_w(v) and 0.70 < fore_t(v) < 0.93, 0.032, lambda p: (0.5, 0.5))
 
 # ───────── 臉：眼睛、眉毛、睫毛、頭髮 ─────────
@@ -483,6 +584,134 @@ for i in range(6):
         ctr += [[a, c, b], [b, c, d]]
 cp = np.array(cp); cn = vertex_normals(cp, ctr)
 add_mesh('cap', cp, cn, cuv, [{'Head': 1.0}] * len(cp), ctr)
+# ───────── 護具：打擊頭盔、捕手頭盔與面罩、護胸、護膝 ─────────
+def tube(pts, r, seg=8, wd=None):                     # 沿著一串點掃出圓管
+    pts = [np.asarray(p, float) for p in pts]; P_, T_ = [], []; up = np.array([0.0, 1.0, 0.0]); n0 = None
+    for i, p in enumerate(pts):
+        t = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]; t /= np.linalg.norm(t)
+        n = np.cross(t, up if n0 is None else np.cross(n0, t)) if n0 is None else n0 - t * (n0 @ t); n /= max(np.linalg.norm(n), 1e-9); n0 = n; b = np.cross(t, n)
+        for q in range(seg): a = 2 * np.pi * q / seg; P_.append(p + (n * np.cos(a) + b * np.sin(a)) * r)
+    for i in range(len(pts) - 1):
+        for q in range(seg): a, b_, c, d = i * seg + q, i * seg + (q + 1) % seg, (i + 1) * seg + q, (i + 1) * seg + (q + 1) % seg; T_ += [[a, b_, c], [b_, d, c]]
+    return P_, T_
+def shell_mesh(name, rim, off, thick, rows=26, cols=96, vents=None, uvk=0):      # 依頭型做硬殼：rim(方位角) = 下緣的仰角（度）
+    P_, U_, T_ = [], [], []; az = [-np.pi + 2 * np.pi * j / cols for j in range(cols + 1)]
+    Rm = np.zeros((rows + 1, cols))
+    for i in range(rows + 1):
+        for j in range(cols):
+            e0 = np.radians(rim(az[j])); e = e0 + (np.pi / 2 - e0) * (i / rows) ** 0.9; d = adir(az[j], max(e, np.radians(-20)))
+            Rm[i, j] = max(skull_r(d), 0.86 + 0.10 * abs(np.cos(az[j])))
+    for _ in range(7):
+        Rm = (Rm + np.roll(Rm, 1, 1) + np.roll(Rm, -1, 1)) / 3; Rm[1:-1] = (Rm[:-2] + 2 * Rm[1:-1] + Rm[2:]) / 4
+    Rm[-1] = Rm[-1].mean()
+    for layer in (0, 1):
+        o = len(P_)
+        for i in range(rows + 1):
+            for j in range(cols + 1):
+                e0 = np.radians(rim(az[j])); e = e0 + (np.pi / 2 - e0) * (i / rows) ** 0.9
+                P_.append(C + adir(az[j], e) * (Rm[i, j % cols] + off - layer * thick)); U_.append((j / cols, i / rows + layer * 2 + uvk))
+        for i in range(rows):
+            for j in range(cols):
+                a, b, c, d = o + i * (cols + 1) + j, o + i * (cols + 1) + j + 1, o + (i + 1) * (cols + 1) + j, o + (i + 1) * (cols + 1) + j + 1
+                T_ += [[a, b, c], [b, d, c]] if layer == 0 else [[a, c, b], [b, c, d]]
+    n = (rows + 1) * (cols + 1)
+    for j in range(cols): T_ += [[j, n + j, j + 1], [j + 1, n + j, n + j + 1]]                         # 下緣封起來
+    return P_, U_, T_, Rm, az
+def angd(a, b): return abs((a - b + 180) % 360 - 180)
+def put_head(name, parts):
+    P_, U_, T_ = [], [], []
+    for (p, u, t) in parts: o = len(P_); P_ += list(p); U_ += list(u) if u is not None else [(0.5, 9.0)] * len(p); T_ += [[x + o for x in q] for q in t]
+    P_ = np.array(P_); add_mesh(name, P_, vertex_normals(P_, T_), U_, [{'Head': 1.0}] * len(P_), T_)
+def brim(off, ln0, drop, half, thick=0.05, wid=0.30):
+    P_, U_, T_ = [], [], []
+    for layer in (0, 1):
+        o = len(P_)
+        for i in range(BR + 1):
+            s_ = -1 + 2 * i / BR; a = s_ * half; inner = C + adir(a, cap_rim(a)) * (rim_r(a) + off - 0.05); ln = ln0 * (1 - abs(s_) ** 2.6); fw = np.array([np.sin(a * wid), 0, np.cos(a * wid)])
+            for k in range(BC + 1):
+                t = k / BC; q = inner + fw * ln * t; q[1] -= (drop * t + 0.05 * t * t) * ln / ln0 + 0.05 * s_ * s_ * t
+                if layer: q[1] -= thick * (1 - t ** 5) * (1 - abs(s_) ** 5)
+                P_.append(q); U_.append((0.5 + 0.5 * s_, 5.0 + 0.5 * t))
+        for i in range(BR):
+            for k in range(BC):
+                a, b, c, d = o + i * (BC + 1) + k, o + (i + 1) * (BC + 1) + k, o + i * (BC + 1) + k + 1, o + (i + 1) * (BC + 1) + k + 1
+                T_ += ([[a, c, b], [b, c, d]] if layer == 0 else [[a, b, c], [b, d, c]])
+    return P_, U_, T_
+# 打擊頭盔：硬殼、左耳有護耳（右打者面向投手的那一側），前面有短短的帽舌
+def helmet_rim(a):
+    d = np.degrees(a); base = np.degrees(cap_rim(a)) - 3
+    ear_l = np.exp(-(angd(d, 86) / 34) ** 4); back = np.exp(-(angd(d, 180) / 60) ** 4)
+    return base - 40 * ear_l - 16 * back
+hp, hu, ht, _, _ = shell_mesh('helmet', helmet_rim, 0.20, 0.10)
+put_head('helmet', [(hp, hu, ht), brim(0.20, 0.52, 0.10, np.radians(52))])
+# 捕手頭盔（曲棍球式）：後腦、兩側到下巴都包住，前面開口裝鐵面罩
+def cm_rim(a):
+    d = np.degrees(a); f = angd(d, 0)
+    return float(np.interp(f, [0, 38, 52, 62, 75, 120, 180], [27, 25, 8, -34, -44, -40, -30]))
+hp, hu, ht, _, _ = shell_mesh('cmask', cm_rim, 0.24, 0.12)
+bars = []
+def cage_pt(az_, y_):                                 # 面罩表面：往前凸的橢球
+    a = np.radians(az_); k = np.sqrt(max(0.0, 1 - ((y_ + 0.42) / 1.35) ** 2)); return C + np.array([np.sin(a) * 1.06 * (0.55 + 0.45 * k), y_, 0.18 + np.cos(a) * 1.42 * (0.62 + 0.38 * k)])
+for y_, az_ in ((0.40, 50), (0.16, 60), (-0.30, 62), (-0.56, 60), (-0.82, 56), (-1.08, 50)): bars.append(tube([cage_pt(q, y_) for q in np.linspace(-az_, az_, 25)], 0.026))
+for az_ in (-54, -27, 27, 54): bars.append(tube([cage_pt(az_ * (1 - 0.10 * abs(k_ - 0.4)), y_) for k_, y_ in enumerate(np.linspace(0.40, -1.08, 15) / 1.0)] if False else [cage_pt(az_, y_) for y_ in np.linspace(0.40, -1.08, 17)], 0.026))
+bars.append(tube([cage_pt(0, y_) for y_ in np.linspace(-0.30, -1.08, 11)], 0.026))
+rimp = [cage_pt(q, 0.46) for q in np.linspace(-56, 56, 21)] + [cage_pt(62, y_) for y_ in np.linspace(0.30, -1.0, 13)] + [cage_pt(q, -1.16) for q in np.linspace(54, -54, 21)] + [cage_pt(-62, y_) for y_ in np.linspace(-1.0, 0.30, 13)]
+rimp.append(rimp[0]); bars.append(tube(rimp, 0.045))
+chin = []                                             # 下巴墊、額頭墊
+for (yy, zz, wx, hh) in ((-1.10, 1.06, 0.40, 0.13), (0.42, 1.24, 0.62, 0.12)): 
+    pp_ = tube([C + np.array([x_, yy, zz - 0.45 * (x_ / max(wx, .1)) ** 2 * 0.5]) for x_ in np.linspace(-wx, wx, 13)], hh, 12); chin.append((pp_[0], [(0.5, 11.0)] * len(pp_[0]), pp_[1]))
+put_head('cmask', [(hp, hu, ht)] + [(p_, [(0.5, 10.0)] * len(p_), t_) for p_, t_ in bars] + chin)
+
+def pad_shell(name, src_faces, P_, N_, WD_, off_fn, back, wfix=None):          # 從一塊表面往外長出有厚度的護具；off_fn(頂點座標) = 厚度
+    faces = [f for f in src_faces]; vids = sorted({v for f in faces for v in f}); ix = {v: i for i, v in enumerate(vids)}; n = len(vids)
+    pp = np.array([P_[v] for v in vids]); nn_ = np.array([N_[v] for v in vids]); th = np.array([off_fn(p) for p in pp])
+    outP = np.concatenate([pp + nn_ * th[:, None], pp + nn_ * back]); T_ = []; cnt = {}
+    for f in faces:
+        q = [ix[v] for v in f]
+        for k in range(1, len(q) - 1): T_.append([q[0], q[k], q[k + 1]]); T_.append([n + q[0], n + q[k + 1], n + q[k]])
+        for k in range(len(q)): e = (q[k], q[(k + 1) % len(q)]); cnt[(min(e), max(e))] = cnt.get((min(e), max(e)), []) + [e]
+    bset = {}
+    for e in cnt.values():
+        if len(e) == 1: a, b = e[0]; T_ += [[a, n + a, b], [b, n + a, n + b]]; bset[a] = 1; bset[b] = 1
+    wd = [dict(WD_[v]) for v in vids]
+    if wfix: wd = [wfix(p, w) for p, w in zip(pp, wd)]
+    uv = [(p[0], p[1]) for p in pp]
+    add_mesh(name, outP, vertex_normals(outP, T_), uv + uv, wd + wd, T_)
+    ed = np.array(sorted(bset)); MESHES[-1]['ED'][:n, 0] = cKDTree(outP[ed]).query(outP[:n])[0]; MESHES[-1]['ED'][n:, 0] = 0
+# 護胸：蓋住胸口、肩膀前緣到皮帶上面
+SN = vertex_normals(SP, [[vs[0], vs[i], vs[i + 1]] for vs, _ in shirt_faces for i in range(1, len(vs) - 1)])
+SPs = smooth(SP, shirt_faces, np.ones(len(SP)), 10, 0.5); SNs = vertex_normals(SPs, [[vs[0], vs[i], vs[i + 1]] for vs, _ in shirt_faces for i in range(1, len(vs) - 1)])
+CH0 = J['Spine2'][1]
+def on_chest(v):
+    p = SP[v]; n_ = SNs[v]; w_ = 1.72 - 0.42 * sm(CH0 - 0.2, BELT_Y, p[1]) if p[1] < CH0 else 1.72
+    return n_[2] > 0.02 and abs(p[0]) < w_ and p[1] > BELT_Y - 0.22 and p[1] < CH0 + 2.02 - 0.30 * (1 - min(1, (abs(p[0]) / 0.9) ** 2)) - 0.9 * max(0, abs(p[0]) - 1.45)
+chest_faces = [vs for vs, _ in shirt_faces if all(on_chest(v) for v in vs)]
+def trunkw(p, w):
+    w = {n: x for n, x in w.items() if 'Arm' not in n and 'Shoulder' not in n and 'Leg' not in n}; return w or {'Spine2': 1.0}
+pad_shell('chestp', chest_faces, SPs, SNs, SWD, lambda p: 0.30, 0.02, trunkw)
+# 護膝：膝蓋上緣到腳背，外面三片硬殼
+for S, sg in (('Left', 1), ('Right', -1)):
+    kn, an = J[S + 'Leg'], J[S + 'Foot']; shank = an - kn; Ls = np.linalg.norm(shank)
+    lgP, lgN = [], []; cols, rows = 28, 40; T_ = []
+    legv = np.array([v for v in sorted(groups['body']) if V[v, 0] * sg > 0 and V[v, 1] < kn[1] + 1.6 and V[v, 1] > an[1] - 0.4]); legP = np.concatenate([V[legv], PP[(PP[:, 0] * sg > 0) & (PP[:, 1] < kn[1] + 1.8)]])
+    Pg = []; faces_ = []; Wg = []
+    for i in range(rows + 1):
+        yy = kn[1] + 0.95 - (0.95 + Ls + 0.10) * i / rows; t = np.clip((yy - kn[1]) / (an[1] - kn[1]), -0.4, 1); cen_ = kn + shank * t; half = np.radians(np.interp(yy - kn[1], [-Ls, -Ls * 0.45, -0.3, 0.3, 0.95], [66, 84, 92, 88, 58]))
+        rel_ = legP - cen_; rr = np.hypot(rel_[:, 0], rel_[:, 2]); an_ = np.arctan2(rel_[:, 0], rel_[:, 2]); wy = np.exp(-((legP[:, 1] - yy) / 0.20) ** 2)
+        for j in range(cols + 1):
+            a_ = -half + 2 * half * j / cols; da = np.abs((an_ - a_ + np.pi) % (2 * np.pi) - np.pi); w_ = np.exp(-(da / 0.35) ** 2) * wy * np.exp(5 * rr) + 1e-12; r_ = float((w_ * rr).sum() / w_.sum())
+            Pg.append(np.array([cen_[0] + np.sin(a_) * r_, yy, cen_[2] + np.cos(a_) * r_])); Wg.append({S + 'Leg': 1.0} if yy < kn[1] + 0.25 else {S + 'Leg': 0.62, S + 'UpLeg': 0.38})
+    Pg = np.array(Pg)
+    for i in range(rows):
+        for j in range(cols): a, b, c, d = i * (cols + 1) + j, i * (cols + 1) + j + 1, (i + 1) * (cols + 1) + j, (i + 1) * (cols + 1) + j + 1; faces_.append([a, c, d, b])
+    Ng = vertex_normals(Pg, [[f[0], f[k], f[k + 1]] for f in faces_ for k in (1, 2)])
+    if (Ng[:, 2]).mean() < 0: faces_ = [f[::-1] for f in faces_]; Ng = -Ng
+    def thick(p, kn=kn): 
+        h = p[1] - kn[1]; return 0.24 + 0.16 * np.exp(-((h - 0.05) / 0.34) ** 2) + 0.05 * np.exp(-((h + 0.72) / 0.10) ** 2) * -1 + 0.05 * np.exp(-((h - 0.52) / 0.07) ** 2) * -1
+    pad_shell('shin' + S[0], faces_, Pg, Ng, Wg, thick, 0.10)
+    MESHES[-1]['UV'] = [((u_ - kn[0]) * 0.1, (v_ - kn[1]) / Ls) for u_, v_ in MESHES[-1]['UV']]
+    MESHES[-1]['UV'] = np.array(MESHES[-1]['UV'])
+
 # 戴帽子時的頭髮：帽子裡面的不要（只留鬢角和後頸），靠近帽緣的往頭皮貼，免得穿出帽子
 def cap_pol(q):
     r = q - C; L = np.linalg.norm(r)

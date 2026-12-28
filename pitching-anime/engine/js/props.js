@@ -1,8 +1,23 @@
 // 道具：手套、棒球、藥球、水袋、牆（柔和立體風的材質）
 import * as THREE from 'three';
 import { toonMat, softMat } from './toon.js';
+import { clothFrag, clothUniforms } from './shade.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+// 皮革：細小的毛孔與摺痕（用雜訊算高度）、使用過的深淺；side 兩面都畫
+export function leatherMat(color, rough = 0.46) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, clothUniforms());
+    sh.vertexShader = 'varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;');
+    sh.fragmentShader = 'varying vec3 vLo;\n' + clothFrag + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>\n { float a = texNoise(vLo * 38.0), b = texNoise(vLo * 130.0 + 5.0), c = texNoise(vLo * 700.0); diffuseColor.rgb *= 0.74 + 0.34 * a + 0.16 * b - 0.10 * step(0.72, c); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (texNoise(vLo * 60.0) - 0.5) * 0.25, 0.2, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float cr = abs(texNoise(vLo * 95.0) - 0.5) * 2.0; float h = (texNoise(vLo * 900.0) - 0.5) * 0.00022 + smoothstep(0.0, 0.12, cr) * 0.0006 + texNoise(vLo * 30.0) * 0.0016; normal = bumpN(normal, h, -vViewPosition, faceDirection); }');
+  };
+  m.customProgramCacheKey = () => 'leather';
+  return m;
+}
 const DEG = Math.PI / 180, Y_UP = V(0, 1, 0);
 const SPH = new THREE.SphereGeometry(1, 24, 16);
 
@@ -36,7 +51,7 @@ function stallGeo(rings, capStart = true, capEnd = true) {
 // 真的手套的樣子：扁扁的皮指套緊靠在一起、拇指和食指之間一整片網、背面有滾邊與腕帶、指尖用皮繩串起來
 export function makeGlove(pal) {
   const g = new THREE.Group();
-  const M = { glove: softMat({ color: pal.glove, side: THREE.DoubleSide }, { rough: 0.52 }), dark: softMat({ color: pal.gloveDark, side: THREE.DoubleSide }, { rough: 0.6 }),
+  const M = { glove: leatherMat(pal.glove, 0.48), dark: leatherMat(pal.gloveDark, 0.56),
     lace: toonMat(pal.lace, { rough: 0.6 }), patch: toonMat(pal.sleeve) };
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
   const tube = (pts, r, mat) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.max(8, pts.length * 6), r, 6, false), mat);
@@ -90,6 +105,43 @@ export function makeGlove(pal) {
     add(stallGeo(rings), M.dark); }
   { const m = add(new THREE.BoxGeometry(0.022, 0.003, 0.030), M.patch); m.position.set(-0.070, -0.0300, 0.012); }
   for (let k = 0; k < 5; k++) { const m = add(SPH, M.lace); m.position.set(-0.112, 0.012, -0.036 + k * 0.019); m.scale.set(0.004, 0.005, 0.007); }
+  return g;
+}
+
+// 捕手手套（左手）：一整塊圓厚的餅，沒有分指；邊緣一圈厚墊、中間深深的口袋、拇指與食指之間一片網
+// 座標跟一般手套一樣：x = 手指方向、y = 掌心（口袋）方向、z = 小指側
+export function makeMitt(pal) {
+  const g = new THREE.Group();
+  const M = { glove: leatherMat(pal.glove), dark: leatherMat(pal.gloveDark), lace: toonMat(pal.lace, { rough: 0.6 }), edge: leatherMat(pal.gloveDark, 0.7) };
+  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const tube = (pts, r, mat, closed = false) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed, 'centripetal'), Math.max(12, pts.length * 8), r, 8, closed), mat);
+  // 外形：俯看是略寬的圓，靠手腕那側收窄，拇指與食指之間有一個缺口（用網補起來）
+  const R = a => { const c = Math.cos(a), s = Math.sin(a); const base = 0.128 + 0.012 * c - 0.010 * (Math.max(0, -c) ** 2); const notch = 0.026 * Math.exp(-((((a + 0.62 + Math.PI) % (2 * Math.PI) - Math.PI) / 0.20) ** 2)); return (base + 0.006 * s) - notch; };
+  const CX = 0.022, CZ = -0.006, NA = 96, NR = 18, pos = [], idx = [];
+  const cup = q => 0.046 * Math.pow(q, 2.2);                        // 口袋的弧度：越外圈越往前包
+  const fatness = q => 0.017 + 0.027 * Math.exp(-(((q - 0.80) / 0.17) ** 2));      // 外圈一圈厚墊
+  for (const side of [1, -1]) for (let i = 0; i <= NR; i++) for (let j = 0; j < NA; j++) {
+    const q = i / NR, a = j / NA * Math.PI * 2, r = R(a) * q, e = q > 0.86 ? Math.sqrt(Math.max(0, 1 - ((q - 0.86) / 0.14) ** 2)) : 1;
+    pos.push(CX + Math.cos(a) * r, 0.006 + cup(q) + side * fatness(q) * 0.62 * e, CZ + Math.sin(a) * r);
+  }
+  const n = (NR + 1) * NA;
+  for (let s = 0; s < 2; s++) for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++) { const a = s * n + i * NA + j, b = s * n + i * NA + (j + 1) % NA, c = a + NA, d = b + NA; if (s) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  add(geo, M.glove);
+  const surf = (q, a, off = 0) => V(CX + Math.cos(a) * R(a) * q, 0.006 + cup(q) + (fatness(q) * 0.62 + 0.0012) * (off < 0 ? -1 : 1) + off, CZ + Math.sin(a) * R(a) * q);
+  // 口袋：中間被球打得發亮的深色皮
+  { const p2 = [], i2 = []; for (let i = 0; i <= 10; i++) for (let j = 0; j < 64; j++) { const q = i / 10 * 0.60, a = j / 64 * Math.PI * 2, v = surf(q, a); p2.push(v.x, v.y + 0.0006, v.z); }
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 64; j++) { const a = i * 64 + j, b = i * 64 + (j + 1) % 64, c = a + 64, d = b + 64; i2.push(a, b, c, b, d, c); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); gg.setIndex(i2); gg.computeVertexNormals(); add(gg, M.dark); }
+  // 外圈滾邊與皮繩
+  tube(Array.from({ length: 48 }, (_, k) => { const a = k / 48 * Math.PI * 2, r = R(a) * 1.0; return V(CX + Math.cos(a) * r, 0.006 + cup(1), CZ + Math.sin(a) * r); }), 0.0042, M.edge, true);
+  for (let k = 0; k < 22; k++) { const a = -0.25 + k / 22 * 4.6, p = surf(0.985, a), p1 = surf(0.90, a + 0.07); tube([p, p.clone().lerp(p1, 0.5).add(V(0, 0.003, 0)), p1], 0.0018, M.lace); }
+  // 網：缺口處一片編織的皮條
+  { const a0 = -0.62; for (let k = -2; k <= 2; k++) { const a = a0 + k * 0.085, p = surf(0.74, a), e = V(CX + Math.cos(a) * (0.150 - Math.abs(k) * 0.003), 0.052, CZ + Math.sin(a) * (0.150 - Math.abs(k) * 0.003)); add(stallGeo([0, 0.25, 0.5, 0.75, 1].map(s => ({ p: p.clone().lerp(e, s).add(V(0, 0.004 * Math.sin(Math.PI * s), 0)), b: V(-Math.sin(a), 0, Math.cos(a)), w: 0.0105, th: 0.005 }))), M.dark); }
+    for (let k = 0; k < 4; k++) { const r = 0.108 + k * 0.0135; tube([-0.27, -0.13, 0, 0.13, 0.27].map(d => V(CX + Math.cos(a0 + d) * r, 0.040 + k * 0.004, CZ + Math.sin(a0 + d) * r)), 0.0030, M.lace); } }
+  // 手背：腕帶與手掌套
+  { const rings = []; for (let i = 0; i <= 8; i++) { const s = i / 8, e = Math.sqrt(Math.max(0.05, 1 - Math.pow(2 * s - 1, 2))); rings.push({ p: V(-0.062 + 0.010 * s, -0.022, -0.052 + 0.104 * s), b: V(1, 0, 0), w: 0.052 * (0.5 + 0.5 * e), th: 0.016 * (0.5 + 0.5 * e) }); } add(stallGeo(rings), M.dark); }
+  g.userData.pocket = V(0.030, 0.052, -0.012); g.userData.mitt = true;
   return g;
 }
 

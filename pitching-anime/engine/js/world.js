@@ -87,7 +87,7 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   pm.dispose();
   const camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 900);
 
-  // ── 光：半球光＋主光（有影子）＋補光＋背光（數值沿用港湖 3D 人物模組）──
+  // ── 光：半球光＋主光（有影子）＋補光＋背光──
   const amb = new THREE.HemisphereLight('#eaf3ff', '#cfc7bb', 0.58);
   const sun = new THREE.DirectionalLight('#fff3df', 2.3);
   const SUN_DIR = new THREE.Vector3(-0.40, 1.0, 0.64).normalize();

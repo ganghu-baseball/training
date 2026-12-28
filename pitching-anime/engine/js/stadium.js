@@ -147,19 +147,19 @@ function ribbonTexture() {
   const W = 1024, Hh = 64, c = canvas(W, Hh), g = c.getContext('2d');
   g.fillStyle = '#1b2440'; g.fillRect(0, 0, W, Hh);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "900 40px 'Noto Sans TC',sans-serif";
-  ['港湖特訓班', '投球教室', '一起練投球', '港湖特訓班'].forEach((t, i) => { g.fillStyle = i % 2 ? '#ffffff' : '#f79a45'; g.fillText(t, 128 + i * 256, 34); });
+  ['投球教室', '一起練投球', '慢慢練・不受傷', '投球教室'].forEach((t, i) => { g.fillStyle = i % 2 ? '#ffffff' : '#f79a45'; g.fillText(t, 128 + i * 256, 34); });
   return tex(c, { repeat: true });
 }
 function scoreboardTexture() {
   const W = 1024, Hh = 400, c = canvas(W, Hh), g = c.getContext('2d');
   g.fillStyle = '#141c33'; g.fillRect(0, 0, W, Hh);
   g.fillStyle = '#f47a22'; g.fillRect(0, 0, W, 74);
-  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "900 50px 'Noto Sans TC',sans-serif"; g.fillText('港湖特訓班　投球教室', W / 2, 39);
+  g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "900 50px 'Noto Sans TC',sans-serif"; g.fillText('投球教室', W / 2, 39);
   g.font = "700 40px 'Barlow Condensed','Noto Sans TC',sans-serif";
   const x0 = 250, cw = 66;
   for (let i = 0; i < 9; i++) { g.fillStyle = '#9fb0cc'; g.fillText(String(i + 1), x0 + i * cw, 112); }
   for (const [k, t] of [[9.6, 'R'], [10.6, 'H'], [11.6, 'E']]) { g.fillStyle = '#f7c53a'; g.fillText(t, x0 + k * cw - 20, 112); }
-  const rows = [['客隊', '0 0 1 0 0 0 2 0', '3 7 1'], ['港湖', '1 0 0 2 0 1 0', '4 9 0']];
+  const rows = [['客隊', '0 0 1 0 0 0 2 0', '3 7 1'], ['主隊', '1 0 0 2 0 1 0', '4 9 0']];
   rows.forEach(([name, inn, tot], j) => {
     const y = 172 + j * 66;
     g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(30, y - 28, W - 60, 56);
@@ -264,7 +264,7 @@ export function buildStadium() {
   // 全壘打牆（深藍色護墊、黃色上緣、廣告看板）與外野看台
   const ofPts = []; for (let a = -45; a <= 45; a += 2.5) { const th = a * DEG, R = wallR(th); ofPts.push({ x: HX - Math.cos(th) * R, z: Math.sin(th) * R, th: a }); }
   const ofPath = withNormals(ofPts, HX, 0);
-  const wallT = wallTexture([[70, 300, '#f47a22', '#ffffff', '港湖特訓班'], [560, 260, '#f4f2ec', '#22305a', '投球教室'], [1010, 330, '#2f8f5b', '#ffffff', '一起練投球'], [1540, 300, '#f4f2ec', '#f47a22', '全身接力']]);
+  const wallT = wallTexture([[70, 300, '#f47a22', '#ffffff', '投球教室'], [560, 260, '#f4f2ec', '#22305a', '投球教室'], [1010, 330, '#2f8f5b', '#ffffff', '一起練投球'], [1540, 300, '#f4f2ec', '#f47a22', '全身接力']]);
   strip(ofPath, () => [0, 0], () => [0, 2.8], L('#ffffff', { map: wallT }), 40, 1, root, true);
   const seatsOF = L('#d3d9e4', { map: crowdTexture('#27406e', '#2f4b80', 0.66, 5) });
   const seatsIF = L('#d3d9e4', { map: crowdTexture('#2b4474', '#27406e', 0.62, 9) });
@@ -295,7 +295,7 @@ export function buildStadium() {
   for (let t = 0; t <= 100; t += 4) ifPts.push({ x: HX + D3[0] * t + O3[0] * standD(t), z: D3[1] * t + O3[1] * standD(t), t });
   const ifPath = withNormals(ifPts, -10, 0);
   const k = p => 1 - 0.42 * sstep(40, 100, p.t);                                       // 往外野方向看台漸漸變矮
-  const padT = wallTexture([[120, 280, '#f47a22', '#ffffff', '港湖特訓班'], [700, 260, '#f4f2ec', '#22305a', '投球教室'], [1250, 330, '#f4f2ec', '#f47a22', '一起練投球']]);
+  const padT = wallTexture([[120, 280, '#f47a22', '#ffffff', '投球教室'], [700, 260, '#f4f2ec', '#22305a', '投球教室'], [1250, 330, '#f4f2ec', '#f47a22', '一起練投球']]);
   strip(ifPath, () => [0, 0], () => [0, 1.25], L('#ffffff', { map: padT }), 36, 1, root);
   strip(ifPath, () => [0, 1.25], () => [0.9, 1.25], concrete, 10, 1, root);
   strip(ifPath, () => [0.9, 1.45], p => [0.9 + 17 * k(p), 1.45 + 8.6 * k(p)], seatsIF, 16, 1.4, root);
