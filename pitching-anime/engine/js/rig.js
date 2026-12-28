@@ -43,8 +43,8 @@ export function solveSkeleton(p) {
   // ── 手臂（胸廓座標系內的角度）──
   if (p.bat) solveBat(p, S);
   else {
-    S.rArm = clearArm(p.rIK && p.rIK.w > 0 ? solveArmIK(p.ra, p.rIK, +1, S) : solveArm(p.ra, +1, S), +1, S, p.ra);
-    S.lArm = clearArm(p.lIK && p.lIK.w > 0 ? solveArmIK(p.la, p.lIK, -1, S) : solveArm(p.la, -1, S), -1, S, p.la);
+    S.lArm = clearArm(p.lIK && p.lIK.w > 0 ? solveArmIK(p.la, toWorldIK(p.lIK, S), -1, S) : solveArm(p.la, -1, S), -1, S, p.la);
+    S.rArm = clearArm(p.rIK && p.rIK.w > 0 ? solveArmIK(p.ra, toWorldIK(p.rIK, S), +1, S) : solveArm(p.ra, +1, S), +1, S, p.ra);
   }
 
   // ── 雙腳 ──
@@ -146,8 +146,16 @@ function clearArm(A, side, S, fk) {
   const k = 1 - 0.0015 / sum;
   const W = A.wrist.clone().addScaledVector(S.F, k * Math.max(a, b * 0.9)), E = A.elbow.clone().addScaledVector(S.R, k * side * 1.5 * Math.max(c, b * 0.7)).addScaledVector(S.F, k * (b * 0.8 + c * 0.4));
   const g = armAnglesFromTarget(S, side, W, E.sub(A.sh).normalize()), B = solveArm({ ...g, pro: fk.pro, wf: fk.wf }, side, S);
-  if (A.miss !== undefined) { B.hd = A.hd; B.n = A.n; setHand(B); B.miss = A.miss; } return B;
+  if (A.wr) { wristPose(B, side, A.wr); B.miss = A.miss; } else if (A.miss !== undefined) { B.hd = A.hd; B.n = A.n; setHand(B, A.swing); B.miss = A.miss; } return B;
 }
+// ik.chest：手腕位置 p 用胸口座標 [前, 上, 右] 寫，手掌方向用 ik.wrist 的關節角度；ik.inGlove：p、hd、n 用左手手套的座標寫（投球手伸進手套裡握球）
+function toWorldIK(ik, S) {
+  if (ik.chest) return { ...ik, p: S.F.clone().multiplyScalar(ik.p[0]).addScaledVector(S.U, ik.p[1]).addScaledVector(S.R, ik.p[2]).add(S.P3).toArray(), hd: [1, 0, 0], n: [0, 1, 0] };
+  if (ik.inGlove) { const L = S.lArm, z = L.hd.clone().cross(L.n).normalize(), g = ([a, b, c]) => L.hd.clone().multiplyScalar(a).addScaledVector(L.n, b).addScaledVector(z, c); return { ...ik, p: g(ik.p).add(gloveOrigin(L)).toArray(), hd: g(ik.hd).toArray(), n: g(ik.n).toArray() }; }
+  return ik;
+}
+// 手套的原點（掌心）：手腕沿手指方向 7.8 公分、往掌心 1.6 公分
+export const gloveOrigin = L => L.wrist.clone().addScaledVector(L.hd, 0.078).addScaledVector(L.n, 0.016);
 export function solveArmIK(fk, ik, side, S) {
   const hd = V(...ik.hd).normalize(), n = V(...ik.n); n.addScaledVector(hd, -n.dot(hd)).normalize();
   const o = ik.off, W = V(...ik.p).addScaledVector(hd, -o[0]).addScaledVector(n, -o[1]).addScaledVector(hd.clone().cross(n), -o[2]); clearChest(W, S, S.pad || 0.050);
@@ -155,12 +163,23 @@ export function solveArmIK(fk, ik, side, S) {
   const a = armAnglesFromTarget(S, side, W, pole), w = Math.min(1, ik.w ?? 1), b = {};
   for (const k of ['abd', 'hz', 'er', 'ef']) b[k] = w >= 1 ? a[k] : fk[k] + (near(a[k], fk[k]) - fk[k]) * w;
   const A = solveArm({ ...b, pro: fk.pro, wf: fk.wf }, side, S);
+  if (ik.wrist) { wristPose(A, side, ik.wrist); A.swing = true; A.miss = A.wrist.distanceTo(W) * w; return A; }
   if (w < 1) { A.hd = A.hd.clone().lerp(hd, w).normalize(); const m = A.n.clone().lerp(n, w); m.addScaledVector(A.hd, -m.dot(A.hd)).normalize(); A.n = m; } else { A.hd = hd; A.n = n; }
-  setHand(A); A.miss = A.wrist.distanceTo(W) * w; return A;
+  A.swing = !!(ik.chest || ik.inGlove); setHand(A, A.swing); A.miss = A.wrist.distanceTo(W) * w; return A;
 }
 // 手掌方向定了以後，前臂的扭轉跟著掌心走
-function setHand(A) {
-  const nf = A.n.clone().addScaledVector(A.f, -A.n.dot(A.f)); if (nf.lengthSq() > 1e-4) A.nf = nf.normalize();
+// 用關節角度擺手掌：[前臂旋轉（正＝旋後、掌心朝上；負＝旋前、拇指朝下）, 手腕屈（正＝往掌心彎）, 尺偏（正＝往小指側）]
+function wristPose(A, side, [pro, flex, dev]) {
+  const n0 = side > 0 ? A.p.clone().cross(A.h) : A.h.clone().cross(A.p); n0.addScaledVector(A.f, -n0.dot(A.f)).normalize();
+  A.nf = rotAround(n0, A.f, side * pro * DEG); const sd = A.f.clone().cross(A.nf).normalize(), b = Math.hypot(flex, dev) * DEG;       // 手指彎向 flex·掌心 + dev·側邊
+  if (b < 1e-5) { A.hd = A.f.clone(); A.n = A.nf.clone(); }
+  else { const to = A.nf.clone().multiplyScalar(flex * DEG / b).addScaledVector(sd, dev * DEG / b), ax = A.f.clone().cross(to).normalize(); A.hd = rotAround(A.f, ax, b).normalize(); A.n = rotAround(A.nf, ax, b).normalize(); }
+  A.wr = [pro, flex, dev]; setHand(A, true);
+}
+// swing：手腕彎很多時（例如手套立在胸前），先把手掌「扳回」跟前臂成一直線，再看掌心朝哪，前臂才不會多扭一圈
+function setHand(A, swing) {
+  if (swing) A.nf = A.n.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(A.hd, A.f));
+  const nf = A.n.clone().addScaledVector(A.f, -A.n.dot(A.f)); if (!swing && nf.lengthSq() > 1e-4) A.nf = nf.normalize();
   A.hand = A.wrist.clone().addScaledVector(A.hd, 0.075).addScaledVector(A.n, 0.012); A.ball = A.wrist.clone().addScaledVector(A.hd, 0.105).addScaledVector(A.n, 0.040);
 }
 // 雙手握棒。bat：{ h: 雙手中間的位置, d: 棒頭方向, rp/lp: 兩邊手肘往哪邊（胸口座標）, low: 'l' 左手在下（右打）, wr/wl: 手還握著棒子的比重（收棒時上面的手可以放開） }

@@ -3,7 +3,7 @@
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
 <style>html,body{margin:0;background:#8fa3b0;overflow:hidden}canvas{display:block}</style></head><body>
 <script type="module">
-// 手套的近照檢查（不載入球場，很快）：shot({ m: 動作, t, c: [手套座標的鏡頭位置], l: [看哪裡], up: [上方], fov, only: 只看手套, fold, w: 1 = 世界座標 })
+// 手套的近照檢查（不載入球場，很快）：shot({ m: 動作, t, c: [手套座標的鏡頭位置], l: [看哪裡], up: [上方], fov, only: 只看手套, fold, w: 1 = 世界座標, g: 1 = 世界方向、以手套為中心 })
 import * as THREE from 'three';
 import { loadHero } from './js/hero.js';
 import { loadBall } from './js/props.js';
@@ -13,8 +13,7 @@ import { makeGloveMesh, pocketAt } from './js/glove.js';
 import { makeBaseball } from './js/props.js';
 import { PALETTES } from './js/toon.js';
 import { Actor } from './js/actor.js';
-import { makePitch, ARM_POSE, poseAt } from './js/motions.js';
-import { solveSkeleton } from './js/rig.js';
+import { makePitch } from './js/motions.js';
 import { setOccluders } from './js/shade.js';
 const W = innerWidth, H = innerHeight;
 await document.fonts.load("700 40px 'Barlow Condensed'", '18'); await Promise.all([loadHero(), loadBall(), loadField()]);
@@ -32,30 +31,14 @@ window.pockets = () => ['glove', 'field', 'first', 'mitt'].map(k => k + ' ' + [0
 // 只看一個手套（可以放球）：{ k: 種類, f: 開合, ball, hit, c, l, up, fov, sun }
 const solo_ = window.solo = o => {
   for (const v of Object.values(cache)) { v.h.group.visible = false; if (v.a.ball) v.a.ball.visible = false; } for (const g of Object.values(solo)) g.visible = false;
-  const g = solo[o.k] = solo[o.k] || makeGloveMesh(o.k, PALETTES.home); if (!g.parent) scene.add(g); g.visible = true; g.userData.fold(o.f, o.hit || 0); solB.visible = !!o.ball; solB.position.copy(pocketAt(o.k, o.f)); solB.rotation.set(1, 2, 0.4);
+  const g = solo[o.k] = solo[o.k] || makeGloveMesh(o.k, PALETTES.home); if (!g.parent) scene.add(g); g.visible = true; g.userData.fold(o.f, o.hit || 0, o.ball ? pocketAt(o.k, o.f) : null); solB.visible = !!o.ball; solB.position.copy(pocketAt(o.k, o.f)); solB.rotation.set(1, 2, 0.4);
   cam.position.set(...o.c); cam.up.set(...(o.up || [1, 0, 0])); cam.fov = o.fov || 30; cam.updateProjectionMatrix(); cam.lookAt(...(o.l || [0.06, 0.03, -0.02])); for (const q of L) { q.target.position.set(0, 0, 0); q.position.copy(q === sun ? V(o.sun || [0.6, 1, 0.6]).normalize() : q.d).multiplyScalar(18); }
   setOccluders([]); r.render(scene, cam); };
 window.shot = o => { if (o.k) return solo_(o); solB.visible = false; for (const g of Object.values(solo)) g.visible = false;
   const A = actorOf(o.m || 'pitch'); for (const [k, v] of Object.entries(cache)) { v.h.group.visible = v === A; if (v.a.ball && v !== A) v.a.ball.visible = false; }
   const S = A.up(o.t); setOccluders([S]); const g = A.h.glove; if (o.fold !== undefined) g.userData.fold(o.fold); A.h.root.visible = !o.only; g.updateMatrixWorld(true);
-  const m = o.w ? new THREE.Matrix4() : g.matrixWorld, l = V(o.l || [0.05, 0, 0]).applyMatrix4(m); cam.position.copy(V(o.c).applyMatrix4(m)); cam.up.copy(o.up ? V(o.up).transformDirection(m) : V([0, 1, 0])); cam.fov = o.fov || 30; cam.updateProjectionMatrix(); cam.lookAt(l); cam.updateMatrixWorld();
+  const m = o.g ? new THREE.Matrix4().setPosition(g.position) : o.w ? new THREE.Matrix4() : g.matrixWorld, l = V(o.l || [0.05, 0, 0]).applyMatrix4(m); cam.position.copy(V(o.c).applyMatrix4(m)); cam.up.copy(o.up ? V(o.up).transformDirection(m) : V([0, 1, 0])); cam.fov = o.fov || 30; cam.updateProjectionMatrix(); cam.lookAt(l); cam.updateMatrixWorld();
   for (const q of L) { q.target.position.copy(l); q.position.copy(l).addScaledVector(o.sun && q === sun ? V(o.sun).transformDirection(m) : q.d, 18); q.target.updateMatrixWorld(); q.updateMatrixWorld(); }
   r.render(scene, cam); };
-// 雙手合在手套裡的位置：調到「球剛好在口袋、投球手從手套開口伸進去」
-window.tuneHands = (name, t, o = {}) => {
-  const A = actorOf('pitch'), h = A.h; A.up(t); const V3 = THREE.Vector3, f = o.fold ?? 0.45, pk = pocketAt(h.gloveKind, f), L0 = JSON.parse(JSON.stringify(ARM_POSE[name]));
-  const measure = P => { Object.assign(ARM_POSE[name].r, { t: P.r, pro: P.rpro, wf: P.rwf }); Object.assign(ARM_POSE[name].l, { t: P.l, pro: P.lpro, wf: P.lwf });
-    const m = makePitch(), S = solveSkeleton(poseAt(m, t)); h.glove.userData.f = f; h.update(S); h.group.updateMatrixWorld(true); const g = h.glove, inv = g.matrixWorld.clone().invert(), b = h.ballPos(new V3()), loc = v => { const d = v.clone().sub(S.P3); return [d.dot(S.F), d.dot(S.U), d.dot(S.R)]; }, dir = v => [v.dot(S.F), v.dot(S.U), v.dot(S.R)];
-    return { S, bg: b.clone().applyMatrix4(inv), wg: S.rArm.wrist.clone().applyMatrix4(inv), eg: S.rArm.elbow.clone().applyMatrix4(inv), bl: loc(b), gx: dir(S.lArm.hd), gy: dir(S.lArm.n), le: loc(S.lArm.elbow), re: loc(S.rArm.elbow) }; };
-  let best = { r: L0.r.t, l: L0.l.t, rpro: L0.r.pro, rwf: L0.r.wf, lpro: L0.l.pro, lwf: L0.l.wf }; Object.assign(best, o.init || {}); const m0 = measure(best), tb = o.ball || m0.bl;
-  const cost = P => { const m = measure(P); const bd = m.bg.distanceTo(V([pk.x - 0.004, pk.y + 0.004, pk.z + 0.004])); let c = (o.wb || 26000) * bd * bd; c += 90 * m.wg.distanceTo(V([pk.x - 0.055, pk.y + 0.080, pk.z + 0.010])); c += 60 * Math.hypot(m.bl[0] - tb[0], m.bl[1] - tb[1], m.bl[2] - tb[2]); const e = m.eg.sub(m.wg).normalize(); c += 5 * Math.max(0, 0.75 - e.y);
-    const w = o.gx || [0.35, 0.80, 0.45], n = Math.hypot(...w); c += (o.wx || 26) * (1 - (m.gx[0] * w[0] + m.gx[1] * w[1] + m.gx[2] * w[2]) / n); c += 4 * Math.max(0, 0.2 + m.gy[0]); c += 0.10 * Math.abs(P.rpro - (o.rp ?? -40)) + 0.06 * Math.abs(P.lpro - (o.lp ?? -15)) + 60 * (Math.max(0, 0.165 - P.r[0]) + Math.max(0, 0.165 - P.l[0])); for (const x of [P.rwf, P.lwf]) c += 0.02 * Math.max(0, Math.abs(x) - 25); return [c, m]; };
-  let seed = o.seed || 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, lim = (v, a, b) => Math.max(a, Math.min(b, v)); let [bc] = cost(best), top = null;
-  for (let it = 0; it < (o.n || 3500); it++) { const sc = it < 1400 ? 1 : it < 2600 ? 0.35 : 0.1, P = JSON.parse(JSON.stringify(best)); for (let j = 1 + Math.floor(rnd() * 3); j > 0; j--) { const k = Math.floor(rnd() * 10);
-    if (k < 3) P.r[k] += (rnd() - 0.5) * 0.16 * sc; else if (k < 6) P.l[k - 3] += (rnd() - 0.5) * 0.16 * sc; else if (k === 6) P.rpro = lim(P.rpro + (rnd() - 0.5) * 80 * sc, -110, 110); else if (k === 7) P.lpro = lim(P.lpro + (rnd() - 0.5) * 80 * sc, -100, 100); else if (k === 8) P.rwf = lim(P.rwf + (rnd() - 0.5) * 40 * sc, -35, 38); else P.lwf = lim(P.lwf + (rnd() - 0.5) * 40 * sc, -35, 35); }
-    const [c] = cost(P); const T = it < 0.6 * (o.n || 3500) ? 0.35 * (1 - it / (0.6 * (o.n || 3500))) : 0; if (c < bc + T * -Math.log(rnd() + 1e-9) * 0.6) { bc = c; best = P; } if (!top || c < top[0]) top = [c, JSON.parse(JSON.stringify(P))]; }
-  best = top[1]; bc = top[0];
-  const m = cost(best)[1]; return { name, bc, best, bg: m.bg.toArray(), wg: m.wg.toArray(), gx: m.gx, gy: m.gy, bl: m.bl, tb };
-};
 window.scene_ = scene; window.THREE_ = THREE; window.ready = true;
 </script></body></html>

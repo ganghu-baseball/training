@@ -269,13 +269,18 @@ def build_glove(name='glove', web='closed', h=0.0014):
     n = 7
     for i in range(n):       # 網子跟食指、拇指串在一起
         u = i / (n - 1); x = 0.062 + u * 0.106
-        for sd in (1, -1): T.lace((x, -0.0440 + 0.0015 * u), (x + 0.004, -0.0620), sd)
+        c0, c1 = (-0.0475, -0.0600) if web == 'closed' else (-0.0440, -0.0620)
+        for sd in (1, -1): T.lace((x, c0 + 0.0015 * u), (x + 0.004, c1), sd, w=0.0046 if web == 'closed' else 0.0050)
         t = 0.44 + 0.50 * u; _, q = curve(ST['thumb'], 101); c = q[int(t * 100)]; d = np.array([0.485, 0.874])
-        for sd in (1, -1): T.lace(tuple(c + d * 0.0110), tuple(c + d * 0.0290 + np.array([0.003, 0])), sd)
+        for sd in (1, -1): T.lace(tuple(c + d * (0.0135 if web == 'closed' else 0.0110)), tuple(c + d * (0.0262 if web == 'closed' else 0.0290) + np.array([0.003, 0])), sd, w=0.0046 if web == 'closed' else 0.0050)
     if web == 'closed':
-        for i in range(8):
-            r = 0.158 + i * 0.0130; hw = 0.0135 + 0.0035 * i / 7
-            for sd in (1, -1): T.lace(tuple(crease_xy(r, -hw)), tuple(crease_xy(r + 0.003, hw)), sd, w=0.0052, arch=0.0016)
+        # 投手手套的封閉網：左右兩片實心皮，中間一條縫條壓住，兩側雙車線，打者看不到裡面的握法
+        cl = lambda k, r0=0.152, r1=0.262: [tuple(crease_xy(r, k)) for r in np.linspace(r0, r1, 14)]
+        for sd in (1, -1):
+            for k in (-1, 1):
+                T.welt(cl(k * 0.0068), sd, 0.0013, 60, sink=0.45); T.stitch(cl(k * 0.0040), sd, 0.0046, 0.0031); T.stitch(cl(k * 0.0098), sd, 0.0046, 0.0031)
+                T.stitch([tuple(crease_xy(r, k * (0.0205 + (r - 0.165) * 0.16))) for r in np.linspace(0.165, 0.248, 12)], sd, 0.0046, 0.0031)
+            for r in (0.176, 0.207, 0.238): T.lace(tuple(crease_xy(r, -0.0062)), tuple(crease_xy(r + 0.002, 0.0062)), sd, w=0.0046, arch=0.0010)
     else:
         for r in (0.166, 0.213, 0.260):
             for k in (-1, 1):
@@ -293,7 +298,8 @@ def build_glove(name='glove', web='closed', h=0.0014):
         r = (v[:, 0] + 0.10) * np.cos(a) - v[:, 2] * np.sin(a); s = (v[:, 0] + 0.10) * np.sin(a) + v[:, 2] * np.cos(a); f = np.clip(nn[:, 1] * 1.5, 0, 1)
         return np.clip(f * (0.85 * np.exp(-((r - 0.165) / 0.055) ** 2 - ((s - 0.012) / 0.045) ** 2) + 0.35 * np.exp(-(s / 0.010) ** 2) * (r < 0.17)), 0, 1)
     meta = finish(name, F, W, P, CREASE, wearf=wear)
-    meta.update(bend=dict(lo=0.060, hi0=-0.004, hi1=0.055, r0=0.060, r1=0.170, open=74, shut=126, curl0=0.140, curl1=0.330, cf=[50, 60], cw=[12, 18], ct=[30, 42], side=[18, 32], s1=0.055, sw=0.090),
+    meta.update(bend=dict(lo=0.060, hi0=-0.004, hi1=0.055, r0=0.060, r1=0.170, open=78, shut=119, curl0=0.115, curl1=0.310, cf=[40, 58], cp=[0, 0.58], cw=[18, 46], ct=[30, 48], side=[24, 64], s1=0.055, sw=0.090,
+                          sq=dict(shut=119, side=120, s1=0.035, sw=0.100, cf=28, cp=-0.6, cw=26, ct=36)),        # sq：空手套整個捏緊
                 stalls={k: v for k, v in ST.items()}, pocket=[0.082, -0.0365])
     return meta
 

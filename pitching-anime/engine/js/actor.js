@@ -1,7 +1,7 @@
 // 演員：主角（蒙皮模型）＋球、藥球、水袋，依動作資料擺出每一格的姿勢
 import * as THREE from 'three';
 import { solveSkeleton, armAnglesFromTarget } from './rig.js';
-import { poseAt, ballFlight, pitchFold } from './motions.js';
+import { poseAt, ballFlight, pitchFold, pitchSqueeze } from './motions.js';
 import { Hero } from './hero.js';
 import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
 
@@ -64,7 +64,7 @@ export class Actor {
     else h.grip.r = o.gripR || 'open';
     h.grip.l = h.gloveOn ? 'glove' : (kind === 'medball' || kind === 'chest') ? 'hold' : kind === 'waterbag' ? 'fist' : 'open';
     if (m.props.band) h.grip.r = h.grip.l = 'fist';      // 拉彈力帶：雙手握住握把
-    if (h.gloveOn) h.glove.userData.fold(kind === 'pitch' ? pitchFold(m, t) : 0.3);
+    if (h.gloveOn) h.glove.userData.fold(kind === 'pitch' ? pitchFold(m, t) : 0.3, 0, null, null, kind === 'pitch' ? pitchSqueeze(m, t) : 0);
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);
@@ -122,7 +122,11 @@ export class Actor {
     if (kind === 'pitch') {
       const rel = m.props.release;
       this.ball.visible = o.showBall !== false;
-      if (t < rel) { this.hero.root.updateMatrixWorld(true); this.hero.ballPos(this.ball.position); this.ball.quaternion.copy(this.hero.bones.RightHand.getWorldQuaternion(new THREE.Quaternion())); }
+      if (t < rel) {
+        const h = this.hero; h.root.updateMatrixWorld(true); h.ballPos(this.ball.position); this.ball.quaternion.copy(h.bones.RightHand.getWorldQuaternion(new THREE.Quaternion()));
+        // 球和握球的手指還在手套裡：皮革順著它們撐開、包住
+        if (h.gloveOn && this.ball.position.distanceTo(h.glove.position) < 0.30) { const inv = h.glove.matrixWorld.clone().invert(); h.glove.userData.fold(pitchFold(m, t), 0, this.ball.position.clone().applyMatrix4(inv), h.fingerPads(inv)); }
+      }
       else {
         // 先暫存目前姿勢，算出離手點後再還原
         let rp = this.relPos.get(m);

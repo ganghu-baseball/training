@@ -446,7 +446,7 @@ export class Hero {
       const G = Array.isArray(mode) ? mixGrip(GRIPS[mode[0]], GRIPS[mode[1]], mode[2]) : (GRIPS[mode] || GRIPS.open);
       const palm = R[side + 'Hand'].r;
       if (mode === 'glove') {                                     // 手真的伸在手套裡：每一節手指跟著指套彎
-        const k = (this.glove.userData.f || 0).toFixed(3); if (!this._gf || this._gf.k !== k) this._gf = { k, q: gloveFingers(this.gloveKind, +k, R, this.restPos, n => VA(SRC.meta.tails[n])) };
+        const u = this.glove.userData, sq = u.q || 0, k = (u.f || 0).toFixed(3) + ',' + sq.toFixed(3); if (!this._gf || this._gf.k !== k) this._gf = { k, q: gloveFingers(this.gloveKind, +(u.f || 0).toFixed(3), R, this.restPos, n => VA(SRC.meta.tails[n]), +sq.toFixed(3)) };
         for (const [n, q] of Object.entries(this._gf.q)) if (b[n]) b[n].quaternion.copy(q); continue;
       }
       for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) {
@@ -471,6 +471,13 @@ export class Hero {
   }
 
   // 球在投球手裡的位置
+  // 投球手的手指（每一節中間一顆小球），換成手套座標：讓手套的皮避開手指
+  fingerPads(inv) {
+    const o = [], P = n => this.bones[n] ? this.bones[n].getWorldPosition(V()) : null;
+    for (const [f, r] of [['Index', 0.0095], ['Middle', 0.0098], ['Ring', 0.0093], ['Pinky', 0.0082], ['Thumb', 0.0112]]) { const j = [1, 2, 3].map(k => P('RightHand' + f + k)); if (!j[2]) continue; const tip = j[2].clone().multiplyScalar(1.9).addScaledVector(j[1], -0.9);
+      for (const c of [j[0].clone().lerp(j[1], 0.5), j[1], j[1].clone().lerp(j[2], 0.5), j[2], j[2].clone().lerp(tip, 0.55)]) o.push({ c: c.applyMatrix4(inv), r }); }
+    return o;
+  }
   ballPos(out = V()) {
     const h = this.bones.RightHand; h.updateWorldMatrix(true, false);
     return out.copy(this.ballLocal).applyMatrix4(h.matrixWorld);
