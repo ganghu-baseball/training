@@ -28,6 +28,17 @@ def smear(row, x0, y0, x1, y1):                                            # 小
     b = tuple(round(v) for v in (row * q + x0 * k, oy + (y0 - row * 539) * k, row * q + x1 * k, oy + (y1 - row * 539) * k)); r = st.crop(b); w, h = r.size
     a = np.asarray(r, float); e = np.concatenate([a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)]); st.paste(Image.fromarray((np.median(e, 0) + np.random.RandomState(1).randn(h, w, 1) * 3).clip(0, 255).astype(np.uint8)), b[:2])
 for r_ in ((1, 1428, 938, 1500, 978), (1, 1604, 1014, 1652, 1046), (2, 226, 1482, 264, 1520), (2, 50, 1552, 84, 1588)): smear(*r_)
+def heal(boxes, pad=5):                                                    # 足球門的柱子與橫桿：沿著短邊，用兩側的椅子／水泥補起來
+    A = np.asarray(st, np.float32).copy(); rs = np.random.RandomState(4)
+    for x0, y0, x1, y1 in boxes:
+        x0, y0, x1, y1 = (round(v) for v in (x0, y0, x1, y1))
+        if y1 - y0 > x1 - x0:                                               # 直的：左右各取一段，邊界漸層接起來
+            w = x1 - x0; l, r = A[y0:y1, x0 - w:x0], A[y0:y1, x1:x1 + w]; u = np.linspace(0, 1, w)[None, :, None]; A[y0:y1, x0:x1] = l[:, ::-1] * (1 - u) + r[:, ::-1] * u
+        else:                                                               # 橫的：上下各取一段
+            h = y1 - y0; t, b = A[y0 - h:y0, x0:x1], A[y1:y1 + h, x0:x1]; u = np.linspace(0, 1, h)[:, None, None]; A[y0:y1, x0:x1] = t[::-1] * (1 - u) + b[::-1] * u
+    st.paste(Image.fromarray(A.clip(0, 255).astype(np.uint8)))
+heal([(1915.5, 672, 1921, 746), (2135.5, 672, 2142, 746), (1933, 681, 1943, 748), (2116, 681, 2126, 748), (1934, 680, 2125, 689),
+      (6015, 682, 6024, 756), (6229, 682, 6240, 756), (6030, 686, 6041, 758), (6212, 686, 6223, 758), (6031, 687, 6222, 700)])
 a = lin(st); a = a * np.array([1.06, 1.03, 0.98]) * 1.18; Image.fromarray(srgb(a / (1 + 0.10 * a))).save(f'{OUT}/stands.jpg', quality=88)
 print('stands', st.size)
 # ── 天空：31 ~ 90 度 ──

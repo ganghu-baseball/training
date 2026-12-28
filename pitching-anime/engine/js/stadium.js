@@ -232,7 +232,7 @@ export function buildStadium() {
   strip(ofPath, () => [0.22, 2.75], () => [0.22, 0], S_('#2a2f35'), 10, 1, root);
   const concrete = L('#aab0b6'), dark = L('#20262e'), navy = S_('#1b2a44');
   // 打者之眼：中外野正後方一片深綠色，讓打者看得清楚球
-  strip(ofPath.filter(p => Math.abs(p.th) <= 8), () => [2, 0], () => [2, 12], S_('#12301f', { roughness: 0.95 }), 10, 1, root);
+  strip(ofPath.filter(p => Math.abs(p.th) <= 8), () => [2, 0], () => [2, 12], S_('#1f5236', { roughness: 0.95, emissive: '#0b2417', emissiveIntensity: 0.5 }), 10, 1, root);
   // 記分板（中外野後方）
   const sb = new THREE.Mesh(new THREE.PlaneGeometry(40, 15.6), new THREE.MeshBasicMaterial({ map: scoreboardTexture(), fog: true }));
   sb.position.set(HX - wallR(0) - 26, 24.5, 0); sb.rotation.y = Math.PI / 2; root.add(sb);

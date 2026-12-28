@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core';
 import { serve } from './serve.mjs';
 import fs from 'fs';
-const fps = 30, port = 8780 + Math.floor(Math.random() * 15);
+const fps = 30, port = 8700 + process.pid % 1000;
 const srv = await serve(process.cwd(), port);
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
@@ -18,7 +18,7 @@ const events = await page.evaluate((fps) => {
 }, fps);
 // 分割畫面同時有兩個人：同一種聲音 0.12 秒內只留一個；極慢的慢動作（< 0.12 倍）不出聲
 const kept = [];
-for (const e of events) if (e.rate >= 0.12 && !kept.some(k => k.kind === e.kind && Math.abs(k.t - e.t) < 0.12)) kept.push(e);
+for (const e of events) if ((e.rate >= 0.12 || e.kind === 'hit') && !kept.some(k => k.kind === e.kind && Math.abs(k.t - e.t) < 0.12)) kept.push(e);
 fs.writeFileSync('content/sfx_events.json', JSON.stringify(kept));
 console.log(events.length, 'raw →', kept.length, 'sounds', JSON.stringify(kept.reduce((m, e) => (m[e.kind] = (m[e.kind] || 0) + 1, m), {})));
 await browser.close(); srv.close();

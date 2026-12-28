@@ -110,7 +110,7 @@ const ctx = {
   // 其他守備位置與打者：play('p0', 'swing', 'batter', { 選項 })；站在球場的真實位置上
   play(slot, move, spot, opts = {}) {
     const key = [slot, move, JSON.stringify(opts)].join('|'); let p = players.get(key);
-    if (!p) { p = new Player(world.scene, move, SPOTS[spot] || spot, opts); p.slot = slot; p.motion = p.m; players.set(key, p); actors.push(p); }
+    if (!p) { p = new Player(world.scene, move, SPOTS[spot] || spot, opts); p.slot = slot; p.slotNum = /^p\d+$/.test(slot) ? +slot.slice(1) : undefined; p.motion = p.m; players.set(key, p); actors.push(p); }
     const s = SPOTS[spot] || spot; if (p.spot !== s) p.place(s);
     p.root.visible = true; p.used = true; return p;
   },
@@ -289,11 +289,25 @@ function renderViews() {
     r.setScissor(x * RS, (1080 - y - h) * RS, w * RS, h * RS);
     r.info.render.frame++;    // 同 world.render：避免軀幹幾何沿用上一格
     setOccluders(actors.filter(a => a.root.visible && a.S).map(a => a.S));
-    { const f = actors.find(a => a.root.visible && a.S), c = viewCams[i]; world.renderRect(c, f ? c.position.distanceTo(f.S.P0) : 6, [x * RS, (1080 - y - h) * RS, w * RS, h * RS]); }
+    { const f = actors.find(a => a.root.visible && a.S), c = viewCams[i]; if (f) world.setFocus(f.S.P0); world.renderRect(c, f ? c.position.distanceTo(f.S.P0) : 6, [x * RS, (1080 - y - h) * RS, w * RS, h * RS]); }
   });
   r.setScissorTest(false);
   r.setViewport(0, 0, 1920 * RS, 1080 * RS);
   actors.forEach((a, k) => { a.root.visible = vis[k]; a.ball.visible = ballVis[k]; if (a.medball) a.medball.visible = medVis[k]; if (a.waterbag) a.waterbag.visible = wbVis[k]; });
+}
+
+// ─────────────── 投球時，本壘後面有捕手把球接住 ───────────────
+const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), CATCH_W = new THREE.Vector3(), _sp = new THREE.Sphere();
+function autoCatcher() {
+  if (ctx.noCatcher || world.stage !== 'field' || world._mound === false || (ctx.views && ctx.views.length)) return;
+  if (actors.some(a => a.used && a.spot === SPOTS.catcher)) return;
+  const pit = actors.filter(a => a.used && a.motion && a.motion.props.kind === 'pitch' && a.S); if (pit.length !== 1) return;
+  const a = pit[0], m = a.motion, rel = m.props.release, mt = a.mt ?? 0; if (Math.abs(a.offset.x) + Math.abs(a.offset.z) > 0.01) return;
+  const p = ctx.play('catcher', 'catch', 'catcher'); CATCH_W.copy(p.world(p.m.props.at)); const ft = (m.props.flightTime || 0.46) * (CATCH_W.x - 1.6) / 16.7, dt = mt - rel, live = a.ball.visible;
+  if (dt > 0 && a.ball.visible) { if (dt < ft) { const rp = a.relPos.get(m); if (rp) a.ball.position.copy(MO.ballFlight(rp.p, dt, ft, CATCH_W)); } else a.ball.visible = false; }
+  const c = world.camera; c.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); _sp.center.set(19.6, 0.7, 0); _sp.radius = 0.9;
+  if (!_fr.intersectsSphere(_sp)) { p.used = false; p.root.visible = false; p.ball.visible = false; return; }
+  p.showBall = dt >= ft && live; p.update(clamp(dt - ft, -2.0, 1.6));
 }
 
 // ─────────────── 主渲染 ───────────────
@@ -317,6 +331,7 @@ window.renderAt = (t) => {
   const pq0 = performance.now();
   ctx.focus = null; ctx.dust = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; ctx.lt = lt;
   def.update && def.update(lt, ctx, sc._info);
+  autoCatcher();
   window.__tUpdate = performance.now() - pq0;
   for (const a of actors) if (!a.used) { a.root.visible = false; a.ball.visible = false; if (a.medball) a.medball.visible = false; if (a.waterbag) a.waterbag.visible = false; }
   // 轉場：場景交界短暫變暗

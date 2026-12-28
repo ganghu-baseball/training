@@ -92,16 +92,20 @@ function anchorPos(ctx, actor, name, trackY = 0.55) {
   if (name === 'pelvis') { const gy = actor.S.rLeg.ball.y; p.y = lerp(gy + 0.93, p.y, trackY); }
   return p;
 }
+// 對焦：預設對在主角骨盆；focus 指定關節、fd 指定距離（公尺）、f 是光圈（數字越大景深越深）
+function setLens(ctx, key, actor, pos) { const p = Array.isArray(pos) ? new THREE.Vector3(...pos) : pos; if (key.fd) ctx.world.focusDist = key.fd; else if (key.focus && actor) ctx.world.focusDist = joint(actor, key.focus).distanceTo(p); else ctx.world.focusDist = 0; ctx.world.fstop = key.f || 2.4; }
 // 一個鏡頭設定 → {pos, look, fov, up}
 function camState(ctx, key, lt, actors) {
-  const base = typeof key.shot === 'string' ? SHOTS[key.shot] : (key.shot || SHOTS.side);
+  const base = typeof key.shot === 'string' ? SHOTS[key.shot] : (key.shot || (key.abs ? key : SHOTS.side));
   if (!base) throw new Error('shot ' + key.shot);
   // 參數可以隨時間變化：to:{orbit, zoom, d, look, fov}，在 [at, until] 之間緩慢移動（推軌、環繞）
   let k = 0; if (key.to && key._until > key._at) k = easeInOut(clamp((lt - key._at) / (key._until - key._at), 0, 1));
   const P = n => key.to && key.to[n] !== undefined ? lerp(key[n] ?? (n === 'zoom' ? 1 : 0), key.to[n], k) : (key[n] ?? (n === 'zoom' ? 1 : 0));
   const vec = (n, def) => { const a = key[n] || def, b = key.to && key.to[n]; return b ? a.map((v, i) => lerp(v, b[i], k)) : a; };
-  if (base.abs || key.abs) { const pos = vec('pos', base.pos), look = vec('look', base.look); return { pos, look, fov: key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov ?? 26, up: key.up || base.up }; }
+  if (base.abs || key.abs) { setLens(ctx, key, null, vec('pos', base.pos)); const pos = vec('pos', base.pos), look = vec('look', base.look); return { pos, look, fov: key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov ?? 26, up: key.up || base.up }; }
   const actor = actors[key.a || 0];
+  // loc：用球員自己的座標擺鏡頭（+X 他面對的方向、+Z 他的右手邊）
+  if (key.loc && actor && actor.world) { const pos = actor.world(vec('pos')).toArray(), look = actor.world(vec('look')).toArray(); setLens(ctx, key, actor, pos); return { pos, look, fov: key.to && key.to.fov ? lerp(key.fov ?? 30, key.to.fov, k) : key.fov ?? 30, up: key.up }; }
   const A = anchorPos(ctx, actor, key.anchor || base.anchor, key.trackY ?? 0.55);
   if (key.fix) { A.set(key.fix[0], key.fix[1], key.fix[2]); }
   const orbit = (P('orbit') + (actor && actor.yaw !== undefined && !key.world ? actor.yaw : 0)) * Math.PI / 180, zoom = P('zoom'), d = vec('d', [0, 0, 0]), dl = vec('dl', [0, 0, 0]);
@@ -110,7 +114,7 @@ function camState(ctx, key, lt, actors) {
   const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, actor && actor.yaw !== undefined && !key.world ? orbit : 0).add(A).add(_a);
   const pos = look.clone().add(off).add(_a.set(...d));
   if (pos.y < 0.12) pos.y = 0.12;
-  if (key.focus && ctx.lensOn !== false) { const q = joint(actor, key.focus); ctx.world.focusDist = q.distanceTo(pos); } if (key.f) ctx.world.fstop = key.f;
+  setLens(ctx, key, actor, pos);
   const fov = key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov;
   return { pos: pos.toArray(), look: look.toArray(), fov, up: key.up || base.up };
 }
@@ -186,7 +190,7 @@ export function scene(cfg) {
     },
     update(lt, ctx, info) {
       const st = this._st;
-      ctx.env({ stage: cfg.stage || 'field', ...(cfg.env || {}) });
+      ctx.env({ stage: cfg.stage || 'field', ...((cfg.actors || []).some(a => a.play) ? { target: false } : {}), ...(cfg.env || {}) });
       const acts = [];
       st.actors.forEach((a, i) => {
         if (a._on && (lt < a._on[0] || lt > a._on[1])) { acts.push(null); return; }
@@ -195,6 +199,7 @@ export function scene(cfg) {
         if (!a.play) { A.setMotion(resolveMotion(ctx, a.motion)); if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]); } else A.showBall = a.showBall !== false;
         A.mt = mt;
         A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
+        if (a.ball && (mt < a.ball[0] || mt >= a.ball[1])) A.ball.visible = false;
         let face = a.faceDefault || 'focus', prev = face, fat = -9; for (const [at, n] of a._face) if (lt >= at) { prev = face; face = n; fat = at; }
         // 眨眼：投球出手前後不眨
         const bt = (ctx.t + i * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35;

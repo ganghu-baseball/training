@@ -194,7 +194,7 @@ export function makeCatch(o = {}) {
     ],
     extra: kneeDown,
     events: { RELEASE: -0.42, CATCH: 0 },
-    props: { glove: 'mitt', gearSet: 'catcher', impact: 0, sigma: 0.007, pitchMin: -30, breath: 0.8, ball: ballPath({ inc: flight([16.7, 1.86, -0.50], P, -0.42, 0), t0: -0.42, kind: 'mitt' }) },
+    props: { at: P, glove: 'mitt', gearSet: 'catcher', impact: 0, sigma: 0.007, pitchMin: -30, breath: 0.8, ball: ballPath({ inc: flight([16.7, 1.86, -0.50], P, -0.42, 0), t0: -0.42, kind: 'mitt' }) },
   });
 }
 // 擋球：兩膝往下跪、手套塞進兩腿中間、肩膀往前包、下巴收起來，讓球打在護胸上往前掉

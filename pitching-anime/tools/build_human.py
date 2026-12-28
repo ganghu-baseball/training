@@ -369,7 +369,7 @@ y = SP[:, 1]
 # 腰上面鼓出來一點（塞進褲子的球衣會有的樣子），皮帶以下收進褲子裡
 # 真的球衣是寬鬆的：胸口撐開、從胸往下垂到腰，在皮帶上面堆出一圈
 torso_ = 1 - sm(1.55, 2.05, np.abs(SP[:, 0]))
-ease = 0.06 + torso_ * (0.07 + 0.17 * np.exp(-((y - (BELT_Y + 0.75)) / 0.75) ** 2)) + (1 - torso_) * 0.05
+ease = 0.06 + torso_ * (0.055 + 0.085 * np.exp(-((y - (BELT_Y + 0.6)) / 0.6) ** 2)) + (1 - torso_) * 0.05
 SP = loosen(SP, shirt_faces, ease * sm(0.0, 0.5, 14.95 - y))
 def smooth(P, faces, mask, it=6, lam=0.5):              # 局部磨平（邊界不動）
     P = np.array(P, float); nb = {}

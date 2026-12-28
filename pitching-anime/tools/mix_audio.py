@@ -193,7 +193,7 @@ if os.path.exists(SFX_CFG):
         by_text = {'鏗！': ('crack', 0.45), '咻～': ('whoosh', 0.4), '叩…': ('thunk', 0.45), '碰！': ('thud', 0.8)}
         bank = {k: [kinds[k]() for _ in range(4)] for k in ('crack', 'whoosh', 'thunk', 'thud')}
         # 動作事件（tools/collect_events.mjs）：fc＝前腳落地、br＝出手、catch＝球進手套；慢動作時小聲一點
-        by_kind = {'fc': ('thud', 0.42), 'br': ('whoosh', 0.55), 'catch': ('pop', 0.75), 'land': ('thud', 0.5)}
+        by_kind = {'fc': ('thud', 0.42), 'br': ('whoosh', 0.55), 'catch': ('pop', 0.75), 'land': ('thud', 0.5), 'hit': ('crack', 0.9), 'swing': ('whoosh', 0.5), 'step': ('thud', 0.22), 'thud': ('thud', 0.9)}
         bank['pop'] = [pop() for _ in range(4)]
         for i, ev in enumerate(json.load(open(cfg['events_file']))):
             if 'kind' in ev:

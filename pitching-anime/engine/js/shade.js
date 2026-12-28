@@ -2,40 +2,37 @@
 //   布料皺褶（跟著扭轉、前彎、抬手、屈膝變化）、織紋與皮革的微小起伏、身體各部位互相擋光（膠囊遮蔽）
 import * as THREE from 'three';
 
-export const OCC_MAX = 44;
-export const occUniforms = {
-  oA: { value: Array.from({ length: OCC_MAX }, () => new THREE.Vector4(0, -99, 0, 0.01)) },
-  oB: { value: Array.from({ length: OCC_MAX }, () => new THREE.Vector4(0, -99, 0, 0.01)) },
-  oN: { value: 0 }, oS: { value: new THREE.Vector4(0, -99, 0, 0) },                  // oS：把所有膠囊包起來的圓（離太遠的像素不用算）
-};
-// 依解算好的骨架放膠囊；list = [S, S, …]（畫面上的每個人）
+// 每個人 15 顆膠囊、各有一個外包圓（離太遠的像素不用算），最多 4 個人
+export const PMAX = 4, PCAP = 15, OCC_MAX = PMAX * PCAP;
+const arr = (n, w) => Array.from({ length: n }, () => new THREE.Vector4(0, -99, 0, w));
+export const occUniforms = { oA: { value: arr(OCC_MAX, 0.01) }, oB: { value: arr(OCC_MAX, 0.01) }, oN: { value: 0 }, oS: { value: arr(PMAX, 0) } };
+// 依解算好的骨架放膠囊；list = [S, S, …]（畫面上的每個人，球場座標）
 export function setOccluders(list) {
-  let n = 0; const A = occUniforms.oA.value, B = occUniforms.oB.value;
-  let M = null; const va = new THREE.Vector3(), vb = new THREE.Vector3();
-  const put = (a, b, r) => { if (n < OCC_MAX && a && b) { va.copy(a); vb.copy(b); if (M) { va.applyMatrix4(M); vb.applyMatrix4(M); } A[n].set(va.x, va.y, va.z, r); B[n].set(vb.x, vb.y, vb.z, r); n++; } };
-  for (const it of list) {
-    const S = it && it.S ? it.S : it; M = it && it.S ? it.M : null;      // 可以給骨架，或 { S, M }（整個人再搬到球場的某個位置）
-    if (!S) continue;
+  let n = 0; const A = occUniforms.oA.value, B = occUniforms.oB.value, O = occUniforms.oS.value;
+  for (const S of list) {
+    if (!S || n >= PMAX) continue; let k = n * PCAP, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const end = k + PCAP;
+    const put = (a, b, r) => { if (k >= end || !a || !b) return; A[k].set(a.x, a.y, a.z, r); B[k].set(b.x, b.y, b.z, r); k++; for (const v of [a, b]) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); } };
     put(S.hips, S.P2, 0.135); put(S.P2, S.P3, 0.145); put(S.N1, S.head, 0.085);
     for (const L of [S.rLeg, S.lLeg]) { put(L.hip, L.knee, 0.078); put(L.knee, L.ankle, 0.052); put(L.heel, L.toe, 0.045); }
     for (const a of [S.rArm, S.lArm]) { put(a.sh, a.elbow, 0.050); put(a.elbow, a.wrist, 0.038); }
     if (S.glove) put(S.glove, S.glove, 0.095);
+    for (; k < end; k++) { A[k].set(0, -99, 0, 0.01); B[k].set(0, -99, 0, 0.01); }
+    O[n].set((x0 + x1) / 2, 0, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 1.1); n++;
   }
   occUniforms.oN.value = n;
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) for (const v of [A[i], B[i]]) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
-  if (n) occUniforms.oS.value.set((x0 + x1) / 2, 0, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 1.1); else occUniforms.oS.value.w = 0;
 }
 export const occFrag = `
-uniform vec4 oA[${OCC_MAX}]; uniform vec4 oB[${OCC_MAX}]; uniform int oN; uniform vec4 oS;
+uniform vec4 oA[${OCC_MAX}]; uniform vec4 oB[${OCC_MAX}]; uniform int oN; uniform vec4 oS[${PMAX}];
 float capsuleOcc(vec3 p, vec3 n) {
-  float k = 1.0; if (distance(p.xz, oS.xz) > oS.w) return k;
-  for (int i = 0; i < ${OCC_MAX}; i++) { if (i >= oN) break;
+  float k = 1.0;
+  for (int q = 0; q < ${PMAX}; q++) { if (q >= oN) break; if (distance(p.xz, oS[q].xz) > oS[q].w) continue;
+  for (int j = 0; j < ${PCAP}; j++) { int i = q * ${PCAP} + j;
     vec3 a = oA[i].xyz, ab = oB[i].xyz - a, ap = p - a; float r = oA[i].w;
     float t = clamp(dot(ap, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0); vec3 d = a + ab * t - p; float L2 = dot(d, d);
     if (L2 > 1.2) continue;
     float l = sqrt(L2), c = dot(n, d) / l; float s = min(1.0, r * r / L2);
     k *= 1.0 - clamp(c * 0.85 + 0.15, 0.0, 1.0) * s * smoothstep(1.02, 1.35, l / r) * 0.95;
-  }
+  } }
   return k;
 }
 `;
