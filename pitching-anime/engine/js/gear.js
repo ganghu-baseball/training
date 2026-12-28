@@ -135,3 +135,41 @@ export function setRope(m, a, b, ang, fwd, R) {
 }
 export function makeHandle() { const g = new THREE.Group(), a = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0155, 0.15, 16), softMat({ color: '#20242b' }, { rough: 0.7 }))); a.position.y = -0.02; const c = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 0.014, 16), softMat({ color: '#f0761f' }))); c.position.y = 0.056; g.add(a, c); return g; }
 export function makeMassageBall() { return shadow(new THREE.Mesh(new THREE.SphereGeometry(0.040, 28, 18), softMat({ color: '#f0761f' }, { rough: 0.55 }))); }
+
+// ───────── 腰上的繩子：麻花繩，繞腰一圈，再一路拉向本壘 ─────────
+let ropeTex;
+function twist() {
+  if (ropeTex) return ropeTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#e9dcc0'; g.fillRect(0, 0, 64, 64); g.lineWidth = 9; for (const [w, col] of [[11, '#a98f63'], [4, '#7f6841']]) { g.lineWidth = w; g.strokeStyle = col; for (let i = -2; i < 4; i++) { g.beginPath(); g.moveTo(i * 32 - 8, 72); g.lineTo(i * 32 + 40, -8); g.stroke(); } }
+  ropeTex = new THREE.CanvasTexture(c); ropeTex.wrapS = ropeTex.wrapT = THREE.RepeatWrapping; ropeTex.colorSpace = THREE.SRGBColorSpace; ropeTex.anisotropy = 8; return ropeTex;
+}
+export function makeWaistRope(r = 0.013) {
+  const grp = new THREE.Group(), mat = rep => { const t = twist().clone(); t.repeat.set(2, rep); t.needsUpdate = true; return softMat({ map: t }, { rough: 0.9 }); };
+  const line = shadow(new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 10, 1), mat(220))), knot = shadow(new THREE.Mesh(new THREE.TorusKnotGeometry(r * 1.5, r * 0.95, 48, 8, 2, 3), mat(6)));
+  const N = 64, K = 8, geo = new THREE.BufferGeometry(), I = [], uv = []; geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * (K + 1) * 3), 3));
+  for (let i = 0; i <= N; i++) for (let k = 0; k <= K; k++) { uv.push(k / K, i / N); if (i < N && k < K) { const a = i * (K + 1) + k; I.push(a, a + 1, a + K + 1, a + 1, a + K + 2, a + K + 1); } }
+  geo.setIndex(I); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); const loop = shadow(new THREE.Mesh(geo, mat(28)));
+  loop.material.side = THREE.DoubleSide; loop.frustumCulled = line.frustumCulled = false; grp.add(line, knot, loop); grp.userData = { line, knot, loop, N, K, r }; return grp;
+}
+// S：骨架；end：繩子另一端；a、b：腰的前後與左右半徑；up：比骨盆高多少
+export function setWaistRope(grp, S, end, { a = 0.172, b = 0.205, up = 0.045, fwd = 0.012 } = {}) {
+  const { line, knot, loop, N, K, r } = grp.userData, C = S.hips.clone().addScaledVector(S.pU, up).addScaledVector(S.pF, fwd), dir = end.clone().sub(C).normalize();
+  const at = w => C.clone().addScaledVector(S.pF, Math.cos(w) * a).addScaledVector(S.pR, Math.sin(w) * b), w0 = Math.atan2(dir.dot(S.pR) * b, dir.dot(S.pF) * a), P = loop.geometry.attributes.position.array;
+  for (let i = 0; i <= N; i++) { const w = i / N * Math.PI * 2, c = at(w), out = S.pF.clone().multiplyScalar(Math.cos(w) / a).addScaledVector(S.pR, Math.sin(w) / b).normalize();
+    for (let k = 0; k <= K; k++) { const q = k / K * Math.PI * 2, p = c.clone().addScaledVector(out, Math.cos(q) * r).addScaledVector(S.pU, Math.sin(q) * r); P.set([p.x, p.y, p.z], (i * (K + 1) + k) * 3); } }
+  loop.geometry.attributes.position.needsUpdate = true; loop.geometry.computeVertexNormals();
+  const s = at(w0), d = end.clone().sub(s), L = d.length(); knot.position.copy(s); line.position.copy(s).addScaledVector(d, 0.5); line.scale.set(1, L, 1); line.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+}
+
+// ───────── 椅子（坐面中心在原點上方 h，正面朝 +Z）─────────
+export function makeChair(h = 0.45) {
+  const g = new THREE.Group(), pad = softMat({ color: '#1f3a6e' }, { rough: 0.7 }), tube = softMat({ color: '#b9c0c8' }, { rough: 0.35 }), rub = softMat({ color: '#20242b' }, { rough: 0.85 });
+  const rod = (p, q, r = 0.012) => { const d = V(...q).sub(V(...p)), m = shadow(new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 14), tube)); m.position.copy(V(...p)).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); g.add(m); const j = shadow(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), tube)); j.position.set(...q); g.add(j); };
+  const slab = (w, d, t, c = 0.05) => { const s = new THREE.Shape(), x = w / 2, y = d / 2; s.moveTo(-x + c, -y); s.lineTo(x - c, -y); s.quadraticCurveTo(x, -y, x, -y + c); s.lineTo(x, y - c); s.quadraticCurveTo(x, y, x - c, y); s.lineTo(-x + c, y); s.quadraticCurveTo(-x, y, -x, y - c); s.lineTo(-x, -y + c); s.quadraticCurveTo(-x, -y, -x + c, -y);
+    const e = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 3, curveSegments: 8 }); e.translate(0, 0, -t / 2); return shadow(new THREE.Mesh(e, pad)); };
+  const seat = slab(0.42, 0.40, 0.035); seat.rotation.x = -Math.PI / 2; seat.position.y = h - 0.03; g.add(seat);
+  const back = slab(0.42, 0.24, 0.025); back.position.set(0, h + 0.32, -0.245); back.rotation.x = -0.13; g.add(back);
+  for (const s of [-1, 1]) { const x = s * 0.195; rod([x, 0, 0.21], [x, h - 0.06, 0.17]); rod([x, 0, -0.27], [x, h - 0.06, -0.19]); rod([x, h - 0.06, 0.17], [x, h - 0.06, -0.19]); rod([x, h - 0.06, -0.19], [x, h + 0.42, -0.262]);
+    for (const z of [0.21, -0.27]) { const f = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.03, 14), rub)); f.position.set(x, 0.012, z); g.add(f); } }
+  rod([-0.195, h * 0.42, 0.193], [0.195, h * 0.42, 0.193], 0.009); rod([-0.195, h * 0.42, -0.235], [0.195, h * 0.42, -0.235], 0.009); return g;
+}
