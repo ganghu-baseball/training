@@ -115,7 +115,7 @@ const ctx = {
     p.root.visible = true; p.used = true; return p;
   },
   motion(name, factory) {
-    if (!motionCache.has(name)) motionCache.set(name, factory());
+    if (!motionCache.has(name)) { const m = factory(); m.key = name; motionCache.set(name, m); }
     return motionCache.get(name);
   },
   pitch(variant = {}) {

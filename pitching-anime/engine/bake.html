@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script></head><body>
+<script type="module">
+// 把一段動作的每一格骨頭矩陣倒出來，給布料模擬用（tools/cloth/bake.py 會開這一頁）
+import * as THREE from 'three';
+import { loadHero } from './js/hero.js';
+import { Actor } from './js/actor.js';
+import { Player } from './js/cast.js';
+import { loadBall } from './js/props.js';
+import * as MO from './js/motions.js';
+import * as DR from './js/drills.js';
+import * as HD from './js/hipdrills.js';
+import { MOTIONS } from './js/kit.js';
+import { MOUND, FLAT } from './js/terrain.js';
+await Promise.all([loadHero(), loadBall()]);
+const scene = new THREE.Scene(), ctx = { THREE, MO, DR, HD, MOUND, FLAT };
+let actor = null; const players = {};
+const b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+window.anim = (spec, t0, t1, fps, pre = 0) => {
+  let hero, step;
+  if (spec.play) { const p = players[spec.play] || (players[spec.play] = new Player(scene, spec.play, { p: [0, 0], yaw: 0 }, spec.opts || {})); hero = p.hero; step = t => p.update(t); }
+  else {
+    actor = actor || new Actor(scene, {}); actor.setMotion(spec.kind === 'pitch' ? MO.makePitch(spec.o || {}) : MOTIONS[spec.kind](ctx, spec.o || {})); hero = actor.hero; step = t => actor.update(t);
+  }
+  const names = Object.keys(hero.bones), order = hero.skeleton.bones, N0 = Math.round(pre * fps), F = Math.round((t1 - t0) * fps) + 1 + N0, out = new Float32Array(F * order.length * 12), m = new THREE.Matrix4();
+  // 開頭先用 pre 秒從「量身的站姿」慢慢擺到第一格的姿勢：蹲姿、躺姿的布料才不會一開始就夾住
+  step(t0); const pose = order.map(b => ({ q: b.quaternion.clone(), p: b.position.clone(), s: b.scale.clone() })), rp = order.map(b => b.parent && b.parent.isBone ? hero.restPos[b.name].clone().sub(hero.restPos[b.parent.name]) : hero.restPos[b.name].clone()), I = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  for (let f = 0; f < F; f++) {
+    if (f < N0) { const x = f / N0, u = x * x * (3 - 2 * x); order.forEach((b, i) => { b.quaternion.copy(I).slerp(pose[i].q, u); b.position.copy(rp[i]).lerp(pose[i].p, u); b.scale.copy(one).lerp(pose[i].s, u); }); }
+    else step(t0 + (f - N0) / fps);
+    hero.root.updateMatrixWorld(true); const inv = hero.group.matrixWorld.clone().invert();
+    order.forEach((b, i) => { const p = hero.restPos[b.name]; m.makeTranslation(-p.x, -p.y, -p.z).premultiply(b.matrixWorld).premultiply(inv); const e = m.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out[(f * order.length + i) * 12 + r * 4 + c] = e[c * 4 + r]; });
+  }
+  return { F, B: order.length, names: order.map(b => b.name), data: b64(out) };
+};
+window.__clothLog = {};      // 倒骨頭矩陣時不用算衣服
+window.ready = true;
+</script></body></html>

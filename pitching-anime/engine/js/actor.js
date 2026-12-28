@@ -64,6 +64,7 @@ export class Actor {
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);
+    h.dress(m.key || 'pitch:{}', t);
     return S;
   }
 

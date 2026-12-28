@@ -12,3 +12,4 @@ backup/
 成品/
 __pycache__/
 *.pyc
+assets/cloth/

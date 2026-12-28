@@ -66,23 +66,23 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, alpha: false })      /* 反鋸齒在鏡頭的畫布上做，螢幕本身不用再做一次 */;
   renderer.setPixelRatio(1); renderer.setSize(W, H);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.86;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
   const HORIZON = '#d3e3f0';
   scene.fog = new THREE.Fog(HORIZON, 60, 900);
   // 環境光：實拍球場的天空與地面反射（太陽另外用有影子的主光）
   const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromEquirectangular(FIELD.env).texture; scene.environmentIntensity = 0.62; scene.environmentRotation.set(0, -86 * Math.PI / 180, 0);
+  scene.environment = pm.fromEquirectangular(FIELD.env).texture; scene.environmentIntensity = 0.70; scene.environmentRotation.set(0, -86 * Math.PI / 180, 0);
   pm.dispose();
   const camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 900);
 
   // ── 光：半球光＋主光（有影子）＋補光＋背光──
   const amb = new THREE.HemisphereLight('#eaf3ff', '#c9a88c', 0.22);
-  const sun = new THREE.DirectionalLight('#fff0dc', 3.7);
+  const sun = new THREE.DirectionalLight('#ffeed6', 3.8);
   const SUN_DIR = new THREE.Vector3(-0.40, 1.0, 0.64).normalize();
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.028; sun.shadow.radius = 5;
   const sc = sun.shadow.camera; sc.left = -3.6; sc.right = 3.6; sc.top = 3.6; sc.bottom = -3.6; sc.near = 1; sc.far = 40;
-  const fill = new THREE.DirectionalLight('#dfe8ff', 0.30), back = new THREE.DirectionalLight('#ffffff', 0.45);
+  const fill = new THREE.DirectionalLight('#e6edff', 0.45), back = new THREE.DirectionalLight('#f4f8ff', 0.9);
   const FILL_DIR = new THREE.Vector3(0.80, 0.55, 0.45).normalize(), BACK_DIR = new THREE.Vector3(0.10, 0.60, -0.85).normalize();
   scene.add(amb, sun, sun.target, fill, fill.target, back, back.target);
   const focus = new THREE.Vector3(0.6, 0.9, 0);

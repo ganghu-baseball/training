@@ -68,7 +68,7 @@ float ridge(float x) { x += 0.9 * sin(x * 0.37 + 1.3) + 0.6 * sin(x * 0.61); flo
 // 由高度 h（公尺）的螢幕微分求出新的法線（p：觀察座標的位置）
 vec3 bumpN(vec3 n, float h, vec3 p, float face) {
   vec3 px = dFdx(p), py = dFdy(p); vec2 dh = vec2(dFdx(h), dFdy(h)); vec3 r1 = cross(py, n), r2 = cross(n, px); float det = dot(px, r1) * face;
-  vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(abs(det) * n - g);
+  vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(mix(n, normalize(abs(det) * n - g), smoothstep(0.10, 0.34, abs(dot(n, normalize(p))))));      // 接近側面的像素，螢幕微分不準，不加起伏
 }
 // 回傳（高度、谷底程度）
 vec4 shirtFold(vec3 p, vec3 n) {

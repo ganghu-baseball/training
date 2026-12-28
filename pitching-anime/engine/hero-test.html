@@ -36,7 +36,7 @@ window.shot = i => {
     scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = qs.get('grip') === 'ball';
   } else {
     const pose = MO.poseAt(pitch, +s[0]); if (qs.get('flat')) pose.ground = FLAT;
-    hero.update(solveSkeleton(pose));
+    hero.update(solveSkeleton(pose)); hero.dress('pitch:{}', +s[0]);
     scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = +s[0] < 0.145;
   }
   if (qs.get('face')) hero.head.setFace(qs.get('face'));

@@ -10,3 +10,8 @@
 球帽、頭盔、捕手護具、球衣與長褲的版型、背號、襪子、球鞋細節都是本專案自己做的，不使用任何真實球隊的隊徽或隊名。
 
 人物是用通用的體型參數產生的原創角色，不是任何真實人物的肖像。
+
+## 球鞋
+
+`human.bin` 裡的球鞋網格與 `shoe_mask.jpg`、`shoe_orm.jpg`、`shoe_normal.jpg` 改自 **MaterialsVariantsShoe**（© 2021 Shopify，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），來源：[Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/MaterialsVariantsShoe)。
+修改內容：重新配色、抹掉原本的標誌與文字、加上鞋釘、左右鏡射、綁上骨架。

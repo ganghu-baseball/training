@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const PALETTES = {
   // 主場：白色球衣、深藍配件，滾邊帶一點磚橘色
   home: { shirt: '#f1efe9', trim: '#18233f', trim2: '#c9561c', sleeve: '#18233f', pants: '#efede6', sock: '#18233f', shoe: '#161c2e', sole: '#e9e7e1', skin: '#eeb086', cap: '#17213c', capDark: '#0d1428',
-    hair: '#3a2e29', text: '#18233f', belt: '#12182a', line: '#2b1c16', glove: '#9c5a2a', gloveDark: '#6a3819', lace: '#d9b27c', eye: '#5b3a22', band: '#f1efe9' },
+    hair: '#3a2e29', text: '#18233f', belt: '#12182a', line: '#2b1c16', glove: '#c98f4e', gloveDark: '#8d5628', lace: '#2a1a12', eye: '#5b3a22', band: '#f1efe9' },
   // 客場（錯誤示範、對手）：灰色球衣、炭黑配件
   away: { shirt: '#a9adb1', trim: '#2b2f36', trim2: '#6d747d', sleeve: '#2b2f36', pants: '#a6aaae', sock: '#2b2f36', shoe: '#22252b', sole: '#d8d8d6', skin: '#e6b596', cap: '#30353d', capDark: '#1d2026',
     hair: '#39322e', text: '#2b2f36', belt: '#1c1e23', line: '#2b1c16', glove: '#4a3a30', gloveDark: '#2c221c', lace: '#b9a888', eye: '#4a3a2a', band: '#a9adb1' },

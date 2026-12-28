@@ -96,6 +96,21 @@ for m, mw in mus.items():
         apply(f'macrodetails/proportions/male-young-{m}-{w}-uncommonproportions', k * pun)
 for name, w in DETAIL.items():
     for s in ('l', 'r'): apply(name.format(s=s), w)
+for _n, _w in (('neck/neck-scale-horiz-incr', 0.45), ('neck/neck-scale-depth-incr', 0.30)):
+    if os.path.exists(f'{MP}/targets/{_n}.target.gz'): apply(_n, _w)
+# 頭身比：原本接近八頭身、頭偏小，放大一點點（以頸根為中心，往上漸漸放大）
+HEAD_K = 1.075
+_rg = {b.replace('mixamorig:', ''): v for b, v in json.load(open(f'{MP}/rigs/standard/rig.mixamo.json'))['bones'].items()}
+_hj = V[sorted(groups[_rg['Head']['head']['cube_name']])].mean(0) if _rg['Head']['head']['strategy'] == 'CUBE' else V[_rg['Head']['head']['vertex_indices']].mean(0)
+_k = sm(-0.45, 0.25, (V[:, 1] - _hj[1]) + 0.25 * (V[:, 2] - _hj[2])) * (np.abs(V[:, 0]) < 1.3)
+V += (HEAD_K - 1) * (V - _hj) * _k[:, None]
+V[:, 1] -= 0.17 * _k                                    # 脖子短一點，運動員的脖子看起來比較粗
+# 下巴與脖子的交界：放大、下移之後擠在一起的皮膚抹平
+_E = np.array(sorted({(min(a, b), max(a, b)) for _f in F for a, b in zip([q[0] for q in _f], [q[0] for q in _f[1:] + _f[:1]])})); _w = np.clip(2.2 * _k * (1 - _k) * 2, 0, 1) * 0.6
+for _ in range(10):
+    _s = np.zeros_like(V); _c = np.zeros(len(V))
+    for a, b in ((0, 1), (1, 0)): np.add.at(_s, _E[:, a], V[_E[:, b]]); np.add.at(_c, _E[:, a], 1)
+    V += (_s / np.maximum(_c, 1)[:, None] - V) * (_w * (_c > 0))[:, None]
 
 # ───────── 骨架（Mixamo 命名） ─────────
 rig = json.load(open(f'{MP}/rigs/standard/rig.mixamo.json'))['bones']
@@ -493,7 +508,29 @@ print('shorts loops', [(len(l), np.round(c, 2).tolist()) for l, c in zip(lp, cen
 edge_dist(ms['shorts'], [[PP[v] for l, c in zip(lp, cen) if c[1] < HEM_Y + 0.5 for v in l], [PP[v] for l, c in zip(lp, cen) if c[1] >= HEM_Y + 0.5 for v in l], []])
 # 球鞋本來附一截灰襪子：切掉，改用自己的白襪
 SHP, SHUV, SHWD, shoe_faces = clip_mesh(HP, shoes['uv'], HWD, shoes['faces'], lambda x: (J['LeftFoot'][1] + 0.22) - x[1])
-proxy_mesh('shoes', SHP, SHUV, SHWD, shoe_faces)
+# 真實球鞋模型（Khronos glTF 範例，© 2021 Shopify，CC BY 4.0；顏色改成球隊配色、加上鞋釘）：右腳一只，左腳鏡射
+def load_glb(path):
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); o = 20 + n + 8
+    def acc(i):
+        a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; w = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
+        return np.frombuffer(b, {5126: '<f4', 5123: '<u2', 5125: '<u4'}[a['componentType']], a['count'] * w, o + v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, w)
+    img = {}
+    for im in j['images']: v = j['bufferViews'][im['bufferView']]; img[im['name']] = b[o + v.get('byteOffset', 0):][:v['byteLength']]
+    p = j['meshes'][0]['primitives'][0]; at = p['attributes']
+    return acc(at['POSITION']).astype(float), acc(at['NORMAL']).astype(float), acc(at['TEXCOORD_0']).astype(float), acc(p['indices']).reshape(-1, 3).astype(int), img
+_sp, _sn, _su, _si, SHOE_IMG = load_glb(SRC + '/shoe/MaterialsVariantsShoe.glb')
+SHOE_LEN = 2.86                                         # 鞋長（公寸，縮放前後差不多）
+shP, shN, shU, shI, shW = [], [], [], [], []
+for S, sg in (('Left', 1), ('Right', -1)):
+    h_ = HP[HP[:, 0] * sg > 0]; k_ = SHOE_LEN / 2; heel = h_[h_[:, 2] < h_[:, 2].min() + 0.7]; fore = h_[(h_[:, 2] > h_[:, 2].max() - 1.1) & (h_[:, 2] < h_[:, 2].max() - 0.4)]
+    c0 = np.array([(heel[:, 0].min() + heel[:, 0].max()) / 2, 0, h_[:, 2].min()]); c1 = np.array([(fore[:, 0].min() + fore[:, 0].max()) / 2, 0, h_[:, 2].max()]); f_ = c1 - c0; f_ /= np.linalg.norm(f_); r_ = np.array([-f_[2], 0, f_[0]])   # 右邊
+    o_ = c0 - f_ * 0.06; mr = -1 if S == 'Left' else 1       # 左腳：左右鏡射
+    P_ = o_ + np.outer((_sp[:, 0] + 1) * k_, f_) + np.outer(_sp[:, 2] * k_ * mr + 0.012 * k_ * mr, r_); P_[:, 1] = GROUND + (_sp[:, 1] + 0.514) * k_
+    N_ = np.outer(_sn[:, 0], f_) + np.outer(_sn[:, 2] * mr, r_); N_[:, 1] = _sn[:, 1]
+    b_ = len(shP) and sum(len(q) for q in shP); shP.append(P_); shN.append(N_); shU.append(np.c_[_su[:, 0], 1 - _su[:, 1]]); shI.append((_si if mr > 0 else _si[:, ::-1]) + b_); shW += [foot_wd(q) for q in P_]
+shP, shN, shU, shI = np.vstack(shP), np.vstack(shN), np.vstack(shU), np.vstack(shI)
+_fn = np.cross(shP[shI[:, 1]] - shP[shI[:, 0]], shP[shI[:, 2]] - shP[shI[:, 0]]); print('shoe winding ok', float(((_fn * shN[shI[:, 0]]).sum(1) > 0).mean()))
+add_mesh('shoes', shP, shN, shU, shW, shI)
 
 # 皮帶：沿著褲腰外面一圈，厚 4 mm、寬 40 mm（uv.x：繞一圈 0~1，0 在正前方；uv.y：0 下緣、1 上緣）
 _u = np.unique(np.array([v for vs, _ in short_faces for v in vs])); _w = _u[PP[_u, 1] > BELT_Y - 1.3]; _pt = cKDTree(PP[_w]); _c = PP[_w].mean(0)
@@ -508,9 +545,13 @@ bp, buv, bwd, btr = [], [], [], []
 prof = [(0, 0.015)] + [(i / NB, 0.055 if 0 < i < NB else 0.048) for i in range(NB + 1)] + [(1, 0.0)]
 for (h_, o_) in prof:
     yy = BELT_Y - 0.36 + 0.40 * h_
+    _q = np.array([[_c[0] + np.sin(2 * np.pi * j / bn) * rad_[int(round(h_ * NB)), j % bn], BELT_Y - 0.16, _c[2] + np.cos(2 * np.pi * j / bn) * rad_[int(round(h_ * NB)), j % bn]] for j in range(bn)]); _nw = [PWD[_w[i]] for i in _pt.query(_q)[1]]
     for j in range(bn + 1):
-        a_ = 2 * np.pi * j / bn; r_ = rad_[int(round(h_ * NB)), j % bn] + o_
-        p = np.array([_c[0] + np.sin(a_) * r_, yy, _c[2] + np.cos(a_) * r_]); bp.append(p); buv.append((j / bn, h_)); bwd.append(PWD[_w[_pt.query(p)[1]]])
+        a_ = 2 * np.pi * j / bn; r_ = rad_[int(round(h_ * NB)), j % bn] + o_ + 0.018
+        p = np.array([_c[0] + np.sin(a_) * r_, yy, _c[2] + np.cos(a_) * r_]); bp.append(p); buv.append((j / bn, h_)); _d = {}
+        for dj in range(-5, 6):                          # 權重沿著腰圍平均：皮帶是一整條硬的，不會一格一格扭
+            for n_, x_ in _nw[(j + dj) % bn].items(): _d[n_] = _d.get(n_, 0) + x_
+        bwd.append(_d)
 for i in range(len(prof) - 1):
     for j in range(bn):
         a_, b_, c_, d_ = i * (bn + 1) + j, i * (bn + 1) + j + 1, (i + 1) * (bn + 1) + j, (i + 1) * (bn + 1) + j + 1; btr += [[a_, b_, c_], [b_, d_, c_]]
@@ -519,7 +560,7 @@ bp = np.array(bp); add_mesh('belt', bp, vertex_normals(bp, btr), buv, bwd, btr)
 # 釘鞋的鞋釘：前掌六顆、後跟三顆（站著的時候會吃進土裡）
 sp_, suv_, sw_, st_ = [], [], [], []
 for S, sg in (('Left', 1), ('Right', -1)):
-    tb, ft = J[S + 'ToeBase'], J[S + 'Foot']; sole = HP[(HP[:, 0] * sg > 0)]
+    tb, ft = J[S + 'ToeBase'], J[S + 'Foot']; sole = shP[(shP[:, 0] * sg > 0)]
     x0 = (sole[:, 0].min() + sole[:, 0].max()) / 2; zmax, zmin = sole[:, 2].max(), sole[:, 2].min()
     for (dx, dz, bone) in [(0.0, zmax - 0.42, 'ToeBase'), (-0.24, zmax - 0.72, 'ToeBase'), (0.24, zmax - 0.76, 'ToeBase'), (-0.27, zmax - 1.12, 'ToeBase'), (0.27, zmax - 1.18, 'ToeBase'), (0.0, zmax - 1.02, 'ToeBase'),
                            (-0.19, zmin + 0.62, 'Foot'), (0.19, zmin + 0.62, 'Foot'), (0.0, zmin + 0.30, 'Foot')]:
@@ -540,29 +581,6 @@ def tube(pts, r, seg=8, wd=None):                     # 沿著一串點掃出圓
     for i in range(len(pts) - 1):
         for q in range(seg): a, b_, c, d = i * seg + q, i * seg + (q + 1) % seg, (i + 1) * seg + q, (i + 1) * seg + (q + 1) % seg; T_ += [[a, b_, c], [b_, d, c]]
     return P_, T_
-# 鞋帶：沿著鞋面交叉五排，最上面打一個結
-lcP, lcT, lcW = [], [], []
-_shw = {v: w for v, w in enumerate(SHWD)}
-for S, sg in (('Left', 1), ('Right', -1)):
-    ft, tb = J[S + 'Foot'], J[S + 'ToeBase']; ids = np.array([v for v in range(len(SHP)) if SHP[v, 0] * sg > 0]); Q = SHP[ids]
-    ax0 = lambda z: float(np.interp(z, [ft[2], tb[2]], [ft[0], tb[0]]))
-    def top(x, z):
-        d = np.hypot(Q[:, 0] - x, Q[:, 2] - z); w = np.exp(-(d / 0.07) ** 2) * (d < 0.17); w = w if w.sum() > 1e-6 else (d <= d.min() + 1e-9) * 1.0; m = Q[w > 0.02 * w.max(), 1].max(); w = w * (Q[:, 1] > m - 0.16); return float((w * Q[:, 1]).sum() / w.sum())
-    zs = np.linspace(ft[2] + 0.52, tb[2] - 0.06, 6)
-    def lace(pts, r):
-        p_, t_ = tube(pts, r, 7); o = len(lcP); lcP.extend(p_); lcT.extend([[x + o for x in q] for q in t_])
-        for p in p_: lcW.append(SHWD[ids[np.argmin(((Q - p) ** 2).sum(1))]])
-    for k in range(5):
-        for m_ in (1, -1):
-            pts = []
-            for u in np.linspace(-1, 1, 9): x = ax0(zs[k]) + 0.175 * u; z = zs[k] + (zs[k + 1] - zs[k]) * (0.5 + 0.5 * u * m_) * 0.8; pts.append((x, top(x, z) + 0.034 + 0.020 * (m_ > 0) * (1 - u * u), z))
-            lace(pts, 0.027)
-    kx, kz = ax0(zs[0]), zs[0] + 0.05; y1, y2 = top(ax0(zs[1]), zs[1]), top(ax0(zs[2]), zs[2]); ky = min(top(kx, kz), y1 + min(0.16, (y1 - y2) * 1.0)) + 0.075; print('knot', S, round(top(kx, kz), 3), round(y1, 3), round(y2, 3), round(ky, 3))
-    for m_ in (1, -1):
-        lace([(kx + m_ * 0.24 * np.sin(q) ** 1.0 * (0.4 + 0.6 * np.sin(q / 2)), ky + 0.05 * np.sin(q) - 0.10 * np.sin(q / 2) ** 2, kz + 0.10 * np.sin(2 * q) * 0.9 + 0.03) for q in np.linspace(0.05, np.pi - 0.05, 13)], 0.020)
-        lace([(kx + m_ * 0.16 * u, ky - 0.10 * u * u, kz + 0.16 * u) for u in np.linspace(0, 1, 7)], 0.020)
-lcP = np.array(lcP); add_mesh('laces', lcP, vertex_normals(lcP, lcT), [(0.5, 0.5)] * len(lcP), lcW, lcT)
-
 # 襪子、護腕：身體表面往外推一點的薄殼
 def shell(name, keep, thick, uvfn):
     faces = [f for f in body_faces if all(keep(v) for v, _ in f)]
@@ -879,6 +897,7 @@ def put(arr, dt):
     a = np.ascontiguousarray(arr, dtype=dt); off = len(buf); buf.extend(a.tobytes())
     while len(buf) % 4: buf.append(0)
     return [off, int(a.size)]
+MESHES = [m for m in MESHES if m['name'] not in ('shirt', 'shorts')]          # 球衣球褲改由布料模擬輸出
 for m in MESHES:
     meta.append({'name': m['name'], 'count': int(len(m['P'])), 'position': put(m['P'], '<f4'), 'normal': put(m['N'], '<f4'), 'uv': put(m['UV'], '<f4'),
                  'skinIndex': put(m['SI'], '<u2'), 'skinWeight': put(m['SW'], '<f4'), 'region': put(m['RG'], '<f4'), 'edge': put(m['ED'], '<f4'), 'index': put(m['idx'], '<u4'),
@@ -890,6 +909,40 @@ json.dump(out, open(OUT + '/human.json', 'w'))
 open(OUT + '/human.bin', 'wb').write(bytes(buf))
 open(os.path.join(OUT, '..', '..', 'engine', 'js', 'dim.js'), 'w').write('// 由 tools/build_human.py 產生：人物骨架的量測值（公尺）\nexport const DIM = ' + json.dumps({k: (round(v, 5) if isinstance(v, float) else [round(x, 5) for x in v]) for k, v in DIM.items()}, indent=2) + ';\n')
 
+# ───────── 布料模擬用：整個身體的表面＋球衣、球褲（tools/cloth 會讀）─────────
+_far = lambda wd: sum(w for n, w in wd.items() if any(k in n for k in ('Hand', 'Head', 'Foot', 'Toe'))) / (sum(wd.values()) or 1.0)
+_bt = np.array(body_tris_v); _keep = np.array([_far(W[v]) < 0.5 if W[v] else False for v in range(len(V))]); _bt = _bt[_keep[_bt].all(1)]
+_bu, _inv = np.unique(_bt, return_inverse=True); _bt = _inv.reshape(-1, 3)
+cbuf = bytearray(); cmeta = {}
+def cput(arr, dt):
+    a = np.ascontiguousarray(arr, dtype=dt); off = len(cbuf); cbuf.extend(a.tobytes())
+    while len(cbuf) % 4: cbuf.append(0)
+    return [off, int(a.size)]
+def weld_out(name, P, WD, faces, **ex):
+    used = np.unique(np.array([v for vs, _ in faces for v in vs])); mp = -np.ones(len(P), int); mp[used] = np.arange(len(used)); tr = []
+    for vs, _ in faces:
+        q = [int(mp[v]) for v in vs]
+        if len(q) == 4 and np.linalg.norm(P[vs[0]] - P[vs[2]]) > np.linalg.norm(P[vs[1]] - P[vs[3]]): tr += [[q[1], q[2], q[3]], [q[1], q[3], q[0]]]      # 沿短的對角線切
+        else: tr += [[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)]
+    si, sw, rg = zip(*[(*top4(WD[v]), region6(WD[v])) for v in used]); Pm = tm(P[used])
+    cmeta[name] = {'count': len(used), 'position': cput(Pm, '<f4'), 'skinIndex': cput(si, '<u2'), 'skinWeight': cput(sw, '<f4'), 'region': cput(rg, '<f4'), 'index': cput(tr, '<u4'), **{k: cput(np.asarray(v)[used] * SCALE, '<f4') for k, v in ex.items()}}
+    print(f'  cloth {name}: verts {len(used)} tris {len(tr)}')
+_bsi, _bsw = zip(*[top4(W[v]) for v in _bu])
+cmeta['body'] = {'count': len(_bu), 'position': cput(tm(V[_bu]), '<f4'), 'skinIndex': cput(_bsi, '<u2'), 'skinWeight': cput(_bsw, '<f4'), 'index': cput(_bt, '<u4')}
+def ring_dist(P, sets):
+    o = np.full((len(P), len(sets)), 9.0)
+    for k, q in enumerate(sets):
+        if len(q): o[:, k] = cKDTree(np.asarray(q)).query(P)[0]
+    return o
+_rs = ring_dist(SP, [collar, sleeve, hem]); weld_out('shirt', SP, SWD, shirt_faces, eCollar=_rs[:, 0], eCuff=_rs[:, 1], eHem=_rs[:, 2])
+PP2, PUV2, PWD2, sf2 = subdivide(PP, PUV, PWD, short_faces)
+_lp = loops(sf2); _cen = [PP2[l].mean(0) for l in _lp]
+_rp = ring_dist(PP2, [[PP2[v] for l, c in zip(_lp, _cen) if c[1] < HEM_Y + 0.5 for v in l], [PP2[v] for l, c in zip(_lp, _cen) if c[1] >= HEM_Y + 0.5 for v in l]])
+weld_out('pants', PP2, PWD2, sf2, eCuff=_rp[:, 0], eWaist=_rp[:, 1])
+cmeta['beltY'] = float((BELT_Y - GROUND) * SCALE); cmeta['bones'] = BONES; cmeta['joints'] = {n: [float(x) for x in Jm[n]] for n in BONES}
+json.dump(cmeta, open(OUT + '/cloth.json', 'w')); open(OUT + '/cloth.bin', 'wb').write(bytes(cbuf))
+print('cloth', len(cbuf), 'bytes, belt y', round(cmeta['beltY'], 3))
+
 # 貼圖
 def tex(src, dst, size=None, rgb=False, q=92):
     im = Image.open(f'{DL}/{src}')
@@ -900,11 +953,12 @@ sk = Image.open(f'{DL}/skins/young_asian_male/textures/young_lightskinned_male_d
 sk = sk.filter(ImageFilter.UnsharpMask(radius=3, percent=60, threshold=2)); sk.save(f'{OUT}/skin.jpg', quality=92)
 tex('proxies/eyes/HighPolyEyes/textures/brown_eye.png', 'eye.png'); tex('proxies/eyebrows/eyebrow001/textures/eyebrow001.png', 'brow.png')
 tex('proxies/eyelashes/eyelashes02/textures/eyelashes02.png', 'lash.png'); tex('proxies/hair/short01/textures/short01_diffuse.png', 'hair.png')
-tex('proxies/clothes/male_casualsuit06/textures/male_casualsuit06_normal.png', 'suit_normal.png'); tex('proxies/clothes/male_casualsuit06/textures/male_casualsuit06_ao.png', 'suit_ao.jpg', rgb=True)
-tex('proxies/clothes/shoes05/textures/shoes05_diffuse.png', 'shoes.png')
-_im = np.array(Image.open(OUT + '/shoes.png').convert('RGBA')).astype(float); _h, _w = _im.shape[:2]; _rs = np.random.RandomState(3)      # 補掉兩側的條紋圖案
-for (x0_, y0_, x1_, y1_) in ((150, 352, 268, 506), (424, 376, 552, 500), (400, 396, 428, 494), (268, 396, 300, 520), (316, 352, 366, 384)):
-    a_, b_, c_, d_ = [int(q * _w / 700) for q in (x0_, x1_, y0_, y1_)]; R_ = _im[c_:d_, a_:b_, :3]; l_ = R_.mean(2); g_ = R_[..., 1] - R_[..., [0, 2]].max(2); bad = (l_ < 168) | (g_ > 6)
-    R_[bad] = np.array([204, 199, 194]) + _rs.randn(int(bad.sum()), 1) * 5
-Image.fromarray(np.clip(_im, 0, 255).astype(np.uint8)).save(OUT + '/shoes.png')
+import io
+_st = np.array(Image.open(io.BytesIO(SHOE_IMG['diffuseStreet.jpg'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)).astype(float); _or = np.array(Image.open(io.BytesIO(SHOE_IMG['occlusionRougnessMetalness.jpg'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)).astype(float)
+_acc = np.clip((_st[..., 0] - _st[..., 1:].max(2) - 25) / 60, 0, 1); _wh = np.clip((_st.min(2) - 120) / 60, 0, 1); _lum = _st.mean(2); _det = np.where(_wh > 0.5, _lum / 225.0, _lum / 46.0) * 128
+_lg = (slice(288, 368), slice(272, 324)); _acc = np.array(_acc, float); _acc[_lg] = 0; _det = np.array(_det, float); _det[_lg] = np.median(_det[_lg])      # 抹掉鞋舌上的標誌
+Image.fromarray(np.clip(np.dstack([_det, _acc * 255, _wh * 255]), 0, 255).astype(np.uint8)).save(OUT + '/shoe_mask.jpg', quality=93)
+Image.fromarray(np.clip(_or, 0, 255).astype(np.uint8)).save(OUT + '/shoe_orm.jpg', quality=90)
+_nm = np.array(Image.open(io.BytesIO(SHOE_IMG['normal.jpg'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)); _nm[_lg] = (128, 128, 255); _nm[366:516, 846:912] = (128, 128, 255)      # 標誌與鞋底側面的浮雕字
+Image.fromarray(_nm).save(OUT + '/shoe_normal.jpg', quality=93)
 print('wrote', OUT, len(buf), 'bytes')

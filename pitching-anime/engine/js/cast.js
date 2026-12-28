@@ -30,7 +30,7 @@ export function moveS(S, M, q) {
 }
 export class Player {
   constructor(scene, move, spot, opts = {}) {
-    this.m = typeof move === 'string' ? P.MOVES[move](opts.move) : move; const gs = this.m.props.gearSet;
+    this.m = typeof move === 'string' ? P.MOVES[move](opts.move) : move; if (typeof move === 'string') this.m.key = 'play:' + move + (opts.move ? JSON.stringify(opts.move) : ''); const gs = this.m.props.gearSet;
     this.hero = new Hero({ ...(ROLE_OPTS[gs] || ROLE_OPTS.fielder), ...opts }); this.root = this.hero.group; scene.add(this.root);
     this.ball = makeBaseball(); scene.add(this.ball); this.ball.visible = false; this.showBall = true;
     if (this.m.props.swing) { this.bat = makeBat(); this.root.add(this.bat); }
@@ -51,7 +51,7 @@ export class Player {
     if (c && b) { const u = t - c.t; let k = 0; if (u > -0.0001 && u < c.dur) k = c.squash * Math.sin(Math.PI * Math.min(1, Math.max(0, u / c.dur))); else if (u >= c.dur && u < 0.012) k = -0.05 * Math.sin((u - c.dur) * 2 * Math.PI * 1400) * Math.exp(-(u - c.dur) * 380);
       if (k) { const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(...c.n).normalize().applyQuaternion(this.yawQ)); this.ball.quaternion.copy(q); this.ball.scale.set(1 - k, 1 + k * 0.45, 1 + k * 0.45); } }
     if (this.bat && c) { const u = t - c.t, A = u > 0 && u < 0.09 ? 0.0065 * Math.sin(u * 2 * Math.PI * 165) * Math.exp(-u * 42) : 0; this.bat.material.userData.vib.value.copy(V(...c.n).normalize().applyQuaternion(this.bat.quaternion.clone().invert()).multiplyScalar(-A)); }
-    this.setLocal(false); this.localS = S; this.S = moveS(S, this.M, this.yawQ); this.t = t; this.focus = this.S.P0.clone(); return this.S;
+    h.dress(m.key, t); this.setLocal(false); this.localS = S; this.S = moveS(S, this.M, this.yawQ); this.t = t; this.focus = this.S.P0.clone(); return this.S;
   }
   occ() { return this.S; }
   // 揚塵事件（球場座標）；草地上只留一點點
