@@ -199,6 +199,7 @@ export function scene(cfg) {
         if (!a.play) { A.setMotion(resolveMotion(ctx, a.motion)); if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]); } else A.showBall = a.showBall !== false;
         A.mt = mt;
         A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
+        A._ballWin = a.ball;
         if (a.ball && (mt < a.ball[0] || mt >= a.ball[1])) A.ball.visible = false;
         let face = a.faceDefault || 'focus', prev = face, fat = -9; for (const [at, n] of a._face) if (lt >= at) { prev = face; face = n; fat = at; }
         // 眨眼：投球出手前後不眨
@@ -218,7 +219,7 @@ export function scene(cfg) {
         const m = A.motion, pm = A._pm; A._pm = { mt: A.mt, lt, sc: info.id };
         if (!pm || pm.sc !== info.id || lt <= pm.lt || Math.abs(A.mt - pm.mt) > 0.2 || A.mt <= pm.mt) continue;
         const rate = (A.mt - pm.mt) / (lt - pm.lt), evs = m.props.kind === 'play' ? playEvents(m) : m.props.kind === 'pitch' ? [['fc', m.events.FC ?? 0], ['br', m.props.release], ['catch', m.props.release + (m.props.flightTime || 0.46)]] : m.props.kind === 'jump' ? [['land', m.events.land]] : [];
-        for (const [kind, ev] of evs) if (!(kind === 'catch' && a.ball && ev >= a.ball[1]) && pm.mt < ev && A.mt >= ev) window.__collect.push({ kind, rate, slot: A.slot, scene: info.id });
+        for (const [kind, ev] of evs) if (!(kind === 'catch' && A._ballWin && ev >= A._ballWin[1]) && pm.mt < ev && A.mt >= ev) window.__collect.push({ kind, rate, slot: A.slot, scene: info.id });
       }
       if (st.views) ctx.setViews(st.views.map(v => ({ rect: v.rect, show: v.show, cam: evalCam(ctx, v._cam, lt, v.show.map(s => acts.find(a => a && a.slotNum === s)).filter(Boolean).concat(ref)) })));
       else ctx.setCam(evalCam(ctx, st.cam, lt, acts.map(a => a || ref[0])));

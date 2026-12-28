@@ -152,16 +152,27 @@ export const pocketPos = (S, kind = 'glove') => { const a = S.lArm, o = POCKET[k
 const lerp3 = (a, b, k) => V(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
 // 直線飛來的球：t0 從 p0 出發、t1 到 p1，中間受重力往下掉一點
 export const flight = (p0, p1, t0, t1, sag = 1) => t => { const k = (t - t0) / (t1 - t0), T = t1 - t0, p = lerp3(p0, p1, k); p.y += 4.9 * sag * k * (1 - k) * T * T; return p; };
-// 出手後的球：從手裡出發，朝 dir 方向、用 mph 的速度飛
-function thrown(hp, dir, mph, up = 0.06) { const v = mph * MPH, d = TD(dir); return dt => hp.clone().add(V(d[0] * v * dt, v * up * dt - 4.9 * dt * dt, d[1] * v * dt)); }
+// 出手後的球：從手裡出發，朝 dir 方向、用 mph 的初速飛；空氣阻力讓球越飛越慢（棒球約每公尺 0.6%）
+// aim = { p, T }：指定 T 秒後要到的位置（例如二壘手的手套），速度的衰減與拋物線照這個算
+function thrown(hp, dir, mph, up = 0.06, aim) {
+  const v = mph * MPH;
+  if (aim) {
+    const to = V(...aim.p), dx = to.x - hp.x, dz = to.z - hp.z, D = Math.hypot(dx, dz), T = aim.T; let a = 1e-4, b = 0.2;
+    for (let i = 0; i < 40; i++) { const k = (a + b) / 2; if (Math.log(1 + k * v * T) / k > D) a = k; else b = k; }
+    const vy = (to.y - hp.y + 4.9 * T * T) / T;
+    return dt => { const s = Math.log(1 + a * v * dt) / a; return V(hp.x + dx * s / D, hp.y + vy * dt - 4.9 * dt * dt, hp.z + dz * s / D); };
+  }
+  const d = TD(dir), K = 0.0062;
+  return dt => { const s = dt > 0 ? Math.log(1 + K * v * dt) / K : v * dt; return hp.clone().add(V(d[0] * s, up * s - 4.9 * dt * dt, d[1] * s)); };
+}
 // 球的流程：飛來 → 在手套裡 → 換到手裡 → 出手
-function ballPath({ inc, t0 = -0.6, kind = 'glove', swap, rel, dir = 0, mph = 80, up }) {
+function ballPath({ inc, t0 = -0.6, kind = 'glove', swap, rel, dir = 0, mph = 80, up, aim }) {
   let hold = null;
   return (t, S, hero) => {
     if (t < t0) return null; if (t < 0) return inc(t);
     if (swap === undefined || t < swap) return pocketPos(S, kind);
     if (rel === undefined || t < rel) { const h = hero.ballPos(V()); if (t < swap + 0.05) return pocketPos(S, kind).lerp(h, (t - swap) / 0.05); return h; }
-    if (!hold) return hero._rel ? thrown(hero._rel, dir, mph, up)(t - rel) : null;
+    if (!hold) return hero._rel ? thrown(hero._rel, dir, mph, up, aim)(t - rel) : null;
   };
 }
 
@@ -252,7 +263,7 @@ export function makeCatcherThrow() {
       ...throwKeys(rel, 0, { k: 0.85, quick: 0.95, flex: 0.8 }).filter(k => k[0] > 0.20),
     ],
     events: { RELEASE: -0.42, CATCH: 0, FOOT: 0.165, STRIDE: st, THROW: rel },
-    props: { glove: 'mitt', gearSet: 'catcher', impact: 0, sigma: 0.009, throwDir: 0, pitchMin: -34, ball: ballPath({ inc: flight([16.7, 1.86, -0.50], P, -0.42, 0), t0: -0.42, kind: 'mitt', swap: 0.150, rel, dir: 0, mph: 86, up: 0.055 }), rel },
+    props: { glove: 'mitt', gearSet: 'catcher', impact: 0, sigma: 0.009, throwDir: 0, pitchMin: -34, ball: ballPath({ inc: flight([16.7, 1.86, -0.50], P, -0.42, 0), t0: -0.42, kind: 'mitt', swap: 0.150, rel, dir: 0, mph: 86, aim: { p: [38.545, 0.47, 0.15], T: 1.86 - rel } }), rel },
   });
 }
 

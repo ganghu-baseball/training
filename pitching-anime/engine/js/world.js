@@ -23,32 +23,45 @@ export function keepDepth(m, depth = false) {
 function makeLens(renderer, W, H) {
   const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   rt.texture.colorSpace = THREE.SRGBColorSpace; rt.texture.internalFormat = 'RGBA8'; rt.isXRRenderTarget = true;      // 當成螢幕：色調映射與 sRGB 在著色器裡就做完
-  const U = { tC: { value: rt.texture }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uR: { value: new THREE.Vector4() }, uF: { value: 4 }, uA: { value: 0 }, uMax: { value: 15 * H / 1080 } };
-  const m = new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, toneMapped: false,
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tC; uniform vec2 uPx; uniform vec4 uR; uniform float uF, uA, uMax;
-      float coc(float a) { float z = 0.2 * exp2(a * 13.0); return clamp(uA * (z - uF) / z, -uMax * 0.6, uMax); }
-      void main() {
+  // 模糊得重的地方用半解析度算（本來就糊，看不出差別，速度快好幾倍）；只有輕微失焦的地方用原尺寸算
+  const hw = Math.ceil(W / 2), hh = Math.ceil(H / 2), half = new THREE.WebGLRenderTarget(hw, hh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false });
+  const U = { tC: { value: rt.texture }, tH: { value: half.texture }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uR: { value: new THREE.Vector4() }, uF: { value: 4 }, uA: { value: 0 }, uMax: { value: 15 * H / 1080 } };
+  const head = `uniform sampler2D tC, tH; uniform vec2 uPx; uniform vec4 uR; uniform float uF, uA, uMax;
+      float coc(float a) { float z = 0.2 * exp2(a * 13.0); return clamp(uA * (z - uF) / z, -uMax * 0.6, uMax); }`, vs = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', mk = fragmentShader => new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, vertexShader: vs, fragmentShader: head + fragmentShader });
+  // 半解析度：每一點只收「同樣失焦」的樣本；整塊都清楚的地方輸出 0（合成時不會被人物的顏色污染）
+  const mHalf = mk(`void main() {
+        vec2 p = gl_FragCoord.xy * 2.0; vec4 a = texture2D(tC, clamp(p + vec2(-0.5, -0.5), uR.xy + 0.5, uR.zw - 0.5) * uPx), b = texture2D(tC, clamp(p + vec2(0.5, 0.5), uR.xy + 0.5, uR.zw - 0.5) * uPx), d = texture2D(tC, clamp(p + vec2(0.5, -0.5), uR.xy + 0.5, uR.zw - 0.5) * uPx), e = texture2D(tC, clamp(p + vec2(-0.5, 0.5), uR.xy + 0.5, uR.zw - 0.5) * uPx);
+        float r = max(max(coc(a.a), coc(b.a)), max(coc(d.a), coc(e.a)));
+        if (r < 2.0) { gl_FragColor = vec4(0.0); return; }
+        vec3 s = vec3(0.0); float n = 0.0001; int N = r < 7.0 ? 16 : 28;
+        for (int i = 0; i < 28; i++) { if (i >= N) break; float g = float(i) * 2.39996, q = sqrt((float(i) + 0.4) / float(N)) * r; vec4 k = texture2D(tC, clamp(p + vec2(cos(g), sin(g)) * q, uR.xy + 0.5, uR.zw - 0.5) * uPx); float w = smoothstep(q * 0.45, q * 0.75 + 0.05, coc(k.a)) * step(0.55, coc(k.a)); vec3 t = k.rgb * k.rgb; w *= 1.0 + 0.8 * t.g; s += t * w; n += w; }
+        gl_FragColor = n > 0.01 ? vec4(sqrt(s / n), 1.0) : vec4(0.0); }`);
+  const m = mk(`void main() {
         vec4 c0 = texture2D(tC, gl_FragCoord.xy * uPx); vec3 c = c0.rgb; float r = coc(c0.a);
-        if (r > 0.55) { vec3 s = c * c * 0.35; float n = 0.35; int N = r < 3.0 ? 12 : r < 7.0 ? 22 : 34;
-          for (int i = 0; i < 34; i++) { if (i >= N) break; float a = float(i) * 2.39996, q = sqrt((float(i) + 0.6) / float(N)) * r; vec2 u = clamp(gl_FragCoord.xy + vec2(cos(a), sin(a)) * q, uR.xy + 0.5, uR.zw - 0.5) * uPx; vec4 k = texture2D(tC, u); float w = smoothstep(q * 0.45, q * 0.75 + 0.05, coc(k.a)); vec3 t = k.rgb * k.rgb; w *= 1.0 + 0.8 * t.g; s += t * w; n += w; }
-          c = sqrt(s / n); }
+        if (r > 0.55) {
+          vec4 h = texture2D(tH, gl_FragCoord.xy * uPx); float kH = h.a > 0.05 ? smoothstep(2.4, 4.0, r) : 0.0;
+          if (kH < 1.0) { vec3 s = c * c * 0.35; float n = 0.35; float rr = min(r, 4.0);
+            for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996, q = sqrt((float(i) + 0.6) / 12.0) * rr; vec4 k = texture2D(tC, clamp(gl_FragCoord.xy + vec2(cos(a), sin(a)) * q, uR.xy + 0.5, uR.zw - 0.5) * uPx); float w = smoothstep(q * 0.45, q * 0.75 + 0.05, coc(k.a)); vec3 t = k.rgb * k.rgb; w *= 1.0 + 0.8 * t.g; s += t * w; n += w; }
+            c = sqrt(s / n); }
+          if (kH > 0.0) c = mix(c, h.rgb / h.a, kH); }
         vec2 v = (gl_FragCoord.xy - uR.xy) / (uR.zw - uR.xy) - 0.5; c *= 1.0 - 0.22 * dot(v, v);
-        gl_FragColor = vec4(c, 1.0); }` });
+        gl_FragColor = vec4(c, 1.0); }`);
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); const cam = new THREE.Camera();
   // rect：[x, y, 寬, 高]（像素，由左下算起），分割畫面用
   return (scene, camera, dist, fstop, rect = [0, 0, W, H]) => {
     const f = 12 / Math.tan(camera.fov * Math.PI / 360) / 1000, z = Math.max(0.35, dist), [x, y, w, h] = rect;          // 全片幅：感光元件高 24 mm
     U.uF.value = z; U.uA.value = f * f / (fstop * Math.max(0.05, z - f)) / 0.024 * h / 2; U.uR.value.set(x, y, x + w, y + h);
     rt.viewport.set(x, y, w, h); rt.scissor.set(x, y, w, h); rt.scissorTest = true;
-    renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(sc, cam);
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    if (U.uA.value > 2.0) { const X = Math.floor(x / 2), Y = Math.floor(y / 2), X1 = Math.ceil((x + w) / 2), Y1 = Math.ceil((y + h) / 2); half.viewport.set(X, Y, X1 - X, Y1 - Y); half.scissor.copy(half.viewport); half.scissorTest = true; q.material = mHalf; renderer.setRenderTarget(half); renderer.render(sc, cam); q.material = m; }
+    renderer.setRenderTarget(null); renderer.render(sc, cam);
   };
 }
 
 export const PALETTE = { navy: '#28314f', orange: '#f47a22', cream: '#fff8ea', ink: '#1b2236', grass: '#4c8a44', grassDark: '#3d7739', dirt: '#96623f', dirtDark: '#7a4d31', sky: '#6fa5d6' };
 
 export function createWorld(W = 1920, H = 1080, opts = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, alpha: false })      /* 反鋸齒在鏡頭的畫布上做，螢幕本身不用再做一次 */;
   renderer.setPixelRatio(1); renderer.setSize(W, H);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.86;

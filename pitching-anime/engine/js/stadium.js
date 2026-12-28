@@ -75,17 +75,18 @@ export function groundMaterial() {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec2 vF; varying vec3 vWPg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = position.xz; vWPg = (modelMatrix * vec4(position, 1.0)).xyz;');
     // 草與土分開算：純草地不抓土的貼圖，純土不抓草的（省掉一半以上的時間）
-    sh.fragmentShader = `uniform sampler2D fMap, dGrass, dDirt, dDirtN; varying vec2 vF; varying vec3 vWPg; float gK; vec2 gQ; ${occFrag}
+    sh.fragmentShader = `uniform sampler2D fMap, dGrass, dDirt, dDirtN; varying vec2 vF; varying vec3 vWPg; float gK, gL; vec2 gQ; ${occFrag}
       vec3 fieldAt(vec2 P) { return textureLod(fMap, ${MAPGLSL}, 0.0).rgb; }
-      #define TX(t, u, s) texture2D(t, (u) / (s))\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      #define TX(t, u, s) texture2D(t, (u) / (s))
+      #define TL(t, u, s) textureLod(t, (u) / (s), max(0.0, gL - log2(s)))      // 大片的深淺與近看的第二層：不用斜角過濾，省時間\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { mat2 R = mat2(0.80, 0.60, -0.60, 0.80); vec2 rF = R * vF, gx = dFdx(vF), gy = dFdy(vF); vec3 base = texture2D(fMap, ${MAPGLSL.replaceAll('P.', 'vF.')}).rgb; gQ = vec2(0.0);
         float md = min(length(vF - vec2(0.457, 0.0)) - 2.74, length(vF - vec2(18.44, 0.0)) - 3.96), k0 = base.r - base.g;
         bool nearM = md < 0.6, isG = nearM ? md > -0.25 : k0 < 0.13, isD = nearM ? md < 0.25 : k0 > -0.02;
-        float px = max(length(gx), length(gy));                                 // 一個像素多大（公尺）：遠處不用細節
+        float lx = length(gx), ly = length(gy), px = max(lx, ly); gL = 10.0 + log2(max(sqrt(lx * ly), px * 0.25));       // 一個像素多大（公尺）：遠處不用細節
         vec3 gd = vec3(0.5), g3 = vec3(0.0), dc = vec3(0.0); float dg = 0.5, k = isD ? 1.0 : 0.0;
-        if (isG) { float n2 = TX(dGrass, rF, 23.0).g * 2.0 - 1.0; gd = TX(dGrass, vF, 1.45).rgb; if (px < 0.02) gd = mix(gd, TX(dGrass, rF, 2.1).rgb, smoothstep(-0.25, 0.25, n2)); g3 = pow(max(gd * 2.0, 0.02), vec3(1.9)) * (1.0 + 0.35 * n2); }
-        if (isD) { float n1 = TX(dDirt, vF, 11.0).g * 2.0 - 1.0; vec3 d1 = TX(dDirt, vF, 1.9).rgb, d2 = vec3(0.5); dg = d1.g;
-          if (px < 0.02) { d2 = TX(dDirt, rF, 0.62).rgb; gQ = (TX(dDirtN, vF, 1.9).xy * 2.0 - 1.0) * 0.9 + (TX(dDirtN, rF, 0.62).xy * 2.0 - 1.0) * 0.8; }
+        if (isG) { float n2 = TL(dGrass, rF, 23.0).g * 2.0 - 1.0; gd = TX(dGrass, vF, 1.45).rgb; if (px < 0.02) gd = mix(gd, TL(dGrass, rF, 2.1).rgb, smoothstep(-0.25, 0.25, n2)); g3 = pow(max(gd * 2.0, 0.02), vec3(1.9)) * (1.0 + 0.35 * n2); }
+        if (isD) { float n1 = TL(dDirt, vF, 11.0).g * 2.0 - 1.0; vec3 d1 = TX(dDirt, vF, 1.9).rgb, d2 = vec3(0.5); dg = d1.g;
+          if (px < 0.02) { d2 = TL(dDirt, rF, 0.62).rgb; gQ = (TL(dDirtN, vF, 1.9).xy * 2.0 - 1.0) * 0.9 + (TL(dDirtN, rF, 0.62).xy * 2.0 - 1.0) * 0.8; }
           // 投手板前面與落腳的地方踩得比較深、土比較濕
           vec2 w1 = (vF - vec2(0.18, 0.05)) * vec2(2.6, 1.9), w2 = (vF - vec2(1.62, -0.12)) * vec2(1.7, 2.6); float worn = exp(-dot(w1, w1)) + exp(-dot(w2, w2));
           dc = pow(max(d1 * 2.0, 0.02), vec3(1.7)) * pow(max(d2 * 2.0, 0.05), vec3(1.1)) * (1.0 + 0.55 * n1) * (1.0 - 0.24 * min(worn, 1.0)); }
@@ -208,7 +209,7 @@ export function buildStadium() {
   // 地面：場內一大片（依顏色地圖），場外再鋪一圈
   const gm = groundMaterial();
   const gg = new THREE.PlaneGeometry(MAP.size, MAP.size, 1, 1); gg.rotateX(-Math.PI / 2); gg.translate(MAP.x0 + MAP.size / 2, 0, MAP.z0 + MAP.size / 2);
-  const ground = new THREE.Mesh(gg, gm); ground.position.y = -0.002; ground.receiveShadow = true; root.add(ground);
+  const ground = new THREE.Mesh(gg, gm); ground.position.y = -0.002; ground.receiveShadow = true; ground.renderOrder = 3; root.add(ground);      // 最後才畫地面：被人和牆擋住的地方就不用算
   
 
   // 白線：邊線、打擊區；壘包
