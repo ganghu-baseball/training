@@ -60,9 +60,9 @@ function fieldMap() {
 export const FIELD = {};
 export async function loadField(base = '../assets/field/') {
   if (FIELD.ready) return FIELD;
-  const L = new THREE.TextureLoader(), t = async (f, o = {}) => { const x = await L.loadAsync(base + f); x.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = o.tile ? 4 : 1; x.wrapS = THREE.RepeatWrapping; x.wrapT = o.tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; return x; };
+  const L = new THREE.TextureLoader(), t = async (f, o = {}) => { const x = await L.loadAsync(base + f); x.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.anisotropy = o.tile ? 4 : 1; x.wrapS = o.half ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; x.wrapT = o.tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; return x; };
   const env = fetch(base + 'env.bin').then(r => r.arrayBuffer());
-  [FIELD.stands, FIELD.sky, FIELD.grass, FIELD.dirt, FIELD.dirtN] = await Promise.all([t('stands.jpg', { srgb: true }), t('sky.jpg', { srgb: true }), t('grass.jpg', { tile: true }), t('dirt.jpg', { tile: true }), t('dirt_n.jpg', { tile: true })]);
+  [FIELD.standsA, FIELD.standsB, FIELD.sky, FIELD.grass, FIELD.dirt, FIELD.dirtN] = await Promise.all([t('stands_a.jpg', { srgb: true, half: true }), t('stands_b.jpg', { srgb: true, half: true }), t('sky.jpg', { srgb: true }), t('grass.jpg', { tile: true }), t('dirt.jpg', { tile: true }), t('dirt_n.jpg', { tile: true })]);
   const e = new THREE.DataTexture(new Uint16Array(await env), 256, 128, THREE.RGBAFormat, THREE.HalfFloatType); e.mapping = THREE.EquirectangularReflectionMapping; e.colorSpace = THREE.LinearSRGBColorSpace; e.minFilter = e.magFilter = THREE.LinearFilter; e.wrapS = THREE.RepeatWrapping; e.needsUpdate = true; FIELD.env = e;
   FIELD.map = fieldMap(); FIELD.ready = true; return FIELD;
 }
@@ -255,8 +255,8 @@ export function buildStadium() {
   for (const y of [2.42, 2.68]) strip(ifPath, () => [0.28, y], () => [0.32, y + 0.03], S_('#5c636b'), 10, 1, root);
   // 看台與天空：實拍的一整圈全景（球面，半徑 150 公尺），太陽方位跟主光一致
   const dome = new THREE.Group(); dome.position.set(-35, 1.6, 0); dome.rotation.y = 94 * DEG; root.add(dome);
-  for (const [map, e0, e1] of [[FIELD.stands, -5, 31], [FIELD.sky, 31, 90]]) {
-    const g = new THREE.SphereGeometry(150, 128, 24, 0, Math.PI * 2, (90 - e1) * DEG, (e1 - e0) * DEG); g.scale(-1, 1, 1);
+  for (const [map, e0, e1, p0 = 0, pl = 2] of [[FIELD.standsA, -5, 31, 0, 1], [FIELD.standsB, -5, 31, 1, 1], [FIELD.sky, 31, 90]]) {
+    const g = new THREE.SphereGeometry(150, 64 * pl, 24, p0 * Math.PI, pl * Math.PI, (90 - e1) * DEG, (e1 - e0) * DEG); g.scale(-1, 1, 1);
     const mm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, toneMapped: false })); mm.renderOrder = -10; mm.frustumCulled = false; dome.add(mm);
   }
   // 休息區：兩側各一個（屋頂＋暗色的內部）

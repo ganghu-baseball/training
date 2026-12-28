@@ -82,7 +82,7 @@ di = np.asarray(Image.open(f'{SRC}/dl/baseball_playground_Diffuse.jpg').convert(
 Image.open(f'{SRC}/dl/baseball_playground_nor_gl.jpg').convert('RGB').resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/dirt_n.jpg', quality=90)
 open(f'{OUT}/LICENSE.md', 'w', encoding='utf8').write('''# 球場素材
 
-`stands.jpg`、`sky.jpg`、`env.bin`、`grass.jpg`、`dirt.jpg`、`dirt_n.jpg` 由 `tools/build_field.py` 產生，原始素材來自 Poly Haven（https://polyhaven.com），授權為 **CC0（公眾領域）**：
+`stands_a.jpg`、`stands_b.jpg`、`sky.jpg`、`env.bin`、`grass.jpg`、`dirt.jpg`、`dirt_n.jpg` 由 `tools/build_field.py`、`tools/build_crowd.py` 產生，原始素材來自 Poly Haven（https://polyhaven.com），授權為 **CC0（公眾領域）**：
 `orlando_stadium`、`stadium_01`（全景）、`baseball_playground`（紅土）。看台上的廣告文字與標誌已塗掉。
 ''')
 print({f: os.path.getsize(f'{OUT}/{f}') // 1024 for f in os.listdir(OUT)})

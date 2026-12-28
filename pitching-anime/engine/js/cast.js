@@ -45,11 +45,12 @@ export class Player {
   }
   place(s) { this.spot = s; this.yawQ.setFromAxisAngle(V(0, 1, 0), s.yaw * DEG); this.M = new THREE.Matrix4().makeRotationY(s.yaw * DEG).setPosition(s.p[0], s.y || 0, s.p[1]); this.yaw = s.yaw; this.pos = s.p; }
   setLocal(on) { const g = this.root; if (on) { g.position.set(0, 0, 0); g.rotation.y = 0; } else { g.position.setFromMatrixPosition(this.M); g.rotation.y = this.yaw * DEG; } g.updateMatrixWorld(true); }
-  update(t) {
+  solveAt(t, o = {}) { return moveS(solveSkeleton(P.playPose(this.m, t, o.clock)), this.M, this.yawQ); }
+  update(t, o = {}) {
     const m = this.m, h = this.hero, rel = m.props.rel, g0 = (m.props.ball && m.props.ball.swap || 0.2) - 0.135; this.setLocal(true);
     if (rel && !h._rel) { h.grip.r = 'ball'; h.update(solveSkeleton(P.playPose(m, rel))); this.root.updateMatrixWorld(true); h._rel = h.ballPos(V()); }
     if (!m.props.swing) h.grip.r = !rel ? 'open' : t < g0 ? 'open' : t < g0 + 0.07 ? ['open', 'ball', (t - g0) / 0.07] : t < rel ? 'ball' : ['ball', 'open', Math.min(1, (t - rel) / 0.05)];
-    const S = solveSkeleton(P.playPose(m, t)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t), P.gloveHit(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
+    const S = solveSkeleton(P.playPose(m, t, o.clock)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t), P.gloveHit(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
     if (this.bat && S.bat) { this.bat.position.copy(S.bat.knob); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), S.bat.d); }
     const b = this.showBall && m.props.ball ? m.props.ball(t, S, h) : null; this.ball.visible = !!b;
     if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.ball.rotation.set(t * 9, t * 31, t * 5); }

@@ -60,7 +60,7 @@ export function joint(actor, name) {
     case 'hipR': return S.rLeg.hip; case 'hipL': return S.lLeg.hip; case 'kneeR': return S.rLeg.knee; case 'kneeL': return S.lLeg.knee;
     case 'ankleR': return S.rLeg.ankle; case 'ankleL': return S.lLeg.ankle; case 'footR': return S.rLeg.ball; case 'footL': return S.lLeg.ball; case 'toeR': return S.rLeg.toe; case 'toeL': return S.lLeg.toe;
     case 'shR': return S.rArm.sh; case 'shL': return S.lArm.sh; case 'elbowR': return S.rArm.elbow; case 'elbowL': return S.lArm.elbow;
-    case 'wristR': return S.rArm.wrist; case 'wristL': return S.lArm.wrist; case 'handR': return S.rArm.hand; case 'glove': return S.lArm.hand.clone().addScaledVector(S.lArm.hd, 0.08);
+    case 'wristR': return S.rArm.wrist; case 'wristL': return S.lArm.wrist; case 'handR': return S.rArm.hand; case 'glove': { const g = actor.hero && actor.hero.gloveOn && actor.hero.glove; if (g && g.updateWorldMatrix) { g.updateWorldMatrix(true, false); return new THREE.Vector3(0.075, 0.015, 0).applyMatrix4(g.matrixWorld); } return S.lArm.hand.clone().addScaledVector(S.lArm.hd, 0.08); }
     case 'ball': return actor.ball.position; case 'feet': return mid(S.rLeg.ball, S.lLeg.ball); case 'med': return actor.medball ? actor.medball.position : S.P3; case 'bag': return actor.waterbag ? actor.waterbag.position : S.P3;
   }
   throw new Error('joint ' + name);
@@ -123,6 +123,8 @@ function prepCam(list, info) {
   keys.forEach((k, i) => { k._at = T(info, k.at ?? 0); k._dur = k.dur ?? (i === 0 ? 0 : 1.2); });
   keys.sort((a, b) => a._at - b._at);
   keys.forEach((k, i) => { k._until = k.until !== undefined ? T(info, k.until) : (keys[i + 1] ? keys[i + 1]._at : info.dur); });
+  // 沒有指定移動的鏡頭：很慢、很慢地推近一點點，畫面不會像照片一樣停住（從正上方量角度的鏡頭不動）
+  keys.forEach(k => { if (!k.to && !k.abs && !k.loc && k.shot !== 'top' && !k.hold && k._until - k._at > 2.5) k.to = { zoom: (k.zoom ?? 1) * (1 - Math.min(0.05, 0.006 * (k._until - k._at))) }; });
   return keys;
 }
 function evalCam(ctx, keys, lt, actors) {
@@ -155,6 +157,10 @@ function prepTime(spec, info) {
   }
   throw new Error('bad time spec');
 }
+// 動作時間走多快（1＝原速）：跳接的地方（迴圈從頭開始、切鏡頭）不算進去
+const rateAt = (f, lt, h) => { const m = f(lt), a = (m - f(lt - h)) / h, b = (f(lt + h) - m) / h, ok = r => Math.abs(r) < 1.9; return ok(a) && ok(b) ? (a + b) / 2 : ok(b) ? b : ok(a) ? a : 0; };
+// 前後 0.45 秒平均起來幾乎沒有在動 → 1（要有呼吸），正常播放 → 0
+const stillness = (f, lt) => { let s = 0; for (let i = -4; i <= 4; i++) { const t = lt + i * 0.11; s += Math.min(1, Math.abs(f(t + 0.05) - f(t - 0.05)) / 0.1); } return 1 - smooth(0.10, 0.62, s / 9); };
 function resolveMotion(ctx, m) {
   if (!m || m === 'pitch') return ctx.pitch({});
   if (typeof m === 'function') return m(ctx);
@@ -171,6 +177,12 @@ export const MOTIONS = {
 function playEvents(m) { const p = m.props, o = []; if (p.swing) o.push(['swing', -0.06], ['hit', 0]); else if (p.noCatch) o.push(['thud', 0], ['step', -0.05]); else o.push(['catch', 0]); if (p.rel) o.push(['br', p.rel]); for (const f of p.fx || []) if (f.a > 0.25) o.push(['step', f.t]); return o; }
 
 // ── 場景 ──
+// 自動排版：tools/fit_layout.mjs 把每個標籤整段出現的時間都試過，選出不擋到頭、手、球、手套的位置
+const plain = x => String(typeof x === 'string' ? x : '').replace(/<[^>]*>/g, '').slice(0, 12);
+export const hudKey = (c, i) => `${i}:${c.kind || ''}:${plain(c.text || c.title || (c.items && c.items[0] && c.items[0].text) || (typeof c.html === 'string' ? c.html : ''))}`;
+function placeStatic(c) { const f = c._fit, e = c.el; if (!e || c.kind === 'tag') return;
+  if (f.col) Object.assign(e.style, { left: f.col === 'R' ? 'auto' : '60px', right: f.col === 'R' ? '60px' : 'auto', top: f.y + 'px', flexDirection: 'column', alignItems: f.col === 'R' ? 'flex-end' : 'flex-start', gap: '16px' });
+  else if (f.x !== undefined) Object.assign(e.style, { right: 'auto', left: f.x + 'px', top: f.y + 'px' }); else if (f.y !== undefined) e.style.top = f.y + 'px'; }
 export function scene(cfg) {
   return {
     minDur: cfg.minDur, transition: cfg.transition,
@@ -184,12 +196,14 @@ export function scene(cfg) {
       st.views = cfg.views ? cfg.views.map(v => ({ ...v, _cam: prepCam(v.cam, info) })) : null;
       if (st.views) for (const v of st.views) {
         div('vframe', '', el, `left:${v.rect[0]}px;top:${v.rect[1]}px;width:${v.rect[2]}px;height:${v.rect[3]}px`);
-        if (v.cap) div('vcap ' + (v.cap.cls || ''), v.cap.text, el, `left:${v.rect[0] + v.rect[2] / 2}px;top:${v.rect[1] + (v.cap.bottom ? v.rect[3] - 86 : 22)}px`);
+        if (v.cap) v._cap = div('vcap ' + (v.cap.cls || ''), v.cap.text, el, `left:${v.rect[0] + v.rect[2] / 2}px;top:${v.rect[1] + (v.cap.bottom ? v.rect[3] - 86 : 22)}px`);
       }
-      for (const h of cfg.hud || []) { const c = h; c._at = T(info, c.at ?? 0); c._to = c.to !== undefined ? T(info, c.to) : info.dur + 1; if (c.build) c.build(el, ctx, info, st); st.hud.push(c); }
+      const fit = (ctx.layout && ctx.layout[info.id]) || {};
+      if (st.views) st.views.forEach((v, i) => { const f = fit['cap' + i]; if (f && v._cap) { v._cap.style.left = f.x + 'px'; v._cap.style.top = f.y + 'px'; } });
+      (cfg.hud || []).forEach((h, i) => { const c = h; c._fit = fit[hudKey(c, i)] || null; c._at = T(info, c.at ?? 0); c._to = c.to !== undefined ? T(info, c.to) : info.dur + 1; if (c.build) c.build(el, ctx, info, st); if (c._fit) placeStatic(c); st.hud.push(c); });
     },
     update(lt, ctx, info) {
-      const st = this._st;
+      const st = this._st; if (window.__fit) window.__st = st;
       ctx.env({ stage: cfg.stage || 'field', ...((cfg.actors || []).some(a => a.play) ? { target: false } : {}), ...(cfg.env || {}) });
       const acts = [];
       st.actors.forEach((a, i) => {
@@ -197,8 +211,9 @@ export function scene(cfg) {
         const mt = a._time(lt);
         const A = a.play ? ctx.play(a.slot || 'p' + i, a.play, a.spot, a.opts || {}) : ctx.actor(a.slot ?? i, { colors: a.colors, cap: a.cap });
         if (!a.play) { A.setMotion(resolveMotion(ctx, a.motion)); if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]); } else A.showBall = a.showBall !== false;
-        A.mt = mt;
-        A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
+        A.mt = mt; A.rate = rateAt(a._time, lt, 1 / 120);
+        A._o = { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground, clock: ctx.t + i * 2.3, alive: a.still ? 0 : stillness(a._time, lt) };
+        A.update(mt, A._o);
         A._ballWin = a.ball;
         if (a.ball && (mt < a.ball[0] || mt >= a.ball[1])) A.ball.visible = false;
         let face = a.faceDefault || 'focus', prev = face, fat = -9; for (const [at, n] of a._face) if (lt >= at) { prev = face; face = n; fat = at; }
@@ -250,7 +265,7 @@ export function band(o) {
 }
 // 卡片：標題＋條列（每一條可以有自己的出現時間）
 export function card(o) {
-  return { ...o, build(el, ctx, info) {
+  return { ...o, kind: 'card', build(el, ctx, info) {
       const items = (o.items || []).map((it, i) => `<div class="item" data-i="${i}"><div class="ic ${it.cls || (it.n ? 'n' : '')}">${it.n ?? (it.icon ? ctx.icon(it.icon, 34, '#fff', 2.6) : it.ic ?? '')}</div><div>${it.text}${it.sub ? `<small>${it.sub}</small>` : ''}</div></div>`).join('');
       this.el = div('card', `${o.title ? `<h3>${o.small ? `<small>${o.small}</small>` : ''}${o.title}</h3>` : ''}<div class="items">${items}</div>${o.html || ''}`, el, `left:${o.x ?? 110}px;top:${o.y ?? 150}px;${o.w ? `width:${o.w}px;` : ''}opacity:0`);
       this.its = [...this.el.querySelectorAll('.item')]; this.itAt = (o.items || []).map(it => it.at !== undefined ? T(info, it.at) : this._at);
@@ -272,7 +287,7 @@ function keepClear(el, x, y, ctx, fixed) {
 }
 // 釘在關節上的標籤（含引線與圓點）
 export function tag(o) {
-  return { ...o, build(el, ctx, info, st) {
+  return { ...o, kind: 'tag', build(el, ctx, info, st) {
       this.ln = svgEl('line', { stroke: '#ffffff', 'stroke-width': 3.5, 'stroke-linecap': 'round', opacity: 0, style: 'filter:drop-shadow(0 1px 3px rgba(8,16,36,.55))' }, st.svg);
       this.dot = svgEl('circle', { r: 9, fill: o.color || (/green/.test(o.cls || '') ? '#22a565' : OR), stroke: '#fff', 'stroke-width': 4, opacity: 0, style: 'filter:drop-shadow(0 1px 3px rgba(8,16,36,.55))' }, st.svg);
       this.el = div('tag ' + (o.cls || ''), o.text, el, 'opacity:0');
@@ -282,7 +297,7 @@ export function tag(o) {
       if (!A || a <= 0.001) { this.el.style.opacity = 0; this.ln.setAttribute('opacity', 0); this.dot.setAttribute('opacity', 0); return; }
       const p = proj(ctx, st, joint(A, o.joint), o.view), s = easeOut(clamp((lt - this._at) / 0.3, 0, 1));
       // pin: [x, y]：標籤固定在畫面上的位置，只有引線跟著關節走（關節動得很大時，標籤才不會蓋到人或跑出格子）
-      const [x, y] = o.pin ? o.pin : keepClear(this.el, p.x + (o.dx ?? 150) * s, p.y + (o.dy ?? -90) * s, ctx, true);
+      const f = this._fit || o, pin = f.pin || (f === o && o.pin), [x, y] = pin ? pin : keepClear(this.el, p.x + (f.dx ?? 150) * s, p.y + (f.dy ?? -90) * s, ctx, true); if (window.__fit) this._p = [p.x, p.y];
       this.el.style.opacity = a; this.el.style.left = x + 'px'; this.el.style.top = y + 'px';
       for (const [k, v] of [['x1', p.x], ['y1', p.y], ['x2', x], ['y2', y]]) this.ln.setAttribute(k, v);
       this.ln.setAttribute('opacity', a); this.dot.setAttribute('cx', p.x); this.dot.setAttribute('cy', p.y); this.dot.setAttribute('opacity', a);
@@ -292,7 +307,7 @@ export function tag(o) {
 export function ring(o) {
   return { ...o, build(el, ctx, info, st) { this.c = svgEl('circle', { fill: 'none', stroke: o.color || YEL, 'stroke-width': o.sw || 8, opacity: 0 }, st.svg); this.c2 = svgEl('circle', { fill: 'none', stroke: INK, 'stroke-width': 3, opacity: 0 }, st.svg); },
     update(lt, ctx, info, st) {
-      const a = vis(this, lt), A = st.live[o.a || 0]; if (!A) return;
+      const a = vis(this, lt), A = st.live[o.a || 0]; if (!A) { this.c.setAttribute('opacity', 0); this.c2.setAttribute('opacity', 0); return; }
       const p = proj(ctx, st, joint(A, o.joint), o.view), r = (o.r || 44) * (1 + 0.10 * Math.sin(lt * 6));
       for (const c of [this.c, this.c2]) { c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('opacity', a); }
       this.c.setAttribute('r', r); this.c2.setAttribute('r', r + 6);
@@ -308,7 +323,9 @@ export function angle(o) {
     update(lt, ctx, info, st) {
       const a = vis(this, lt), A = st.live[o.a || 0]; if (!A || a <= 0.001) { for (const e of [this.path, this.l1, this.l2]) e.setAttribute('opacity', 0); this.el.style.opacity = 0; return; }
       const [ja, jb, jc] = o.joints.map(j => joint(A, j));
-      const deg = o.value ? o.value(A.S, A) : THREE.MathUtils.radToDeg(ja.clone().sub(jb).angleTo(jc.clone().sub(jb)));
+      // 度數用沒有呼吸的骨架算，數字才不會在兩個值之間跳
+      const S1 = A.S; if (A._o && A._o.alive > 0 && A.offset && !A.spot) A.S = A.solveAt(A.mt, { ...A._o, alive: 0 }); const [ka, kb, kc] = o.joints.map(j => joint(A, j));
+      const deg = o.value ? o.value(A.S, A) : THREE.MathUtils.radToDeg(ka.clone().sub(kb).angleTo(kc.clone().sub(kb))); A.S = S1;
       const pa = proj(ctx, st, ja, o.view), pb = proj(ctx, st, jb, o.view), pc = proj(ctx, st, jc, o.view);
       const a1 = Math.atan2(pa.y - pb.y, pa.x - pb.x), a2 = Math.atan2(pc.y - pb.y, pc.x - pb.x); let da = a2 - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
       const R = o.r || 78, L = o.len || 150;
@@ -344,12 +361,12 @@ export function arrow(o) {
 }
 // 大字（關鍵詞、數字）
 export function big(o) {
-  return { ...o, build(el) { this.el = div('big ' + (o.cls || ''), o.text, el, `left:${o.x ?? 960}px;top:${o.y ?? 300}px;font-size:${o.size || 150}px;opacity:0`); },
+  return { ...o, kind: 'big', build(el) { this.el = div('big ' + (o.cls || ''), o.text, el, `left:${o.x ?? 960}px;top:${o.y ?? 300}px;font-size:${o.size || 150}px;opacity:0`); },
     update(lt) { const a = vis(this, lt, 0.12, 0.25), u = clamp((lt - this._at) / 0.3, 0, 1), s = u < 0.6 ? 1.35 - 0.45 * (u / 0.6) : 0.9 + 0.1 * ((u - 0.6) / 0.4); this.el.style.opacity = a; this.el.style.transform = `translate(-50%,-50%) scale(${s})`; } };
 }
 // 小標（角落）
 export function chip(o) {
-  return { ...o, build(el) { this.el = div('chip ' + (o.cls || ''), o.text, el, `${o.right !== undefined ? `right:${o.right}px` : `left:${o.x ?? 44}px`};top:${o.y ?? (o.right !== undefined ? 60 : 130)}px;opacity:0`); },
+  return { ...o, kind: 'chip', build(el) { this.el = div('chip ' + (o.cls || ''), o.text, el, `${o.right !== undefined ? `right:${o.right}px` : `left:${o.x ?? 44}px`};top:${o.y ?? (o.right !== undefined ? 60 : 130)}px;opacity:0`); },
     update(lt) { this.el.style.opacity = vis(this, lt); } };
 }
 // 投球階段條：游標跟著動作時間走
@@ -369,7 +386,7 @@ export function phase(o) {
 }
 // 步驟列：一排膠囊，依時間一個一個亮起來（目前那個最亮）
 export function steps(o) {
-  return { ...o, build(el, ctx, info) {
+  return { ...o, kind: 'steps', build(el, ctx, info) {
       this.el = div('', o.items.map((it, i) => `<div class="chip" style="position:static;display:flex;align-items:center;gap:12px;background:#fff;color:#1b2540;border-radius:999px;box-shadow:0 8px 20px rgba(8,16,36,.30),0 1px 4px rgba(8,16,36,.22);font-size:${o.size || 32}px;padding:10px 24px 12px"><span class="num" style="font-size:${(o.size || 32) + 10}px;color:#f47a22">${it.n ?? i + 1}</span>${it.text}</div>`).join(''), el,
         `position:absolute;left:0;right:0;top:${o.y ?? 64}px;display:flex;justify-content:center;gap:${o.gap ?? 26}px;opacity:0`);
       this.cs = [...this.el.children]; this.ats = o.items.map(it => T(info, it.at ?? this._at));
@@ -393,7 +410,7 @@ export function vignette(o) { return { ...o, update(lt) { const a = vis(this, lt
 export function custom(o) { return o; }
 // 一塊可以放任意 HTML 的浮層
 export function html(o) {
-  return { ...o, build(el, ctx) { this.el = div(o.cls || '', typeof o.html === 'function' ? o.html(ctx) : o.html, el, `position:absolute;left:${o.x ?? 0}px;top:${o.y ?? 0}px;${o.w ? `width:${o.w}px;` : ''}opacity:0;${o.css || ''}`); },
+  return { ...o, kind: 'html', build(el, ctx) { this.el = div(o.cls || '', typeof o.html === 'function' ? o.html(ctx) : o.html, el, `position:absolute;left:${o.x ?? 0}px;top:${o.y ?? 0}px;${o.w ? `width:${o.w}px;` : ''}opacity:0;${o.css || ''}`); },
     update(lt) { const a = vis(this, lt), s = easeOut(clamp((lt - this._at) / 0.4, 0, 1)); this.el.style.opacity = a; if (o.rise !== false) this.el.style.transform = `translateY(${(1 - s) * 24}px)`; } };
 }
 export { win, div, svgEl, vis, proj };
@@ -401,7 +418,7 @@ export { win, div, svgEl, vis, proj };
 // 從上面看的兩條線：骨盆（橘）和肩膀（藍），加上兩者的夾角
 export const sepLines = (at, to, a = 0, view, label = true) => ({ at, to, a, view,
   build(el, ctx, info, st) { const mk = c => svgEl('line', { stroke: c, 'stroke-width': 14, 'stroke-linecap': 'round', opacity: 0 }, st.svg); this.bg1 = mk('#fff'); this.bg2 = mk('#fff'); this.bg1.setAttribute('stroke-width', 24); this.bg2.setAttribute('stroke-width', 24); this.lp = mk('#f47a22'); this.ls = mk('#2f7fd6'); this.el = div('tag navy', '', el, 'opacity:0'); },
-  update(lt, ctx, info, st) { const A = st.live[this.a], o = vis(this, lt); if (!A) return; const S = A.S, ext = (p, q, k) => [p.clone().lerp(q, -k), q.clone().lerp(p, -k)];
+  update(lt, ctx, info, st) { const A = st.live[this.a], o = vis(this, lt); if (!A) { for (const l of [this.bg1, this.bg2, this.lp, this.ls]) l.setAttribute('opacity', 0); this.el.style.opacity = 0; return; } const S = A.S, ext = (p, q, k) => [p.clone().lerp(q, -k), q.clone().lerp(p, -k)];
     const set = (ls, a, b) => { const pa = proj(ctx, st, a, this.view), pb = proj(ctx, st, b, this.view); for (const l of ls) { l.setAttribute('x1', pa.x); l.setAttribute('y1', pa.y); l.setAttribute('x2', pb.x); l.setAttribute('y2', pb.y); l.setAttribute('opacity', o); } };
     set([this.bg1, this.lp], ...ext(S.rLeg.hip, S.lLeg.hip, 1.3)); set([this.bg2, this.ls], ...ext(S.rArm.sh, S.lArm.sh, 0.55));
     const yaw = v => Math.atan2(-v.z, v.x), d = THREE.MathUtils.radToDeg(yaw(S.pF) - yaw(S.F)), c = proj(ctx, st, S.P3, this.view);

@@ -13,7 +13,7 @@ await page.waitForFunction(() => window.ready === true, null, { timeout: 180000 
 const events = await page.evaluate((fps) => {
   const D = window.timeline.duration, out = [];
   window.__collect = [];
-  for (let f = 0; f < D * fps; f++) { const t = f / fps; window.__collect.length = 0; window.renderAt(t); for (const e of window.__collect) if (e.kind) out.push({ t: +t.toFixed(3), kind: e.kind, rate: +e.rate.toFixed(2), scene: e.scene }); }
+  window.__noBlur = 1; for (let f = 0; f < D * fps; f++) { const t = f / fps; window.__collect.length = 0; window.renderAt(t); for (const e of window.__collect) if (e.kind) out.push({ t: +t.toFixed(3), kind: e.kind, rate: +e.rate.toFixed(2), scene: e.scene }); }
   window.__collect = null; return out;
 }, fps);
 // 分割畫面同時有兩個人：同一種聲音 0.12 秒內只留一個；極慢的慢動作（< 0.12 倍）不出聲

@@ -61,11 +61,11 @@ export function make(def) {
 // 抓球時的手（手套座標：手指方向、掌心、小指側）：手指順著口袋斜斜伸進去、手心蓋在球上（跟投手準備時手在手套裡的角度一樣）
 export const EXCH = [[0.64, -0.75, -0.12], [-0.55, -0.57, 0.60]];
 const W5 = [[-1.6, 0.13], [-0.8, 0.24], [0, 0.26], [0.8, 0.24], [1.6, 0.13]];
-export function playPose(m, t) {
+export function playPose(m, t, clock) {
   const sg = m.props.sigma, raw = (n, d = 0) => m.get(n, t, d);
   const g = (n, d = 0) => { if (!m.has(n)) return d; let s = 0; for (const [k, w] of W5) s += w * m.get(n, t + k * sg); return s; };
   const v = (n, d) => (m.has(n + '.x') ? [g(n + '.x'), g(n + '.y'), g(n + '.z')] : d);
-  const br = Math.sin(t * 2.3) * (m.props.breath ?? 0.5);
+  const br = Math.sin((clock ?? t) * 2.0) * (m.props.breath ?? 0.5);
   const arm = (a, dz) => ({ abd: g(a + '.abd', 24), hz: g(a + '.hz', 30), er: g(a + '.er', dz), ef: g(a + '.ef', 70), pro: g(a + '.pro'), wf: g(a + '.wf'), shrug: g(a + '.shrug') });
   const ik = (p, off, pole) => (m.has(p + 'p.x') ? { p: v(p + 'p'), hd: v(p + 'd', [1, 0, 0]), n: v(p + 'n', [0, 1, 0]), pole: v(p + 'e', pole), w: Math.max(0, Math.min(1, g(p + '.w', 1))), off } : null);
   const foot = f => ({ x: raw(f + '.x'), y: raw(f + '.y') + 0.213 * Math.sin(Math.max(0, -raw(f + '.pitch')) * DEG), z: raw(f + '.z'), yaw: raw(f + '.yaw'), pitch: raw(f + '.pitch') });

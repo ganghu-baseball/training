@@ -7,6 +7,16 @@ import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+// 定格或很慢的時候，人不會像雕像：呼吸、重心微微調整、頭有一點點小動作。clock＝影片時間，alive＝0～1（動作正常播放時是 0）
+function breathe(pose, kind, clock, k) {
+  if (!(k > 0.001) || clock === undefined) return;
+  const w = (f, p) => Math.sin(clock * f * 6.2832 + p), b = w(0.27, 0) + 0.18 * w(0.54, 0.9), stand = kind === 'pitch';
+  pose.tr.flex -= (stand ? 0.85 : 0.5) * k * b; pose.head.pitchOff = (pose.head.pitchOff || 0) + k * (0.55 * b + 0.45 * w(0.13, 2.1)); pose.head.yawOff = (pose.head.yawOff || 0) + k * (0.9 * w(0.09, 0.4) + 0.4 * w(0.21, 1.7));
+  if (!stand) return;
+  pose.pel.y += 0.0028 * k * b; pose.pel.x += k * (0.0045 * w(0.11, 0.6) + 0.002 * w(0.23, 2.0)); pose.pel.z += k * (0.0040 * w(0.083, 1.9) + 0.0018 * w(0.19, 0.3)); pose.tr.bend += 0.35 * k * w(0.10, 1.1);
+  pose.ra.abd += 0.6 * k * b; pose.ra.er += 0.5 * k * w(0.17, 0.2);
+}
+
 export class Actor {
   constructor(scene, opts = {}) {
     this.hero = new Hero(opts);
@@ -35,7 +45,7 @@ export class Actor {
 
   // 某時刻的骨架（含位移）
   solveAt(t, o = {}) {
-    const m = this.motion, pose = poseAt(m, t), kind = m.props.kind;
+    const m = this.motion, pose = poseAt(m, t), kind = m.props.kind; breathe(pose, kind, o.clock, o.alive || 0);
     if (kind === 'medball' || kind === 'waterbag' || kind === 'chest') this.applyHoldIK(pose, m, t);
     pose.pel.x += this.offset.x; pose.pel.z += this.offset.z;
     for (const f of [pose.rf, pose.lf]) { f.x += this.offset.x; f.z += this.offset.z; }

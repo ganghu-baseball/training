@@ -53,6 +53,7 @@ function icon(name, size = 48, color = 'currentColor', sw = 2) {
     .replace(/stroke="currentColor"/, `stroke="${color}"`).replace(/stroke-width="2"/, `stroke-width="${sw}"`).replace('<svg', '<svg style="display:block"');
 }
 const { SCENES } = await import('../../content/scenes.js?v=' + Date.now());
+const LAYOUT = await fetch('../content/layout.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
 function retheme() {}
 
 // ─────────────── 相機路徑 ───────────────
@@ -76,6 +77,7 @@ const wall = makeWall(); wall.visible = false; world.scene.add(wall);
 KIT.init({ W, H, world, stage: document.getElementById('stage') });
 const motionCache = new Map();
 const ctx = {
+  layout: LAYOUT,
   THREE, world, scene: world.scene, camera: world.camera, PALETTE, MO, DR, HD, K: KIT, MOUND, FLAT, W, H,
   solve(m, t) { return solveSkeleton(MO.poseAt(m, t)); },
   smooth, clamp, easeInOut, easeOut, easeIn, lerp, pchip,
@@ -264,6 +266,7 @@ function drawFx() {
 
 // ─────────────── 分割畫面算圖 ───────────────
 const RS = +(qs.get('rs') || 1);
+function clearViews() { const r = world.renderer; r.setRenderTarget(null); r.setScissorTest(false); const cc = r.getClearColor(new THREE.Color()).clone(); r.setClearColor(ctx.viewBg || '#141d36'); r.clear(); r.setClearColor(cc); }
 function renderViews() {
   const r = world.renderer;
   const vis = actors.map(a => a.root.visible);
@@ -271,11 +274,8 @@ function renderViews() {
   const medVis = actors.map(a => a.medball ? a.medball.visible : false);
   const wbVis = actors.map(a => a.waterbag ? a.waterbag.visible : false);
   // 先清掉整個畫面（分割格子沒有蓋滿時，空白處才不會留著上一格的殘影）
-  r.setScissorTest(false);
-  const cc = r.getClearColor(new THREE.Color()).clone(); r.setClearColor(ctx.viewBg || '#141d36');
-  r.clear();
+  clearViews();
   r.setScissorTest(true);
-  r.setClearColor(cc);
   world.prepare();
   ctx.views.forEach((v, i) => {
     const [x, y, w, h] = v.rect;
@@ -303,11 +303,47 @@ function autoCatcher() {
   if (actors.some(a => a.used && a.spot === SPOTS.catcher)) return;
   const pit = actors.filter(a => a.used && a.motion && a.motion.props.kind === 'pitch' && a.S); if (pit.length !== 1) return;
   const a = pit[0], m = a.motion, rel = m.props.release, mt = a.mt ?? 0; if (Math.abs(a.offset.x) + Math.abs(a.offset.z) > 0.01) return;
-  const p = ctx.play('catcher', 'catch', 'catcher'); CATCH_W.copy(p.world(p.m.props.at)); const ft = (m.props.flightTime || 0.46) * (CATCH_W.x - 1.6) / 16.7, dt = mt - rel, live = a.ball.visible;
+  const p = ctx._auto = ctx.play('catcher', 'catch', 'catcher'); CATCH_W.copy(p.world(p.m.props.at)); const ft = (m.props.flightTime || 0.46) * (CATCH_W.x - 1.6) / 16.7, dt = mt - rel, live = a.ball.visible;
   if (dt > 0 && a.ball.visible) { if (dt < ft) { const rp = a.relPos.get(m); if (rp) a.ball.position.copy(MO.ballFlight(rp.p, dt, ft, CATCH_W)); } else a.ball.visible = false; }
   const c = world.camera; c.updateMatrixWorld(); _fr.setFromProjectionMatrix(_pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); _sp.center.set(19.6, 0.7, 0); _sp.radius = 0.9;
   if (!_fr.intersectsSphere(_sp)) { p.used = false; p.root.visible = false; p.ball.visible = false; return; }
-  p.showBall = dt >= ft && live; p.update(clamp(dt - ft, -2.0, 1.6));
+  p.showBall = dt >= ft && live; p.update(clamp(dt - ft, -2.0, 1.6), { clock: ctx.t });
+}
+
+// ─────────────── 動態模糊 ───────────────
+// 真的攝影機快門會打開一小段時間：手臂甩得很快的那幾格，把快門期間的動作多畫幾次再平均。慢動作（動作速度慢）自然就不糊
+const SHUTTER = 1 / 110, _q0 = new THREE.Vector3();
+const FAST = S => [S.rArm.hand, S.rArm.elbow, S.lArm.hand, S.lArm.elbow, S.rLeg.toe, S.lLeg.toe, S.head].concat(S.bat ? [S.bat.knob.clone().addScaledVector(S.bat.d, 0.84)] : []);
+function blurCount() {
+  if (ctx.noBlur) return 1;
+  const vs = ctx.views && ctx.views.length ? ctx.views : null; let mx = 0;
+  const px = (p, q, a) => { const f = (c, w, h) => { _q0.copy(p).project(c); if (_q0.z > 1) return; const x = _q0.x, y = _q0.y; _q0.copy(q).project(c); if (Math.abs(x) > 1.3 && Math.abs(_q0.x) > 1.3 || Math.abs(y) > 1.3 && Math.abs(_q0.y) > 1.3) return; mx = Math.max(mx, Math.hypot((_q0.x - x) * w / 2, (_q0.y - y) * h / 2)); };
+    if (vs) vs.forEach((v, i) => { if (v.show.includes(a.slot) || a.slotNum !== undefined && v.show.includes(a.slotNum)) f(viewCams[i], v.rect[2], v.rect[3]); }); else f(world.camera, W, H); };
+  for (const a of actors) {
+    if (!a.used || !a._o || !a.S || !(a.rate > 0.12)) continue;
+    const d = a.rate * SHUTTER / 2, s0 = FAST(a.solveAt(a.mt - d, a._o)), s1 = FAST(a.solveAt(a.mt + d, a._o)); s0.forEach((p, i) => px(p, s1[i], a));
+    if (a.ball.visible && a.motion.props.kind === 'pitch' && a.mt > a.motion.props.release) { const v = V3(1, 0, 0).multiplyScalar(37 * d); px(a.ball.position.clone().sub(v), a.ball.position.clone().add(v), a); }
+  }
+  return mx < 10 ? 1 : Math.min(26, Math.max(3, Math.ceil(mx / (mx > 45 ? 5 : 8))));
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+function draw3D() {
+  world.dust(actors.filter(a => a.used && a.S).flatMap(a => a.fx ? a.fx() : []).concat(ctx.dust || []));
+  if (ctx.views && ctx.views.length) renderViews(); else { setOccluders(actors.filter(a => a.used && a.S && a.root.visible).map(a => a.S)); world.render(); }
+}
+function drawBlurred(n) {
+  const live = actors.filter(a => a.used && a._o && a.S), mt0 = live.map(a => a.mt), S0 = live.map(a => a.S), focus = ctx.focus;
+  world.blurBegin(n);
+  for (let i = 0; i < n; i++) {
+    const u = ((i + 0.5) / n - 0.5) * SHUTTER;
+    live.forEach((a, k) => { a.mt = mt0[k] + u * a.rate; a.update(a.mt, a._o); const w = a._ballWin; if (w && (a.mt < w[0] || a.mt >= w[1])) a.ball.visible = false; });
+    if (ctx._auto) { ctx._auto.used = false; ctx._auto.root.visible = false; } autoCatcher(); draw3D(); world.sync();                    // 等這一次真的畫完，工作才不會越排越長
+  }
+  world.blurEnd(); live.forEach((a, k) => { a.mt = mt0[k]; a.S = S0[k]; }); ctx.focus = focus;
+  // 加總的結果畫回螢幕
+  const r = world.renderer;
+  if (ctx.views && ctx.views.length) { clearViews(); r.setScissorTest(true); for (const v of ctx.views) { const [x, y, w, h] = v.rect; r.setViewport(x * RS, (1080 - y - h) * RS, w * RS, h * RS); r.setScissor(x * RS, (1080 - y - h) * RS, w * RS, h * RS); world.blurResolve(); } r.setScissorTest(false); r.setViewport(0, 0, 1920 * RS, 1080 * RS); }
+  else world.blurResolve();
 }
 
 // ─────────────── 主渲染 ───────────────
@@ -329,7 +365,7 @@ window.renderAt = (t) => {
   ctx.views = null;           // 分割畫面每一格都要由場景重新設定
   ctx.viewBg = null;
   const pq0 = performance.now();
-  ctx.focus = null; ctx.dust = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; ctx.lt = lt;
+  ctx.focus = null; ctx.dust = null; ctx._auto = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; ctx.lt = lt;
   def.update && def.update(lt, ctx, sc._info);
   autoCatcher();
   window.__tUpdate = performance.now() - pq0;
@@ -366,14 +402,13 @@ window.renderAt = (t) => {
     brandEl.style.opacity = Math.max(0, bo); if (bo < 1 && !(ctx.views && ctx.views.length)) window.__moved = (window.__moved || 0) + 1; }
   // 揚塵：守備動作自己登記；投手是前腳落地與後腳離開的那兩下
   for (const x of actors) if (x.motion) x.dirt = world.stage === 'field' && world._mound !== false && !(ctx.views && ctx.views.length);
-  world.dust(actors.filter(a => a.used && a.S).flatMap(a => a.fx ? a.fx() : []).concat(ctx.dust || []));
-  if (ctx.views && ctx.views.length) renderViews(); else { setOccluders(actors.filter(a => a.used && a.S && a.root.visible).map(a => a.S)); world.render(); }
+  { const n = window.__noBlur ? 1 : blurCount(); window.__blurN = n; if (n > 1) drawBlurred(n); else draw3D(); }
   window.__tRender = performance.now() - pq1;
   return true;
 };
 window.timeline = timeline;
 window.__missing = timeline.scenes.map(s => s.id).filter(id => !SCENES[id]);
-window.__world = world; window.__actors = actors; window.__ctx = ctx;
+window.__blurCount = blurCount; window.__world = world; window.__actors = actors; window.__ctx = ctx;
 await Promise.all([...document.fonts].filter(f => /Noto Sans TC|Barlow/.test(f.family)).map(f => f.load().catch(() => {})));
 await document.fonts.ready;
 // 預熱：讓字型、貼圖、shader 都先載入
