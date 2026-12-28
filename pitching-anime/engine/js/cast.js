@@ -13,24 +13,30 @@ export const SPOTS = {
   shortstop: { p: [-13.2, 9.6], yaw: 17 },
   second: { p: [-13.6, -9.6], yaw: -17 },
   third: { p: [-3.2, 17.2], yaw: 38 },
-  first: { p: [-0.62, -19.05], yaw: -112 },         // 面對游擊手的傳球，右腳踩一壘壘包
-  center: { p: [-66, 6], yaw: 4 },
-  left: { p: [-46, 44], yaw: 34 },
-  right: { p: [-46, -44], yaw: -34 },
+  first: { p: [-0.685, -19.115], yaw: -112 },         // 面對游擊手的傳球，右腳踩一壘壘包
+  center: { p: [-66, 6], yaw: 4, grass: true },
+  left: { p: [-46, 44], yaw: 34, grass: true },
+  right: { p: [-46, -44], yaw: -34, grass: true },
 };
 export const ROLE_OPTS = {
   batter: { gear: { helmet: true }, battingGloves: '#e4e1d8', number: '27' }, catcher: { gear: { catcher: true }, number: '12' },
   first: { number: '35' }, fielder: { number: '6' },
 };
+// 骨架搬到球場座標：位置用整個矩陣、方向只轉
+const DIRS = new Set(['F', 'U', 'R', 'pF', 'pR', 'pU', 'hd', 'n', 'h', 'f', 'd', 'fw', 'up', 'pole']);
+export function moveS(S, M, q) {
+  const f = (o, dep) => { const r = {}; for (const k in o) { const v = o[k]; r[k] = v && v.isVector3 ? (DIRS.has(k) ? v.clone().applyQuaternion(q) : v.clone().applyMatrix4(M)) : v && v.isQuaternion ? q.clone().multiply(v) : v && typeof v === 'object' && !Array.isArray(v) && dep > 0 ? f(v, dep - 1) : v; } return r; };
+  return f(S, 1);
+}
 export class Player {
   constructor(scene, move, spot, opts = {}) {
     this.m = typeof move === 'string' ? P.MOVES[move](opts.move) : move; const gs = this.m.props.gearSet;
     this.hero = new Hero({ ...(ROLE_OPTS[gs] || ROLE_OPTS.fielder), ...opts }); this.root = this.hero.group; scene.add(this.root);
     this.ball = makeBaseball(); scene.add(this.ball); this.ball.visible = false; this.showBall = true;
     if (this.m.props.swing) { this.bat = makeBat(); this.root.add(this.bat); }
-    this.place(spot || { p: [0, 0], yaw: 0 }); this.hero.gloveOn = !this.m.props.swing; this.hero.grip.l = this.m.props.swing ? 'bat' : 'glove'; this.hero.grip.r = this.m.props.swing ? 'bat' : 'open';
+    this.offset = V(); this.yawQ = new THREE.Quaternion(); this.place(spot || { p: [0, 0], yaw: 0 }); this.hero.gloveOn = !this.m.props.swing; this.hero.grip.l = this.m.props.swing ? 'bat' : 'glove'; this.hero.grip.r = this.m.props.swing ? 'bat' : 'open';
   }
-  place(s) { this.M = new THREE.Matrix4().makeRotationY(s.yaw * DEG).setPosition(s.p[0], s.y || 0, s.p[1]); this.yaw = s.yaw; this.pos = s.p; }
+  place(s) { this.spot = s; this.yawQ.setFromAxisAngle(V(0, 1, 0), s.yaw * DEG); this.M = new THREE.Matrix4().makeRotationY(s.yaw * DEG).setPosition(s.p[0], s.y || 0, s.p[1]); this.yaw = s.yaw; this.pos = s.p; }
   setLocal(on) { const g = this.root; if (on) { g.position.set(0, 0, 0); g.rotation.y = 0; } else { g.position.setFromMatrixPosition(this.M); g.rotation.y = this.yaw * DEG; } g.updateMatrixWorld(true); }
   update(t) {
     const m = this.m, h = this.hero, rel = m.props.rel; this.setLocal(true);
@@ -40,8 +46,15 @@ export class Player {
     if (this.bat && S.bat) { this.bat.position.copy(S.bat.knob); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), S.bat.d); }
     const b = this.showBall && m.props.ball ? m.props.ball(t, S, h) : null; this.ball.visible = !!b;
     if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.ball.rotation.set(t * 9, t * 31, t * 5); }
-    this.setLocal(false); this.S = S; this.focus = S.P0.clone().applyMatrix4(this.M); return S;
+    // 擊球：球被壓扁（沿著棒面方向），離棒後來回彈幾下；球棒像琴弦一樣振動
+    const c = m.props.contact; this.ball.scale.set(1, 1, 1);
+    if (c && b) { const u = t - c.t; let k = 0; if (u > -0.0001 && u < c.dur) k = c.squash * Math.sin(Math.PI * Math.min(1, Math.max(0, u / c.dur))); else if (u >= c.dur && u < 0.012) k = -0.05 * Math.sin((u - c.dur) * 2 * Math.PI * 1400) * Math.exp(-(u - c.dur) * 380);
+      if (k) { const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(...c.n).normalize().applyQuaternion(this.yawQ)); this.ball.quaternion.copy(q); this.ball.scale.set(1 - k, 1 + k * 0.45, 1 + k * 0.45); } }
+    if (this.bat && c) { const u = t - c.t, A = u > 0 && u < 0.09 ? 0.0065 * Math.sin(u * 2 * Math.PI * 165) * Math.exp(-u * 42) : 0; this.bat.material.userData.vib.value.copy(V(...c.n).normalize().applyQuaternion(this.bat.quaternion.clone().invert()).multiplyScalar(-A)); }
+    this.setLocal(false); this.localS = S; this.S = moveS(S, this.M, this.yawQ); this.t = t; this.focus = this.S.P0.clone(); return this.S;
   }
-  occ() { return { S: this.S, M: this.M }; }
+  occ() { return this.S; }
+  // 揚塵事件（球場座標）；草地上只留一點點
+  fx(k = this.spot.grass ? 0.12 : 1) { return (this.m.props.fx || []).map((f, i) => { const p = this.world(f.p), d = V(f.dir ? f.dir[0] : 0, 0, f.dir ? f.dir[1] : 0).applyQuaternion(this.yawQ); return { age: this.t - f.t, p: [p.x, 0, p.z], dir: [d.x, d.z], a: f.a * k, seed: i * 13 + 5 }; }); }
   world(v) { return (v.isVector3 ? v.clone() : V(...v)).applyMatrix4(this.M); }
 }

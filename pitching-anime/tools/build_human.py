@@ -546,7 +546,7 @@ for S, sg in (('Left', 1), ('Right', -1)):
             pts = []
             for u in np.linspace(-1, 1, 9): x = ax0(zs[k]) + 0.175 * u; z = zs[k] + (zs[k + 1] - zs[k]) * (0.5 + 0.5 * u * m_) * 0.8; pts.append((x, top(x, z) + 0.034 + 0.020 * (m_ > 0) * (1 - u * u), z))
             lace(pts, 0.027)
-    kx, kz = ax0(zs[0]), zs[0]; ky = top(kx, kz) + 0.08
+    kx, kz = ax0(zs[0]), zs[0] + 0.05; y1, y2 = top(ax0(zs[1]), zs[1]), top(ax0(zs[2]), zs[2]); ky = min(top(kx, kz), y1 + min(0.16, (y1 - y2) * 1.0)) + 0.075; print('knot', S, round(top(kx, kz), 3), round(y1, 3), round(y2, 3), round(ky, 3))
     for m_ in (1, -1):
         lace([(kx + m_ * 0.24 * np.sin(q) ** 1.0 * (0.4 + 0.6 * np.sin(q / 2)), ky + 0.05 * np.sin(q) - 0.10 * np.sin(q / 2) ** 2, kz + 0.10 * np.sin(2 * q) * 0.9 + 0.03) for q in np.linspace(0.05, np.pi - 0.05, 13)], 0.020)
         lace([(kx + m_ * 0.16 * u, ky - 0.10 * u * u, kz + 0.16 * u) for u in np.linspace(0, 1, 7)], 0.020)

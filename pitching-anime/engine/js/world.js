@@ -1,6 +1,7 @@
 // 場景：一座完整的棒球場（見 stadium.js）、有雲的藍天、柔和的日光與影子
 // 座標：+X 朝本壘（18.44 m）、Y 向上、+Z 是三壘側；投手板前緣在原點
 import * as THREE from 'three';
+import { makeDust } from './fx3d.js';
 import { moundHeight, RUBBER_HEIGHT } from './terrain.js';
 import { buildStadium, grassBlades, FIELD, loadField } from './stadium.js';
 export { loadField };
@@ -101,10 +102,12 @@ export function createWorld(W = 1920, H = 1080, opts = {}) {
   const zl = new THREE.LineSegments(new THREE.EdgesGeometry(zone.geometry), new THREE.LineBasicMaterial({ color: '#ffffff', toneMapped: false })); zl.rotation.y = Math.PI / 2; zl.position.copy(zone.position);
   target.add(zone, zl);
 
+  const dust = makeDust(); scene.add(dust);
+
   // 平地練習的位置：右中外野的草地（面向本壘，背後是全壘打牆與記分板）
   const PRACTICE = new THREE.Vector3(46, 0, 17);
   world = {
-    fstop: 2.4, focusDist: 0, blades, renderer, scene, camera, env, field, mound, rubber, plate: { visible: true }, target, sun, amb, fill, back, SUN_DIR, setFocus, W, H,
+    fstop: 2.4, focusDist: 0, blades, dust: dust.userData.set, renderer, scene, camera, env, field, mound, rubber, plate: { visible: true }, target, sun, amb, fill, back, SUN_DIR, setFocus, W, H,
     clearColor: HORIZON,
     // 'field'＝站在投手丘上；沒有投手丘的場景與 'studio'（講觀念、做訓練動作）＝整座球場平移，人站在外野草地上
     setStage(mode) {

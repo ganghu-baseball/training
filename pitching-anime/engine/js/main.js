@@ -1,9 +1,11 @@
 // 動畫主程式：renderAt(t) 決定性地畫出任一時間點的畫面（可平行、跳著渲染）
 import * as THREE from 'three';
-import { createWorld, PALETTE } from './world.js';
+import { createWorld, PALETTE, loadField } from './world.js';
 import { Actor } from './actor.js';
 import { loadHero } from './hero.js';
-import { makeWall } from './props.js';
+import { makeWall, loadBall } from './props.js';
+import { Player, SPOTS } from './cast.js';
+import { setOccluders } from './shade.js';
 import * as MO from './motions.js';
 import { pchip, smooth, clamp, easeInOut, easeOut, easeIn, lerp } from './interp.js';
 import { MOUND, FLAT } from './terrain.js';
@@ -15,7 +17,7 @@ import * as KIT from './kit.js';
 const W = 1920, H = 1080;
 const qs = new URLSearchParams(location.search);
 await Promise.all(["900 40px 'Noto Sans TC'", "700 40px 'Noto Sans TC'", "700 40px 'Barlow Condensed'"].map(f => document.fonts.load(f, '投球7')));
-await loadHero();
+await Promise.all([loadHero(), loadBall(), loadField()]);
 const world = createWorld(W, H);
 document.getElementById('gl').appendChild(world.renderer.domElement);
 const ovRoot = document.getElementById('ov');
@@ -66,7 +68,7 @@ class CamPath {
 }
 
 // ─────────────── 場景共用工具 ───────────────
-const actors = [];
+const actors = [], players = new Map();
 const slots = {};
 const viewCams = [];
 const tracked = [];
@@ -104,6 +106,13 @@ const ctx = {
     const a = slots['a' + i];
     a.root.visible = true; a.used = true;
     return a;
+  },
+  // 其他守備位置與打者：play('p0', 'swing', 'batter', { 選項 })；站在球場的真實位置上
+  play(slot, move, spot, opts = {}) {
+    const key = [slot, move, JSON.stringify(opts)].join('|'); let p = players.get(key);
+    if (!p) { p = new Player(world.scene, move, SPOTS[spot] || spot, opts); p.slot = slot; p.motion = p.m; players.set(key, p); actors.push(p); }
+    const s = SPOTS[spot] || spot; if (p.spot !== s) p.place(s);
+    p.root.visible = true; p.used = true; return p;
   },
   motion(name, factory) {
     if (!motionCache.has(name)) motionCache.set(name, factory());
@@ -279,6 +288,7 @@ function renderViews() {
     r.setViewport(x * RS, (1080 - y - h) * RS, w * RS, h * RS);
     r.setScissor(x * RS, (1080 - y - h) * RS, w * RS, h * RS);
     r.info.render.frame++;    // 同 world.render：避免軀幹幾何沿用上一格
+    setOccluders(actors.filter(a => a.root.visible && a.S).map(a => a.S));
     { const f = actors.find(a => a.root.visible && a.S), c = viewCams[i]; world.renderRect(c, f ? c.position.distanceTo(f.S.P0) : 6, [x * RS, (1080 - y - h) * RS, w * RS, h * RS]); }
   });
   r.setScissorTest(false);
@@ -305,7 +315,7 @@ window.renderAt = (t) => {
   ctx.views = null;           // 分割畫面每一格都要由場景重新設定
   ctx.viewBg = null;
   const pq0 = performance.now();
-  ctx.focus = null; ctx.t = t; ctx.lt = lt;
+  ctx.focus = null; ctx.dust = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; ctx.lt = lt;
   def.update && def.update(lt, ctx, sc._info);
   window.__tUpdate = performance.now() - pq0;
   for (const a of actors) if (!a.used) { a.root.visible = false; a.ball.visible = false; if (a.medball) a.medball.visible = false; if (a.waterbag) a.waterbag.visible = false; }
@@ -327,7 +337,7 @@ window.renderAt = (t) => {
     fxReq = [];
     return true;
   }
-  { const a0 = actors.find(a => a.used && a.S); if (a0) world.setFocus(ctx.focus || a0.S.P0); }
+  { const a0 = ctx.lead && ctx.lead.used ? ctx.lead : actors.find(a => a.used && a.S); if (a0) world.setFocus(ctx.focus || a0.S.P0); }
   drawFx();
   KIT.frame(ctx, t, lt);
   // 左上角的標誌：分割畫面時收起來；被字卡或步驟列蓋到時，跟著對方的透明度淡出
@@ -339,7 +349,9 @@ window.renderAt = (t) => {
         bo = Math.min(bo, 1 - a);
       } }
     brandEl.style.opacity = Math.max(0, bo); if (bo < 1 && !(ctx.views && ctx.views.length)) window.__moved = (window.__moved || 0) + 1; }
-  if (ctx.views && ctx.views.length) renderViews(); else world.render();
+  // 揚塵：守備動作自己登記；投手是前腳落地與後腳離開的那兩下
+  world.dust(actors.filter(a => a.used && a.S).flatMap(a => a.fx ? a.fx() : []).concat(ctx.dust || []));
+  if (ctx.views && ctx.views.length) renderViews(); else { setOccluders(actors.filter(a => a.used && a.S && a.root.visible).map(a => a.S)); world.render(); }
   window.__tRender = performance.now() - pq1;
   return true;
 };

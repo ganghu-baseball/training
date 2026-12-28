@@ -150,9 +150,10 @@ export function makeBat() {
   const prof = [[0, 0], [0.0225, 0.001], [0.0255, 0.006], [0.0250, 0.012], [0.0170, 0.018], [0.0135, 0.026], [0.0124, 0.05], [0.0122, 0.16], [0.0126, 0.26], [0.0142, 0.36], [0.0180, 0.45], [0.0235, 0.53], [0.0285, 0.60], [0.0315, 0.67], [0.0326, 0.74], [0.0326, 0.82], [0.0315, 0.848], [0.0280, 0.858], [0.0220, 0.8605], [0.0190, 0.856], [0, 0.852]];
   const c = new THREE.SplineCurve(prof.map(p => new THREE.Vector2(...p))), g = new THREE.LatheGeometry(c.getPoints(120), 36);
   const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.18 });
+  m.userData.vib = { value: new THREE.Vector3() };
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, clothUniforms());
-    sh.vertexShader = 'varying vec3 vLo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;');
+    Object.assign(sh.uniforms, clothUniforms(), { uVib: m.userData.vib });
+    sh.vertexShader = 'varying vec3 vLo; uniform vec3 uVib;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position; { float s = clamp(position.y / 0.86, 0.0, 1.0); transformed += uVib * (cos(4.73 * (s - 0.5) * 0.98) * 1.6 - 0.75 - 0.35 * cos(3.1416 * s) * 0.0); }');
     sh.fragmentShader = 'varying vec3 vLo;\n' + clothFrag + sh.fragmentShader
       // 楓木：沿著棒身的木紋；握把 5–40 公分塗了松焦油，顏色深、不反光；靠近尾端與棒頭保留原木色
       .replace('#include <color_fragment>', `#include <color_fragment>\n float a0 = atan(vLo.x, vLo.z); float gr = texNoise(vec3(a0 * 3.0, vLo.y * 3.0, 1.0)) * 0.6 + texNoise(vec3(a0 * 14.0, vLo.y * 9.0, 4.0)) * 0.4; float fine = texNoise(vec3(a0 * 60.0, vLo.y * 26.0, 9.0));

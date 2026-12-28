@@ -50,7 +50,10 @@ export function make(def) {
   if (def.extra) def.extra(c);
   for (const k of Object.keys(c)) c[k] = clean(c[k]);
   const ts = def.keys.map(k => k[0]);
-  const m = new Motion(c, { events: { T0: 0, ...(def.events || {}) }, props: { kind: 'play', ground: FLAT, sigma: 0.010, ...(def.props || {}) } });
+  // 揚塵：每次落地、蹬地；def.fx 可以再加（跪地、球彈地…）
+  const fx = []; for (const [l, i0] of [[def.r, def.r0], [def.l, def.l0]]) { let p = i0; for (const s of l || []) { const d = Math.hypot(s.to[0] - p[0], s.to[1] - p[1]), u = d > 1e-3 ? [(s.to[0] - p[0]) / d, (s.to[1] - p[1]) / d] : [0, 0], a = Math.min(0.8, 0.14 + 0.40 * d); fx.push({ t: s.up - 0.02, p: [p[0], 0, p[1]], dir: u.map(x => -x * a), a: a * 0.6 }, { t: s.dn + 0.004, p: [s.to[0], 0, s.to[1]], dir: u.map(x => x * a * 0.7), a }); p = s.to; } }
+  fx.push(...(def.fx || []));
+  const m = new Motion(c, { events: { T0: 0, ...(def.events || {}) }, props: { kind: 'play', ground: FLAT, sigma: 0.010, fx, ...(def.props || {}) } });
   m.start = Math.min(...ts); m.duration = Math.max(...ts); return m;
 }
 // 身體的通道再過一次小小的高斯平滑：肌肉出力不會有突然轉折；腳的通道不動，踩著的腳才不會滑
@@ -118,7 +121,9 @@ export function makeSwing(o = {}) {
       c['lk.soft'] = [[-9, 0.02], [1.6, 0.03]];
     },
     events: { LIFT: -0.86, PLANT: -0.205, CONTACT: 0, FINISH: 0.32 },
-    props: { swing: true, sigma: 0.006, headLim: 95, breath: 0.6, gearSet: 'batter' },
+    fx: [{ t: -0.10, p: [-0.05, 0, 0.50], dir: [0.1, -0.2], a: 0.22 }, { t: 0.02, p: [0.05, 0, -0.55], dir: [0, 0.2], a: 0.18 }],
+    // 來球 150 公里、擊球初速 173 公里、仰角 24 度；接觸時間約 0.8 毫秒，球會被壓扁再彈開
+    props: { swing: true, contact: { t: 0, dur: 0.0008, n: [-0.06, 0.40, -0.91], squash: 0.30 }, ball: t => { if (t < -0.42) return null; if (t <= 0) return flight([0.25, 1.78, -16.7], C, -0.42, 0)(t); const u = Math.max(0, t - 0.0008), w = Math.min(t, 0.0008), v = [-3.0, 19.5, -43.8]; return V(C[0] + v[0] * u, C[1] + 10 * w + v[1] * u - 4.9 * u * u, C[2] - 26 * w + v[2] * u); }, sigma: 0.006, headLim: 95, breath: 0.6, gearSet: 'batter' },
   });
 }
 
@@ -217,6 +222,7 @@ export function makeBlock() {
       c['lf.yaw'] = [[-9, 26], [-0.27, 26], [-0.05, 16], [9, 16]]; c['lf.pitch'] = [[-9, 0], [-0.28, 0], [-0.05, 84], [9, 84]];
       c['lk.px'] = [[-9, 0.55], [-0.27, 0.55], [-0.06, 1]]; c['lk.py'] = [[-9, 1], [-0.27, 1], [-0.12, 0], [-0.06, -0.95]]; c['lk.pz'] = [[-9, -0.62], [-0.27, -0.62], [-0.06, -0.12]];
     },
+    fx: [{ t: -0.05, p: [0.27, 0, -0.33], dir: [0.3, 0], a: 0.55 }, { t: -0.06, p: [0.33, 0, 0.20], dir: [0.3, 0.1], a: 0.30 }, { t: -0.022, p: [1.02, 0, 0.06], dir: [-0.5, 0], a: 0.35 }, { t: 0.30, p: [0.70, 0, 0.055], a: 0.10 }],
     events: { RELEASE: -0.44, HIT: 0 },
     props: { glove: 'mitt', gearSet: 'catcher', sigma: 0.008, pitchMin: -80, headLim: 60, noCatch: true,
       ball: t => { if (t < -0.44) return null; if (t < -0.022) return flight([16.7, 1.86, -0.50], B, -0.44, -0.022, 0.6)(t); if (t < 0) return lerp3(B, H, (t + 0.022) / 0.022);
@@ -282,6 +288,7 @@ export function makeGrounder() {
       [rel + 1.0, { pel: [0.835, 0.935, -0.930], look: [T[0] * 32, 1.2, T[1] * 32] }],
       ...throwKeys(rel, dir, { k: 0.72, quick: 0.95, flex: 0.62 }).filter(k => k[0] > 0.42),
     ],
+    fx: bounce.slice(0, 4).map(b => ({ t: b[0], p: [b[1], 0, G[2]], dir: [-0.6, 0], a: 0.16 })),
     events: { SPLIT: -1.44, R: -0.235, L: -0.055, CATCH: 0, SHUFFLE: 0.370, STRIDE: st, THROW: rel },
     props: { impact: 0, sigma: 0.011, breath: 0.4, throwDir: dir, rel, pitchMin: -88, ball: ballPath({
       inc: t => { let i = bounce.length - 2; while (i > 0 && t < bounce[i][0]) i--; const a = bounce[i], b = bounce[i + 1], T_ = b[0] - a[0], u = t - a[0], k = u / T_; return V(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k + 4.9 * u * (T_ - u) * (i === 3 ? 1 : 0.85), G[2]); }, t0: -1.35, swap: 0.290, rel, dir, mph: 84, up: 0.075 }) },

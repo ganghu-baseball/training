@@ -104,12 +104,13 @@ function camState(ctx, key, lt, actors) {
   const actor = actors[key.a || 0];
   const A = anchorPos(ctx, actor, key.anchor || base.anchor, key.trackY ?? 0.55);
   if (key.fix) { A.set(key.fix[0], key.fix[1], key.fix[2]); }
-  const orbit = P('orbit') * Math.PI / 180, zoom = P('zoom'), d = vec('d', [0, 0, 0]), dl = vec('dl', [0, 0, 0]);
+  const orbit = (P('orbit') + (actor && actor.yaw !== undefined && !key.world ? actor.yaw : 0)) * Math.PI / 180, zoom = P('zoom'), d = vec('d', [0, 0, 0]), dl = vec('dl', [0, 0, 0]);
   const off = new THREE.Vector3(...base.pos).sub(_a.set(...base.look)).multiplyScalar(zoom).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit);
   _a.set(...dl); if (key.rot) _a.applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit);      // rot：偏移跟著環繞角度轉，人物留在畫面同一側
-  const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit * 0).add(A).add(_a);
+  const look = new THREE.Vector3(...base.look).applyAxisAngle(THREE.Object3D.DEFAULT_UP, actor && actor.yaw !== undefined && !key.world ? orbit : 0).add(A).add(_a);
   const pos = look.clone().add(off).add(_a.set(...d));
   if (pos.y < 0.12) pos.y = 0.12;
+  if (key.focus && ctx.lensOn !== false) { const q = joint(actor, key.focus); ctx.world.focusDist = q.distanceTo(pos); } if (key.f) ctx.world.fstop = key.f;
   const fov = key.to && key.to.fov ? lerp(key.fov ?? base.fov, key.to.fov, k) : key.fov ?? base.fov;
   return { pos: pos.toArray(), look: look.toArray(), fov, up: key.up || base.up };
 }
@@ -130,6 +131,8 @@ function evalCam(ctx, keys, lt, actors) {
   }
   return cur;
 }
+
+function evalLead(keys, lt) { let i = 0; while (i < keys.length - 1 && lt >= keys[i + 1]._at) i++; return keys[i].a || 0; }
 
 // ── 動作時間 ──：{pairs:[[場景時間, 動作時間]...]}、{loop:{from,to,rate,gap,at}}、數字（定格）、函式
 function prepTime(spec, info) {
@@ -160,6 +163,9 @@ export const MOTIONS = {
   hipSupine: ctx => ctx.HD.makeHipSupine(), kneeToT: ctx => ctx.HD.makeKneeToT(), finishReturn: ctx => ctx.HD.makeFinishReturn(), airplane: (ctx, o) => ctx.HD.makeAirplane(o),
 };
 
+// 守備與打擊的聲音：擊球、進手套、打到護胸、離手、踏地
+function playEvents(m) { const p = m.props, o = []; if (p.swing) o.push(['swing', -0.06], ['hit', 0]); else if (p.noCatch) o.push(['thud', 0], ['step', -0.05]); else o.push(['catch', 0]); if (p.rel) o.push(['br', p.rel]); for (const f of p.fx || []) if (f.a > 0.25) o.push(['step', f.t]); return o; }
+
 // ── 場景 ──
 export function scene(cfg) {
   return {
@@ -184,14 +190,14 @@ export function scene(cfg) {
       const acts = [];
       st.actors.forEach((a, i) => {
         if (a._on && (lt < a._on[0] || lt > a._on[1])) { acts.push(null); return; }
-        const A = ctx.actor(a.slot ?? i, { colors: a.colors, cap: a.cap });
-        A.setMotion(resolveMotion(ctx, a.motion));
-        if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]);
-        const mt = a._time(lt); A.mt = mt;
+        const mt = a._time(lt);
+        const A = a.play ? ctx.play(a.slot || 'p' + i, a.play, a.spot, a.opts || {}) : ctx.actor(a.slot ?? i, { colors: a.colors, cap: a.cap });
+        if (!a.play) { A.setMotion(resolveMotion(ctx, a.motion)); if (a.offset) A.offset.set(a.offset[0], 0, a.offset[1]); } else A.showBall = a.showBall !== false;
+        A.mt = mt;
         A.update(mt, { showBall: a.showBall, glove: a.glove, look: a.look, ground: a.ground });
         let face = a.faceDefault || 'focus', prev = face, fat = -9; for (const [at, n] of a._face) if (lt >= at) { prev = face; face = n; fat = at; }
         // 眨眼：投球出手前後不眨
-        const bt = (ctx.t + (a.slot ?? i) * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35;
+        const bt = (ctx.t + i * 1.7) % 4.4, busy = A.motion.props.kind === 'pitch' && mt > -0.25 && mt < 0.35;
         const blink = (!busy && bt < 0.16 && face !== 'ouch' && face !== 'closed') ? Math.sin(Math.PI * bt / 0.16) : 0;
         A.hero.setFace(face, prev, clamp((lt - fat) / 0.32, 0, 1), blink);
         const hl = {}; let hc; for (const [a0, a1, map, col] of a._hl) { const w = win(lt, a0, a1, 0.2, 0.3); if (w > 0) { for (const k in map) hl[k] = Math.max(hl[k] || 0, map[k] * w); hc = col || hc; } }
@@ -200,13 +206,13 @@ export function scene(cfg) {
         if (a._op) A.hero.setOpacity(a._op(lt));
         acts.push(A);
       });
-      st.live = acts;
+      st.live = acts; ctx.lead = acts[evalLead(st.cam, lt)] || acts.find(Boolean);
       const ref = acts.filter(Boolean);
       // 音效收集模式：記下前腳落地、出手、球進手套的瞬間（動作時間跨過事件的那一格）
       if (window.__collect) for (const A of ref) {
         const m = A.motion, pm = A._pm; A._pm = { mt: A.mt, lt, sc: info.id };
         if (!pm || pm.sc !== info.id || lt <= pm.lt || Math.abs(A.mt - pm.mt) > 0.2 || A.mt <= pm.mt) continue;
-        const rate = (A.mt - pm.mt) / (lt - pm.lt), evs = m.props.kind === 'pitch' ? [['fc', m.events.FC ?? 0], ['br', m.props.release], ['catch', m.props.release + (m.props.flightTime || 0.46)]] : m.props.kind === 'jump' ? [['land', m.events.land]] : [];
+        const rate = (A.mt - pm.mt) / (lt - pm.lt), evs = m.props.kind === 'play' ? playEvents(m) : m.props.kind === 'pitch' ? [['fc', m.events.FC ?? 0], ['br', m.props.release], ['catch', m.props.release + (m.props.flightTime || 0.46)]] : m.props.kind === 'jump' ? [['land', m.events.land]] : [];
         for (const [kind, ev] of evs) if (pm.mt < ev && A.mt >= ev) window.__collect.push({ kind, rate, slot: A.slot, scene: info.id });
       }
       if (st.views) ctx.setViews(st.views.map(v => ({ rect: v.rect, show: v.show, cam: evalCam(ctx, v._cam, lt, v.show.map(s => acts.find(a => a && a.slotNum === s)).filter(Boolean).concat(ref)) })));

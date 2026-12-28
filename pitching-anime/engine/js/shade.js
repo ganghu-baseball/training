@@ -55,13 +55,18 @@ export function setWrinkles(U, S) {
   U.uKn.value.set(S.rLeg.kneeAng * Math.PI / 180, S.lLeg.kneeAng * Math.PI / 180, hip(S.rLeg), hip(S.lLeg));
 }
 
-export const clothFrag = `
-uniform vec3 uTr; uniform vec2 uSh; uniform vec4 uKn;
+export const texNoiseGLSL = `
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float texNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float knit(vec2 q) { float w = fwidth(q.x) + fwidth(q.y); return sin(q.x) * sin(q.y) * (1.0 - smoothstep(0.8, 2.2, w)); }
+`;
+export const clothFrag = `
+uniform vec3 uTr; uniform vec2 uSh; uniform vec4 uKn;
+${texNoiseGLSL}// 邊界柔化：d < 0 在裡面；寬度剛好一個螢幕像素
+float inside(float d) { return clamp(0.5 - d / max(fwidth(d), 1e-6), 0.0, 1.0); }
+float band(float x, float a, float b) { float w = max(fwidth(x), 1e-6); return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }
+float knit(vec2 q) { float w = fwidth(q.x) + fwidth(q.y); return sin(q.x) * sin(q.y) * (1.0 - smoothstep(0.35, 0.95, w)); }
 float ridge(float x) { x += 0.9 * sin(x * 0.37 + 1.3) + 0.6 * sin(x * 0.61); float s = 0.5 + 0.5 * sin(x); return s * s * (3.0 - 2.0 * s) * (0.62 + 0.38 * sin(x * 0.29 + 0.7)); }
 // 由高度 h（公尺）的螢幕微分求出新的法線（p：觀察座標的位置）
 vec3 bumpN(vec3 n, float h, vec3 p, float face) {

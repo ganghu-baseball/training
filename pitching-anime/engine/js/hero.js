@@ -251,17 +251,17 @@ export class Hero {
         { float R = step(vB.x, 0.0); vec3 E = mix(elL, elR, R), Wr = mix(wrL, wrR, R); vec3 ax = Wr - E; float t = dot(vB - E, ax) / dot(ax, ax); float arm = R > 0.5 ? vArm.y : vArm.z; vec4 sc = mix(sL, sR, R);
           float inS = sc.a * step(0.5, arm) * step(t, 0.93);
           if (inS > 0.5) { diffuseColor.rgb = sc.rgb * (0.94 + 0.06 * sin(t * 900.0)); gRough = 0.78; if (t > 0.905) diffuseColor.rgb *= 0.8; }
-          if (bG.a > 0.5 && arm > 0.5 && t > 0.90) { float k = step(0.35, fract(dot(vB, vec3(21.0, 13.0, 34.0)))); diffuseColor.rgb = t < 0.99 ? bG.rgb * 0.55 : mix(bG.rgb, bG.rgb * 0.80 + 0.03, k * 0.35); gRough = 0.62; } }`, 'skin', { skin: true, pre: 'uniform vec4 sR; uniform vec4 sL; uniform vec4 bG; uniform vec3 wrR; uniform vec3 wrL; uniform vec3 elR; uniform vec3 elL;\n',
+          if (bG.a > 0.5 && arm > 0.5 && t > 0.90) { vec3 nv = vec3(0.030, 0.045, 0.095); float palm = smoothstep(-0.10, -0.35, vBN.y); float kn = band(t, 1.24, 1.36) * (1.0 - palm); vec3 gc = mix(bG.rgb, vec3(0.50, 0.50, 0.50), palm); gc = mix(gc, nv, kn); gc = mix(nv, gc, clamp((t - 1.015) / max(fwidth(t), 1e-5) + 0.5, 0.0, 1.0)); diffuseColor.rgb = gc * (0.94 + 0.10 * texNoise(vB * 420.0)); gRough = t < 1.015 ? 0.85 : 0.58; } }`, 'skin', { skin: true, pre: 'uniform vec4 sR; uniform vec4 sL; uniform vec4 bG; uniform vec3 wrR; uniform vec3 wrL; uniform vec3 elR; uniform vec3 elL;\n',
         bump: 'h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;' }),
       // 球衣：前襟、鈕釦、滾邊、胸前與背後的號碼
       shirt: kitMaterial(u({ cA: { value: col(pal.shirt) }, cB: { value: col(pal.trim) }, cC: { value: col(pal.trim2) }, jt: { value: numberTexture(num, pal.text, pal.trim2) } }),
-        { color: '#ffffff', roughness: 0.82, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.10, 0.10), side: THREE.DoubleSide }, `
+        { color: '#ffffff', roughness: 0.82, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.045, 0.045), side: THREE.DoubleSide }, `
         { vec3 c = cA; float ax = abs(vB.x), fr = step(0.0, vBN.z);
-          if (vEdge.x < 0.017) c = cB;                                                                 // 領口
-          else if (vEdge.y > 0.012 && vEdge.y < 0.022) c = cB; else if (vEdge.y > 0.026 && vEdge.y < 0.031) c = cC;       // 袖口兩條邊
-          if (fr > 0.5 && ax > 0.0165 && ax < 0.0205) c = cB;                                           // 前襟兩側的細邊
+          c = mix(c, cB, band(vEdge.y, 0.012, 0.022)); c = mix(c, cC, band(vEdge.y, 0.026, 0.031));       // 袖口兩條邊
+          c = mix(c, cB, inside(vEdge.x - 0.017));                                                     // 領口
+          if (fr > 0.5) c = mix(c, cB, band(ax, 0.0165, 0.0205));                                           // 前襟兩側的細邊
           float by = mod(vB.y - 1.050, 0.082) - 0.041; float bd = length(vec2(vB.x, by));
-          if (fr > 0.5 && bd < 0.0062 && vEdge.x > 0.03) { c = mix(vec3(0.93, 0.92, 0.88), vec3(0.55), step(length(abs(vec2(vB.x, by)) - vec2(0.0014)), 0.0008)); gRough = 0.35; }
+          if (fr > 0.5 && vEdge.x > 0.03) { float bk = inside(bd - 0.0062); c = mix(c, mix(vec3(0.93, 0.92, 0.88), vec3(0.55), inside(length(abs(vec2(vB.x, by)) - vec2(0.0014)) - 0.0008)), bk); if (bk > 0.5) gRough = 0.35; }
           vec4 k = vec4(0.0);
           if (vBN.z > 0.15 && vB.x > 0.020 && vB.x < 0.120 && vB.y > 1.165 && vB.y < 1.265) k = texture2D(jt, vec2((vB.x - 0.020) / 0.100 * 0.5, (vB.y - 1.165) / 0.100));
           if (vBN.z < -0.1 && ax < 0.140 && vB.y > 1.110 && vB.y < 1.375) k = texture2D(jt, vec2(0.5 + (0.5 - vB.x / 0.280) * 0.5, (vB.y - 1.110) / 0.265));
@@ -272,10 +272,9 @@ export class Hero {
             h -= 0.0006 * (1.0 - smoothstep(0.0, 0.0012, abs(vEdge.y - 0.010)));` }),
       // 棒球褲：外側滾邊、皺褶集中在膝蓋與胯下
       shorts: kitMaterial(u({ cA: { value: col(pal.pants) }, cB: { value: col(pal.trim) }, cC: { value: col(pal.trim2) } }),
-        { color: '#ffffff', roughness: 0.84, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.10, 0.10), side: THREE.DoubleSide }, `
+        { color: '#ffffff', roughness: 0.84, normalMap: tex.suitN, normalScale: new THREE.Vector2(0.045, 0.045), side: THREE.DoubleSide }, `
         { vec3 c = cA; vec3 q = legFrame(vB); float s = abs(q.z);
-          if (vB.y < 0.93 && q.x > 0.0 && s < 0.0065) c = cB;
-          else if (vB.y >= 0.93 && abs(vB.z - 0.005) < 0.0065) c = cB;
+          float pw = inside(s - 0.0065) * step(0.0, q.x), pz = inside(abs(vB.z - 0.005) - 0.0065); c = mix(c, cB, vB.y < 0.93 ? pw : pz);
           vec4 cw = pantFold(vB, vBN); gAO = 1.0 - 0.45 * cw.y; diffuseColor.rgb = c * (1.0 - 0.10 * cw.y) * (0.965 + 0.05 * texNoise(vB * 34.0)); }`, 'pants', { bump: 'h = pantFold(vB, vBN).x + knit(vKUv * 900.0) * 0.00012;' }),
       belt: kitMaterial(u({ cA: { value: col(pal.belt) }, cB: { value: col(pal.pants) } }), { color: '#ffffff', roughness: 0.38 }, `
         { float a = vKUv.x; vec3 c = cA; float w = 0.95;                                                 // w：腰圍（公尺）
@@ -289,8 +288,8 @@ export class Hero {
       shoes: kitMaterial(u({ cA: { value: col(pal.shoe) }, cB: { value: col(pal.sole) } }), { map: tex.shoes, roughness: 0.45, color: '#ffffff', side: THREE.DoubleSide }, `
         { float l = dot(diffuseColor.rgb, vec3(0.33)); vec3 c = cA * (0.50 + 1.1 * l);
           float side = smoothstep(0.35, 0.75, abs(vBN.x)); vec2 sp = vec2(vB.z, vB.y);                                  // 側面一道斜斜的飾條、鞋頭與後跟的車縫
-          float sl = (sp.x - 0.030) + (sp.y - 0.045) * 0.9; if (side > 0.5 && vB.y > 0.027 && vB.y < 0.066 && abs(sl) < 0.0065 + 0.10 * max(0.0, 0.055 - vB.y)) c = cB * 0.92;
-          if (vB.y < 0.0225) c = cB * (0.75 + 0.25 * smoothstep(0.004, 0.02, vB.y)); else if (vB.y < 0.026) c = cA * 0.5;
+          float sl = (sp.x - 0.030) + (sp.y - 0.045) * 0.9; if (side > 0.5) c = mix(c, cB * 0.92, band(vB.y, 0.027, 0.066) * inside(abs(sl) - 0.0065 - 0.10 * max(0.0, 0.055 - vB.y)));
+          c = mix(c, cA * 0.5, inside(vB.y - 0.026)); c = mix(c, cB * (0.75 + 0.25 * smoothstep(0.004, 0.02, vB.y)), inside(vB.y - 0.0225));
           if (vBN.y < -0.75 && vB.y < 0.02) c = cA * 0.7; if (!gl_FrontFacing) c = vec3(0.02);
           diffuseColor.rgb = c; gRough = vB.y < 0.0225 ? 0.6 : 0.42; }`, 'shoes', { bump: 'h = (texNoise(vB * 800.0) - 0.5) * 0.00010;' }),
       laces: kitMaterial(U, { color: '#e9e6de', roughness: 0.9 }, '', 'laces', { bump: 'h = (texNoise(vB * 1400.0) - 0.5) * 0.0005;' }),

@@ -18,7 +18,7 @@ const list = (qs.get('m') || 'swing').split(',').filter(Boolean).map(k => { cons
 const shots = qs.get('shots').split(';').map(s => s.split(',').map(Number)), cam = world.camera; window.__world = world;
 window.shot = i => {
   const s = shots[i % shots.length], P = list[0]; list.forEach(p => p.update(s[0])); setOccluders(list.map(p => p.occ()));
-  world.setFocus(P.focus); cam.position.copy(P.world([s[1], s[2], s[3]])); cam.fov = s[7] || 30; cam.updateProjectionMatrix(); cam.lookAt(P.world([s[4], s[5], s[6]])); cam.updateMatrixWorld();
+  world.setFocus(P.focus); world.dust(list.flatMap(p => p.fx())); cam.position.copy(P.world([s[1], s[2], s[3]])); cam.fov = s[7] || 30; cam.updateProjectionMatrix(); cam.lookAt(P.world([s[4], s[5], s[6]])); cam.updateMatrixWorld();
   const t0 = performance.now(); world.render(); const px = new Uint8Array(4); const gl = world.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); window.__ms = performance.now() - t0; console.log('ms ' + Math.round(window.__ms));
 };
 window.shot(0); window.ready = true;
