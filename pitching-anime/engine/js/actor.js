@@ -267,7 +267,8 @@ export class Actor {
   }
 
   computeSlosh() {
-    // 水袋中水的質心沿管子方向的彈簧阻尼模型，受管子沿軸向的加速度驅動
+    // 管子裡的水來回衝：水面斜率 x 是一個會自己盪回來的擺，由管子沿軸向的加速度推動
+    // （重力方向另外由水面保持水平處理；等速帶著走不會晃，急停才會衝到一端再彈回來）
     const m = this.motion;
     const dt = 1 / 240;
     const t0 = m.start, t1 = m.duration;
@@ -280,17 +281,13 @@ export class Actor {
       return { c, R: S.R.clone() };
     };
     const samples = [];
-    let x = 0, v = 0;
-    let prev = axisPos(t0), prevV = V();
+    const W = 7.2, Z = 0.09, G = 1.5, LP = 0.02;      // 盪一次約 0.9 秒、慢慢停下來；小加速度水幾乎不動，急停急動才衝得起來
+    let x = 0, v = 0, a = 0, prev = axisPos(t0), prevV = V();
     for (let tt = t0; tt <= t1 + dt; tt += dt) {
-      const cur = axisPos(tt);
-      const vel = cur.c.clone().sub(prev.c).multiplyScalar(1 / dt);
-      const acc = vel.clone().sub(prevV).multiplyScalar(1 / dt);
-      const aAxis = acc.dot(cur.R) + (-9.8) * cur.R.y;
-      const k = 28, c = 3.2;
-      const ax = -k * x - c * v - aAxis * 0.03;
-      v += ax * dt; x += v * dt;
-      x = Math.max(-0.25, Math.min(0.25, x));
+      const cur = axisPos(tt), vel = cur.c.clone().sub(prev.c).multiplyScalar(1 / dt), acc = vel.clone().sub(prevV).multiplyScalar(1 / dt);
+      a += (acc.dot(cur.R) - a) * dt / LP;
+      v += (-W * W * (x + G * a * Math.abs(a) / (Math.abs(a) + 5) / 9.8) - 2 * Z * W * v) * dt; x += v * dt;
+      if (Math.abs(x) > 0.55) { x = 0.55 * Math.sign(x); v *= -0.25; }      // 撞到端蓋
       samples.push({ t: tt, x, v });
       prev = cur; prevV = vel;
     }

@@ -77,8 +77,8 @@ export function makeWaterBag() {
 // 水面：水平（看重力方向），再加上晃動造成的傾斜和波紋
 const _q = new THREE.Quaternion(), _u = new THREE.Vector3();
 export function setWater(bag, s, t) {
-  const U = bag.userData.U; _u.set(0, 1, 0).applyQuaternion(_q.copy(bag.quaternion).invert()); _u.x -= Math.max(-0.62, Math.min(0.62, s.x * 4.2)); U.uN.value.copy(_u.normalize());
-  U.uH.value = -0.004 + 0.02 * Math.abs(_u.x); U.uA.value = Math.min(0.011, 0.0006 + Math.abs(s.v) * 0.0085); U.uPh.value = t * 13;
+  const U = bag.userData.U; _u.set(0, 1, 0).applyQuaternion(_q.copy(bag.quaternion).invert()); _u.x -= Math.max(-0.55, Math.min(0.55, s.x)); U.uN.value.copy(_u.normalize());
+  U.uH.value = -0.004 + 0.02 * Math.abs(_u.x); U.uA.value = Math.min(0.013, 0.0005 + 0.0045 * Math.max(0, Math.abs(s.v) - 0.5) + 0.004 * Math.max(0, Math.abs(s.x) - 0.2)); U.uPh.value = t * 13;
 }
 
 // ───────── 彈力帶的柱子 ─────────
