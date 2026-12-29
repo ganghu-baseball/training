@@ -763,7 +763,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.25b';
+var APPVER='2026.12.29a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -6379,6 +6379,9 @@ function pkCyc(name,k){
 /* 預設打開哪一期：最近一期有後測的；都還沒有就是最新一期 */
 function pkDefK(name){var cs=cycLes(name);for(var k=cs.length;k>=1;k--){if(pkCyc(name,k).post)return k;}
  for(var j=cs.length;j>=1;j--){if(cs[j-1].some(function(l){return l.status==='已完成';}))return j;}return 1;}
+/* 孩子現在的層級：看基本資料，沒填才用檢測紀錄的。檢測可以借用高一級的項目（例：U10 的孩子後測用 U12 項目），
+   所以官網、成長檔案的「目前層級」不能直接拿檢測的層級（2026-12-29） */
+function stuLv(s,fb){return (s&&s.profile&&s.profile.level)||fb||'';}
 function pkLevel(s,c){return (c.post&&c.post.level)||(c.pre&&c.pre.level)||(s.profile&&s.profile.level)||'';}
 function pkX(l,name){return (l.rec&&(l.rec.stu||{})[name])||null;}
 /* 訓練主軸：基本資料有勾就用，沒有就看這期上課的主類別 */
@@ -6561,14 +6564,14 @@ function pkCover(s,c,sub){
 }
 /* 按鈕一：十堂成長檔案（一定要給家長的） */
 function pkHTML(s,c){
- var p=s.profile||{},lv=pkLevel(s,c),young=isYoung(lv),pv=(c.post&&c.post.v)||{},prv=(c.pre&&c.pre.v)||{};
+ var p=s.profile||{},lv=pkLevel(s,c),slv=stuLv(s,lv),young=isYoung(lv),pv=(c.post&&c.post.v)||{},prv=(c.pre&&c.pre.v)||{};
  var hand=['右投右打','左投左打','右投左打','左投右打'],fo=pkFocus(s,c);
  var basic='<ul class="pk-ul pk-basic">'
   +'<li><b>'+(young?'選手':'球員')+'姓名：</b>'+esc(s.name)+'</li>'
   +'<li><b>出生年月 / 年齡：</b>'+(p.birth?p.birth.slice(0,7).replace('-',' 年 ')+' 月':'')+(ageOf(p.birth)?'　（'+ageOf(p.birth)+'）':(p.grade?'　（'+esc(p.grade)+'）':''))+'</li>'
   +'<li><b>投打習慣：</b>'+pkBox(hand.indexOf(p.hand)<0&&p.hand?hand.concat([p.hand]):hand,p.hand)+'</li>'
   +'<li><b>'+(young?'主要 / 感興趣位置：':'守備位置：')+'</b>'+esc((p.pos||[]).join('、'))+'</li>'
-  +'<li><b>目前層級：</b>'+(young?pkBox(['U8','U10'],lv,{'U8':'U8（國小低年級 / 幼兒組）','U10':'U10（國小中年級）'}):pkBox(['U12','U15','U18'],lv))+'</li>'
+  +'<li><b>目前層級：</b>'+(young?pkBox(['U8','U10'].concat(isYoung(slv)?[]:[slv]),slv,{'U8':'U8（國小低年級 / 幼兒組）','U10':'U10（國小中年級）'}):pkBox((isYoung(slv)?[slv]:[]).concat(['U12','U15','U18']),slv))+'</li>'
   +'<li><b>傷病史：</b>'+esc(p.injury||'無')+'</li>'
   +'<li><b>每週訓練量（天數）：</b>'+(p.days?esc(p.days)+' 天':'')+'</li>'
   +'<li><b>訓練主軸'+(young?'（可複選）':'')+'：</b>'+pkBox(PK_FOCUS,fo,young?PK_FOCUS_Y:null)+'</li>'
@@ -6789,7 +6792,7 @@ function pkGo(){
  Promise.all([loadPDF(),mode==='px'&&o.video?loadQR():Promise.resolve()]).then(function(){
   var el=document.createElement('div');el.innerHTML=pkPages(mode==='pk'?pkHTML(s,c):pxHTML(s,c,o,letter));pkSvgFix(el);
   return rpInline(el).then(function(){return pdfMake(el,fn,function(i,n){if(out)out.innerHTML='<div class="pkdone">產生中…第 '+i+' / '+n+' 頁</div>';});});
- }).then(function(r){if(!PK)return;PK.blob=r.b;PK.fn=fn;PK.stu=s.name;PK.lv=pkLevel(s,c);if(out){out.innerHTML=pkDoneHTML(r.n);bind();pkAuto();}
+ }).then(function(r){if(!PK)return;PK.blob=r.b;PK.fn=fn;PK.stu=s.name;PK.lv=stuLv(s,pkLevel(s,c));if(out){out.innerHTML=pkDoneHTML(r.n);bind();pkAuto();}
  }).catch(function(e){if(out)out.innerHTML='';alert('PDF 產生失敗\n\n'+String(e.message||e));});
 }
 /* 2026-11-26：PDF 做好就自動存一份到雲端球員資料庫（同名的舊檔會換成新的）；失敗時按鈕會回來，可以再按一次 */
@@ -6888,7 +6891,7 @@ function webCmp(name){var ts=testsOf(name);if(ts.length<2)return null;
  var pick=function(d,k){var r=null;ts.forEach(function(t){if(t.date===d){var x=webNum(tVal(t,k));if(x!==null)r=x;}});return r;};
  var m=WKEY.map(function(w){return [w[0],pick(d0,w[0]),pick(d1,w[0])];}).filter(function(x){return x[1]!==null&&x[2]!==null;});
  if(!m.length)return null;var z=ts[ts.length-1];
- return {d0:d0,d1:d1,m:m,lv:z.level||'',n:doneCount(name),rn:boughtOf(name)>10};}
+ return {d0:d0,d1:d1,m:m,lv:stuLv(stuByName(name),z.level),n:doneCount(name),rn:boughtOf(name)>10};}
 function webAll(){return STU().map(function(s){var c=webCmp(s.name);return c?{s:s,c:c}:null;}).filter(Boolean)
  .sort(function(a,b){return (b.c.rn?1:0)-(a.c.rn?1:0)||(a.c.d1<b.c.d1?1:-1);});}
 var WGK=['bat','velo'],WNOCO={'陳毅祥':1};   // WNOCO：官網不出現名字的教練
