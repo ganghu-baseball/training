@@ -6,6 +6,7 @@ import { Hero } from './hero.js';
 import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
 import { setWater } from './gear.js';
 import { Gear } from './warmups.js';
+import { Tissue, effort, impact } from './tissue.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -41,13 +42,31 @@ export class Actor {
   fx() {
     const m = this.motion; if (!m || m.props.kind !== 'pitch' || m.events.FC === undefined || !this.dirt) return [];
     if (this._fxM !== m) { this._fxM = m; const at = (t, k) => { const p = this.solveAt(t)[k].ball; return [p.x - this.offset.x, p.y, p.z - this.offset.z]; }, F = m.events.FC, B = m.props.release;
-      this._fx = [{ t: F, p: at(F + 0.02, 'lLeg'), dir: [0.55, 0], a: 0.95 }, { t: F + 0.045, p: at(F + 0.02, 'lLeg'), dir: [0.2, 0.25], a: 0.5 }, { t: B - 0.02, p: at(B - 0.02, 'rLeg'), dir: [0.4, 0], a: 0.30 }]; }
+      this._fx = [{ t: F, p: at(F + 0.02, 'lLeg'), dir: [0.55, 0], a: 0.95 }, { t: F + 0.045, p: at(F + 0.02, 'lLeg'), dir: [0.2, 0.25], a: 0.5 }, { t: F + 0.02, p: at(F + 0.02, 'lLeg'), dir: [0.95, 0.05], a: 0.85, sp: 1.5 }, ...[0.07, 0.11, 0.15, 0.19, 0.23].map(u => ({ t: F + u, p: at(F + u, 'rLeg'), dir: [0.55, 0], a: 0.22 }))]; }
     return this._fx.map((f, i) => ({ age: (this.mt ?? 0) - f.t, p: [f.p[0] + this.offset.x, f.p[1], f.p[2] + this.offset.z], dir: f.dir, a: f.a, seed: i * 17 + 3 }));
+  }
+
+  // 落地有多重：看重心往前衝得多快（只用手臂丟的示範，落地就很輕）
+  hit(m) { if (m._hit === undefined) { const F = m.events.FC; m._hit = Math.min(1.1, Math.max(0.1, (m.get('pel.x', F) - m.get('pel.x', F - 0.05)) / 0.05 / 1.6)); } return m._hit; }
+  // 肌肉的狀態交給模型：用力的程度、軟組織的位移
+  flesh(m, t) {
+    const h = this.hero, F = m.events.FC, B = m.props.release; if (m.props.kind !== 'pitch' || F === undefined) return h.flesh(null);
+    if (!m._tis) { const o = this.offset.clone(); this.offset.set(0, 0, 0); m._tis = new Tissue(x => this.solveAt(x), F, B, this.hit(m)); this.offset.copy(o); }
+    h.flesh(effort(t, F, B), (n, out) => m._tis.at(n, t, out));
+  }
+  // 紅土上的痕跡：前腳踩出來的腳印、後腳腳尖拖出來的溝（做到哪裡，溝就拖到哪裡）
+  marks() {
+    const m = this.motion; if (!m || m.props.kind !== 'pitch' || m.events.FC === undefined || !this.dirt || this.offset.x || this.offset.z) return null;
+    if (this._mkM !== m) { this._mkM = m; const F = m.events.FC, S = this.solveAt(F + 0.05), a = S.lLeg.ball, fw = S.lLeg.fw, d = []; for (let i = 0; i <= 14; i++) { const t = F + 0.02 + i * 0.022, L = this.solveAt(t).rLeg, gy = m.ground ? m.ground(L.toe.x, L.toe.z) : null; d.push({ t, x: L.toe.x, z: L.toe.z, y: L.toe.y }); } const y0 = d[0].y; this._mk = { F, foot: [a.x, a.z, Math.atan2(fw.z, fw.x)], d: d.filter((q, i) => i < 2 || q.y < y0 + 0.055) }; }
+    const k = this._mk, t = this.mt ?? 0; if (t < k.F - 0.005) return null; const D = k.d, P = []; let end = 0; while (end < D.length - 1 && D[end + 1].t <= t) end++;
+    const N = 5; for (let i = 0; i <= N; i++) { const u = i / N * end, j = Math.min(D.length - 2, Math.floor(u)), f = u - j; P.push([D[j].x + (D[j + 1].x - D[j].x) * f, D[j].z + (D[j + 1].z - D[j].z) * f]); }
+    return { foot: k.foot, w: Math.min(1, (t - k.F) / 0.03), drag: P, dw: Math.min(1, end / 3) };
   }
 
   // 某時刻的骨架（含位移）
   solveAt(t, o = {}) {
     const m = this.motion, pose = poseAt(m, t), kind = m.props.kind; breathe(pose, kind, o.clock, o.alive || 0);
+    if (kind === 'pitch' && m.events.FC !== undefined) impact(pose, t, m.events.FC, m.props.release, this.hit(m));
     if (kind === 'medball' || kind === 'waterbag' || kind === 'chest') this.applyHoldIK(pose, m, t);
     pose.pel.x += this.offset.x; pose.pel.z += this.offset.z;
     for (const f of [pose.rf, pose.lf]) { f.x += this.offset.x; f.z += this.offset.z; }
@@ -80,6 +99,7 @@ export class Actor {
     h.update(S);
     this.S = S;
     this.updateProps(t, S, o);
+    this.flesh(m, t);
     h.dress(m.key || 'pitch:{}', t);
     return S;
   }

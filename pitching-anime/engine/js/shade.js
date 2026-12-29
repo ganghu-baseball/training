@@ -21,6 +21,8 @@ export function setOccluders(list) {
   }
   occUniforms.oN.value = n;
 }
+// 太陽與時間：uSunD 往太陽的方向、uSunC 陽光的顏色、uTm 影片時間（風、雲影）、uFt 主角站的地方（影子越遠越柔）
+export const sunUniforms = { uSunD: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uTm: { value: 0 }, uFt: { value: new THREE.Vector3() } };
 export const occFrag = `
 uniform vec4 oA[${OCC_MAX}]; uniform vec4 oB[${OCC_MAX}]; uniform int oN; uniform vec4 oS[${PMAX}];
 float capsuleOcc(vec3 p, vec3 n) {

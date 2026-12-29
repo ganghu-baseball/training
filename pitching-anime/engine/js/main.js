@@ -6,6 +6,7 @@ import { loadHero } from './hero.js';
 import { makeWall, loadBall } from './props.js';
 import { Player, SPOTS } from './cast.js';
 import { setOccluders } from './shade.js';
+import { setMarks } from './stadium.js';
 import * as MO from './motions.js';
 import { pchip, smooth, clamp, easeInOut, easeOut, easeIn, lerp } from './interp.js';
 import { MOUND, FLAT } from './terrain.js';
@@ -328,6 +329,7 @@ function blurCount() {
 }
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 function draw3D() {
+  setMarks(actors.map(a => a.used && a.S && a.marks ? a.marks() : null).find(Boolean));
   world.dust(actors.filter(a => a.used && a.S).flatMap(a => a.fx ? a.fx() : []).concat(ctx.dust || []));
   if (ctx.views && ctx.views.length) renderViews(); else { setOccluders(actors.filter(a => a.used && a.S && a.root.visible).map(a => a.S)); world.render(); }
 }
@@ -365,7 +367,7 @@ window.renderAt = (t) => {
   ctx.views = null;           // 分割畫面每一格都要由場景重新設定
   ctx.viewBg = null;
   const pq0 = performance.now();
-  ctx.focus = null; ctx.dust = null; ctx._auto = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; ctx.lt = lt;
+  ctx.focus = null; ctx.dust = null; ctx._auto = null; world.focusDist = 0; world.fstop = 2.4; ctx.t = t; world.sunU.uTm.value = t; ctx.lt = lt;
   def.update && def.update(lt, ctx, sc._info);
   autoCatcher();
   window.__tUpdate = performance.now() - pq0;

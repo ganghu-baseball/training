@@ -1,7 +1,7 @@
 // 棒球場：依正式尺寸做出內外野、全壘打牆、看台與觀眾、記分板、燈柱、遠方的樹
 // 座標跟引擎一樣：投手板前緣在原點、+X 朝本壘（18.44 m）、+Z 是三壘側
 import * as THREE from 'three';
-import { occUniforms, occFrag } from './shade.js';
+import { occUniforms, occFrag, sunUniforms, texNoiseGLSL } from './shade.js';
 
 const DEG = Math.PI / 180, S2 = Math.SQRT1_2;
 const HX = 18.44;                                                    // 本壘
@@ -67,15 +67,30 @@ export async function loadField(base = '../assets/field/') {
   FIELD.map = fieldMap(); FIELD.ready = true; return FIELD;
 }
 const MAPGLSL = `vec2((P.x - (${MAP.x0.toFixed(1)})) / ${MAP.size.toFixed(1)}, (P.y - (${MAP.z0.toFixed(1)})) / ${MAP.size.toFixed(1)})`;
+// 投手丘上的新痕跡：前腳的腳印、後腳腳尖拖出來的溝（m＝actor.marks()；null 就是沒有）
+const markU = { uFp: { value: new THREE.Vector4() }, uDg: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uDw: { value: 0 } };
+export function setMarks(m) { if (!m) { markU.uFp.value.w = 0; markU.uDw.value = 0; return; } markU.uFp.value.set(m.foot[0], m.foot[1], m.foot[2], m.w); m.drag.forEach((p, i) => markU.uDg.value[i].set(p[0], p[1])); markU.uDw.value = m.dw; }
+const MARK = `uniform vec4 uFp; uniform vec2 uDg[6]; uniform float uDw;
+  float markH(vec2 P) { float n = texNoise(vec3(P * 95.0, 2.0)) - 0.5, h = 0.0; vec2 q = P - uFp.xy; float c = cos(uFp.z), s = sin(uFp.z); q = vec2(q.x * c + q.y * s, -q.x * s + q.y * c);
+    float w = mix(0.036, 0.049, smoothstep(-0.16, -0.03, q.x)), d = max(length(vec2(max(0.0, max(q.x - 0.030, -0.185 - q.x)), q.y)) - w, -0.02) + n * 0.010;
+    h += uFp.w * (-0.011 * smoothstep(0.004, -0.010, d) + 0.0085 * exp(-pow((d - 0.010) / 0.010, 2.0)) * (0.55 + 0.9 * smoothstep(-0.05, 0.08, q.x)) * (0.7 + 1.2 * (n + 0.5)));
+    float r = 9.0; for (int i = 0; i < 5; i++) { vec2 a = uDg[i], b = uDg[i + 1] - a; float k = clamp(dot(P - a, b) / max(dot(b, b), 1e-7), 0.0, 1.0); r = min(r, length(P - a - b * k)); } r += n * 0.012;
+    return h + uDw * (-0.013 * smoothstep(0.034, 0.012, r) + 0.0070 * exp(-pow((r - 0.043) / 0.012, 2.0)) * (0.5 + 1.3 * (n + 0.5))); }`;
 // 地面材質：場地顏色地圖 × 實拍的草皮／紅土（近看有草葉、土粒；遠看自然變平均），再加上人腳邊的接觸陰影
 export function groundMaterial() {
-  const U = { fMap: { value: FIELD.map }, dGrass: { value: FIELD.grass }, dDirt: { value: FIELD.dirt }, dDirtN: { value: FIELD.dirtN }, ...occUniforms };
+  const U = { fMap: { value: FIELD.map }, dGrass: { value: FIELD.grass }, dDirt: { value: FIELD.dirt }, dDirtN: { value: FIELD.dirtN }, ...occUniforms, ...sunUniforms, ...markU };
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec2 vF; varying vec3 vWPg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = position.xz; vWPg = (modelMatrix * vec4(position, 1.0)).xyz;');
     // 草與土分開算：純草地不抓土的貼圖，純土不抓草的（省掉一半以上的時間）
-    sh.fragmentShader = `uniform sampler2D fMap, dGrass, dDirt, dDirtN; varying vec2 vF; varying vec3 vWPg; float gK, gL; vec2 gQ; ${occFrag}
+    sh.fragmentShader = `uniform sampler2D fMap, dGrass, dDirt, dDirtN; varying vec2 vF; varying vec3 vWPg; float gK, gL; vec2 gQ; uniform vec3 uSunD, uFt; uniform float uTm; ${occFrag} ${texNoiseGLSL} ${MARK}
+      // 場上的光影：外野有看台投下來的長影子（左外野最深），遠處有雲影慢慢飄過；主角附近永遠是晴的
+      float fieldSun(vec2 P) { vec2 d = vec2(P.x - 18.44, P.y); float r = length(d), th = atan(P.y, -d.x), sh = length(uSunD.xz), k = 1.0; vec2 sH = uSunD.xz / sh;
+        float dep = 27.0 * sh / uSunD.y * 0.80 * max(0.0, dot(vec2(-cos(th), sin(th)), sH)), e = 100.0 + 22.0 * cos(2.0 * th) - r;
+        if (e < 60.0 && abs(th) < 0.80) k = smoothstep(dep - 0.7, dep + 0.7, e + 1.6 * sin(th * 11.0) + 0.5 * step(0.5, fract(th * 14.0)));
+        float ds = distance(vWPg.xz, uFt.xz); if (ds > 9.0) k *= 1.0 - 0.52 * smoothstep(0.50, 0.68, texNoise(vec3((P + uTm * vec2(1.5, 0.6)) / 30.0, 3.0 + uTm * 0.012))) * smoothstep(9.0, 26.0, ds);
+        return k; }
       vec3 fieldAt(vec2 P) { return textureLod(fMap, ${MAPGLSL}, 0.0).rgb; }
       #define TX(t, u, s) texture2D(t, (u) / (s))
       #define TL(t, u, s) textureLod(t, (u) / (s), max(0.0, gL - log2(s)))      // 大片的深淺與近看的第二層：不用斜角過濾，省時間\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -89,16 +104,27 @@ export function groundMaterial() {
           if (px < 0.02) { d2 = TL(dDirt, rF, 0.62).rgb; gQ = (TL(dDirtN, vF, 1.9).xy * 2.0 - 1.0) * 0.9 + (TL(dDirtN, rF, 0.62).xy * 2.0 - 1.0) * 0.8; }
           // 投手板前面與落腳的地方踩得比較深、土比較濕
           vec2 w1 = (vF - vec2(0.18, 0.05)) * vec2(2.6, 1.9), w2 = (vF - vec2(1.62, -0.12)) * vec2(1.7, 2.6); float worn = exp(-dot(w1, w1)) + exp(-dot(w2, w2));
-          dc = pow(max(d1 * 2.0, 0.02), vec3(1.7)) * pow(max(d2 * 2.0, 0.05), vec3(1.1)) * (1.0 + 0.55 * n1) * (1.0 - 0.24 * min(worn, 1.0)); }
+          dc = pow(max(d1 * 2.0, 0.02), vec3(1.7)) * pow(max(d2 * 2.0, 0.05), vec3(1.1)) * (1.0 + 0.55 * n1) * (1.0 - 0.24 * min(worn, 1.0));
+          for (int mk = uFp.w + uDw > 0.0 && distance(vF, vec2(0.9, 0.05)) < 1.7 ? 1 : 0; mk > 0; mk--) { float h0 = markH(vF); gQ -= clamp(vec2(markH(vF + vec2(0.004, 0.0)) - h0, markH(vF + vec2(0.0, 0.004)) - h0) / 0.004, -1.6, 1.6); dc *= h0 < 0.0 ? mix(vec3(1.0), vec3(0.64, 0.60, 0.58), min(1.0, -h0 / 0.010)) : mix(vec3(1.0), vec3(0.90, 0.84, 0.80), min(1.0, h0 / 0.008)); } }
         // 投手丘與本壘區的邊緣用算的（近拍時才不會糊），草往土裡長、邊緣不規則
         if (isG && isD) k = nearM ? 1.0 - smoothstep(-0.02, 0.03, md + (gd.g - 0.5) * 0.16 + (dg - 0.5) * 0.10) : smoothstep(0.02, 0.10, k0 + (0.5 - gd.g) * 0.05);
         if (nearM) base = mix(fieldAt(vec2(3.6, 0.0)), fieldAt(vec2(0.457, 0.0)), k);
         gK = k; gQ *= k; diffuseColor.rgb = base * mix(g3, dc, k); }`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      // 太陽不是一個點：影子離腳越遠邊緣越柔。取樣半徑＝離腳的距離 × 太陽的張角
+      float softShadow(sampler2D m, vec2 size, vec4 c, float b) { c.z += b; if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+        float r = clamp((distance(vWPg.xz, uFt.xz) - 0.25) * 0.0105, 0.0035, 0.034) / 7.2, a = 6.2831 * hash3(vec3(gl_FragCoord.xy, 1.0)), s = 0.0; vec2 e = vec2(cos(a), sin(a));
+        for (int i = 0; i < 14; i++) { float g = float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 14.0) * r; vec2 o = vec2(cos(g), sin(g)) * q; o = vec2(o.x * e.x - o.y * e.y, o.x * e.y + o.y * e.x); s += texture2DCompare(m, c.xy + o, c.z); } return s / 14.0; }
+      #endif`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )', 'softShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, vDirectionalShadowCoord[ i ], directionalLightShadow.shadowBias )'))
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gQ.x, 0.0, gQ.y, 0.0)).xyz);')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-      { float oc = capsuleOcc(vWPg, vec3(0.0, 1.0, 0.0)); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.175, 0.205, 0.225); reflectedLight.indirectDiffuse *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); }`);
+      { float oc = capsuleOcc(vWPg, vec3(0.0, 1.0, 0.0)); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.175, 0.205, 0.225); reflectedLight.indirectDiffuse *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30) * fieldSun(vF);
+        // 草葉會透光：往太陽的方向看過去，草變亮、變黃綠；背著太陽看比較深
+        vec2 vh = normalize(vWPg.xz - cameraPosition.xz), sH = normalize(uSunD.xz); float bl = dot(vh, sH); reflectedLight.directDiffuse *= mix(vec3(1.0), mix(vec3(0.90, 0.92, 0.88), vec3(1.46, 1.30, 0.86), smoothstep(-0.7, 1.0, bl)), 1.0 - gK); }`);
   };
-  m.customProgramCacheKey = () => 'field-ground-photo';
+  m.customProgramCacheKey = () => 'field-ground-sun2';
   return m;
 }
 // ── 草葉：鏡頭附近一片一片真的草（只長在草地上，邊緣漸漸變短，不會突然冒出來）──
@@ -110,17 +136,20 @@ export function grassBlades(R = 4, perM2 = 520) {
     for (let q = 0; q < 3; q++) { nor.push(0, 1, 0); root.push(x, z); const s = q === 2 ? 1.12 : 0.74; col.push(v * s * (yl ? 1.35 : 1), v * s * (yl ? 1.12 : 1), v * s); } idx.push(n, n + 1, n + 2);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('gRoot', new THREE.Float32BufferAttribute(root, 2)); g.setIndex(idx);
-  const U = { fMap: { value: FIELD.map }, uC: { value: new THREE.Vector2() }, uR: { value: R } };
+  const U = { fMap: { value: FIELD.map }, uC: { value: new THREE.Vector2() }, uR: { value: R }, ...sunUniforms };
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = `uniform sampler2D fMap; uniform vec2 uC; uniform float uR; attribute vec2 gRoot; varying vec3 vBase;\n` + sh.vertexShader
+    sh.vertexShader = `uniform sampler2D fMap; uniform vec2 uC; uniform float uR, uTm; uniform vec3 uSunD; attribute vec2 gRoot; varying vec3 vBase; varying float vBl;\n` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', `vec2 P = gRoot + instanceMatrix[3].xz; vec3 fb = texture2D(fMap, ${MAPGLSL}).rgb; float gk = 1.0 - smoothstep(-0.01, 0.03, fb.r - fb.g); if (length(P - vec2(0.457, 0.0)) < 2.72 || length(P - vec2(18.44, 0.0)) < 3.94) gk = 0.0;
-        float fd = 1.0 - smoothstep(uR * 0.55, uR, length(P - uC)); vec3 transformed = position; transformed.y = position.y * gk * fd - 0.004; if (gk * fd < 0.02) transformed.xz = gRoot; vBase = fb;`);
-    sh.fragmentShader = 'varying vec3 vBase;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vBase * 1.05;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+        float fd = 1.0 - smoothstep(uR * 0.55, uR, length(P - uC)); vec3 transformed = position; transformed.y = position.y * gk * fd - 0.004; if (gk * fd < 0.02) transformed.xz = gRoot; vBase = fb;
+        // 風：一陣一陣吹過去，草尖彎得最多
+        { float gu = 0.5 + 0.5 * sin(dot(P, vec2(0.9, 0.4)) - uTm * 1.9), w = position.y / 0.03; transformed.xz += vec2(0.8, 0.45) * w * w * (0.0050 * gu + 0.0022 * sin(uTm * 7.0 + P.x * 9.0 + P.y * 13.0) * (0.3 + gu)); }
+        vBl = dot(normalize((modelMatrix * vec4(P.x, 0.0, P.y, 1.0)).xz - cameraPosition.xz), normalize(uSunD.xz));`);
+    sh.fragmentShader = 'varying vec3 vBase; varying float vBl;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vBase * 1.05 * mix(vec3(0.92, 0.94, 0.90), vec3(1.62, 1.42, 0.84), smoothstep(-0.7, 1.0, vBl));').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => 'grass-blades';
+  m.customProgramCacheKey = () => 'grass-blades-sun';
   const n = Math.ceil(R) * 2 + 1, im = new THREE.InstancedMesh(g, m, n * n), M = new THREE.Matrix4(); im.receiveShadow = true; im.frustumCulled = false;
   im.userData.center = (x, z) => { U.uC.value.set(x, z); const cx = Math.floor(x), cz = Math.floor(z), h = Math.ceil(R); let i = 0; for (let a = -h; a <= h; a++) for (let b = -h; b <= h; b++) im.setMatrixAt(i++, M.makeTranslation(cx + a, 0, cz + b)); im.instanceMatrix.needsUpdate = true; };
   im.userData.center(0, 0); return im;
@@ -257,7 +286,8 @@ export function buildStadium() {
   const dome = new THREE.Group(); dome.position.set(-35, 1.6, 0); dome.rotation.y = 94 * DEG; root.add(dome);
   for (const [map, e0, e1, p0 = 0, pl = 2] of [[FIELD.standsA, -5, 31, 0, 1], [FIELD.standsB, -5, 31, 1, 1], [FIELD.sky, 31, 90]]) {
     const g = new THREE.SphereGeometry(150, 64 * pl, 24, p0 * Math.PI, pl * Math.PI, (90 - e1) * DEG, (e1 - e0) * DEG); g.scale(-1, 1, 1);
-    const mm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, toneMapped: false })); mm.renderOrder = -10; mm.frustumCulled = false; dome.add(mm);
+    const bm = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, toneMapped: false }); bm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.10, 1.02, 0.91), vec3(0.64, 0.66, 0.67), 0.085);'); };
+    const mm = new THREE.Mesh(g, bm); mm.renderOrder = -10; mm.frustumCulled = false; dome.add(mm);
   }
   // 休息區：兩側各一個（屋頂＋暗色的內部）
   for (const [D, O] of [[D1, O1], [D3, O3]]) {

@@ -1,6 +1,7 @@
 // 球衣、球褲：播放事先模擬好的布料（tools/cloth/bake.py）
 // 每一格：先用骨架把衣服帶到位（跟身體一樣的蒙皮），再加上模擬出來的位移，最後細分一次讓輪廓圓滑、重算法線
 import * as THREE from 'three';
+import { sunUniforms } from './shade.js';
 let C = null, INDEX = {}; const CLIPS = new Map();
 export async function loadCloth(base = '../assets/') {
   if (C) return C;
@@ -13,9 +14,18 @@ export async function loadCloth(base = '../assets/') {
     const S = g[n].sub, up = (src, w) => { const o = new Float32Array(S.n * w); apply(S, src, o, w); return o; };
     const rA = new Float32Array(nv * 3), rB = new Float32Array(nv * 3), ed = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) { rA[i * 3 + k] = rg[i * 6 + k]; rB[i * 3 + k] = rg[i * 6 + 3 + k]; ed[i * 3 + k] = E[k][i]; }
-    g[n].bp = up(P, 3); g[n].bn = new Float32Array(S.n * 3); normals(g[n].bp, S.T, g[n].bn); g[n].rA = up(rA, 3); g[n].rB = up(rB, 3); g[n].ed = up(ed, 3);
+    g[n].bp = up(P, 3); g[n].bn = new Float32Array(S.n * 3); normals(g[n].bp, S.T, g[n].bn); g[n].soft = soft(n, P, rg, E, nv); g[n].rA = up(rA, 3); g[n].rB = up(rB, 3); g[n].ed = up(ed, 3);
   }
   C = { meta, g, base: base + 'cloth/' }; return C;
+}
+// 衣服底下的肌肉、衣服鬆的地方：每個點對 [左大腿, 右大腿, 臀, 軀幹, 左上臂, 右上臂, 左小腿, 右小腿, 風] 的權重
+const SOFT = ['tl', 'tr', 'bt', 'tk', 'ul', 'ur', 'cl', 'cr'];
+function soft(n, P, rg, E, nv) {
+  const o = new Float32Array(nv * 9), gz = (x, s) => Math.exp(-x * x / (s * s)), st = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  for (let i = 0; i < nv; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], j = i * 9, L = x > 0;
+    if (n === 'pants') { const th = gz(y - 0.735, 0.125) * st(0.95, 0.86, y), ca = gz(y - 0.44, 0.075); o[j + (L ? 0 : 1)] = th; o[j + (L ? 6 : 7)] = ca * 0.8; o[j + 2] = gz(y - 0.93, 0.085) * st(0.02, -0.06, z); o[j + 8] = 0.35 * st(0.90, 0.70, y) + 0.65 * gz(y - 0.47, 0.10); }
+    else { const arm = rg[i * 6 + (L ? 5 : 4)]; o[j + (L ? 4 : 5)] = arm * 0.7; o[j + 3] = (1 - Math.min(1, arm * 1.5)) * gz(y - 1.14, 0.10) * st(-0.02, 0.05, z); o[j + 8] = arm * st(0.12, 0.02, E[1][i]) + (1 - arm) * 0.55 * gz(y - 1.18, 0.12); } }
+  return o;
 }
 // Loop 細分：每個新頂點 = 幾個舊頂點的加權平均（權重只算一次）
 function loop(nv, T) {
@@ -83,6 +93,9 @@ export class Cloth {
         x[i * 3] = X; x[i * 3 + 1] = Y; x[i * 3 + 2] = Z;
       }
       if (c) { const d = c[n], L = nv * 3, o0 = fr[0] * L, o1 = fr[1] * L, o2 = fr[2] * L, o3 = fr[3] * L; for (let i = 0; i < L; i++) x[i] += (w[0] * d[o0 + i] + w[1] * d[o1 + i] + w[2] * d[o2 + i] + w[3] * d[o3 + i]) * (pr ? 1 - pr.k[(i / 3) | 0] : 1); }
+      // 肌肉晃動帶著布一起動；風吹過來，鬆的地方會輕輕飄
+      { const q = g.soft, D = this.wob, T = sunUniforms.uTm.value, gu = 0.55 + 0.45 * Math.sin(T * 1.1 + 0.7); for (let i = 0; i < nv; i++) { const j = i * 9, k = i * 3; if (D) for (let s = 0; s < 8; s++) { const a = q[j + s]; if (a > 0.01) { const d = D[SOFT[s]]; x[k] += a * d.x; x[k + 1] += a * d.y; x[k + 2] += a * d.z; } }
+        const a = q[j + 8]; if (a > 0.02 && !pr) { const f = a * gu * (0.0021 * Math.sin(T * 5.2 + P[k + 1] * 17 + P[k] * 9) + 0.0012 * Math.sin(T * 11.3 + P[k + 1] * 31 + P[k + 2] * 40)); x[k] += 0.8 * f; x[k + 2] += 0.45 * f; } } }
       const pa = geo.attributes.position, na = geo.attributes.normal; apply(g.sub, x, pa.array, 3); normals(pa.array, g.sub.T, na.array); pa.needsUpdate = na.needsUpdate = true;
     }
   }

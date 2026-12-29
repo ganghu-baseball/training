@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { toonMat, PALETTES } from './toon.js';
 import { loadGloves, makeGloveMesh, gloveFingers } from './glove.js';
 import { loadCloth, Cloth } from './cloth.js';
-import { clothFrag, clothUniforms, setWrinkles, occFrag, occUniforms } from './shade.js';
+import { clothFrag, clothUniforms, setWrinkles, occFrag, occUniforms, sunUniforms } from './shade.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const VA = a => new THREE.Vector3(a[0], a[1], a[2]);
@@ -13,6 +13,17 @@ const Q = () => new THREE.Quaternion();
 const C = Q().setFromAxisAngle(V(0, 1, 0), Math.PI / 2);
 const UP = V(0, 1, 0);
 
+// 下巴底下到喉嚨：原本相鄰兩點「跟著頭轉的程度」差很多，抬頭時會折出一個尖角；把這一小塊的權重抹順，皮膚就會像真的一樣拉長
+function smoothThroat(g, bones) {
+  const P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, id = ['Spine2', 'Neck', 'Head'].map(n => bones.findIndex(b => b.name === n)), key = new Map(), of = new Int32Array(P.count), w = [], nb = [], mov = [];
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) > 0.095 || y < 1.45 || y > 1.60 || z < -0.02) { of[i] = -1; continue; }
+    const k = [x, y, z].map(v => Math.round(v * 5e3)).join(); let q = key.get(k); if (q === undefined) { q = w.length; key.set(k, q); const a = [0, 0, 0]; let other = 0; for (let j = 0; j < 4; j++) { const b = id.indexOf(I.getComponent(i, j)); if (b >= 0) a[b] += W.getComponent(i, j); else other += W.getComponent(i, j); } w.push(a); nb.push(new Set()); mov.push(other < 0.02 && Math.abs(x) < 0.072 && y > 1.485 && y < 1.562 && z > 0.015 && z < 0.140); } of[i] = q;
+  }
+  const T = g.index; for (let t = 0; t < T.count; t += 3) { const v = [0, 1, 2].map(k => of[T.getX(t + k)]); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (a !== b && v[a] >= 0 && v[b] >= 0 && v[a] !== v[b]) nb[v[a]].add(v[b]); }
+  let cur = w; for (let n = 0; n < 24; n++) cur = cur.map((a, i) => { if (!mov[i] || !nb[i].size) return a; const s = [0, 0, 0]; for (const j of nb[i]) for (let k = 0; k < 3; k++) s[k] += cur[j][k] / nb[i].size; return a.map((v, k) => v * 0.35 + s[k] * 0.65); });
+  for (let i = 0; i < P.count; i++) if (of[i] >= 0 && mov[of[i]]) { const a = cur[of[i]], t = a[0] + a[1] + a[2]; for (let j = 0; j < 4; j++) { I.setComponent(i, j, j < 3 ? id[j] : 0); W.setComponent(i, j, j < 3 ? a[j] / t : 0); } }
+}
 let SRC = null;
 export async function loadHero(base = '../assets/human/') {
   if (SRC) return SRC;
@@ -41,6 +52,7 @@ export async function loadHero(base = '../assets/human/') {
       });
       g.morphTargetsRelative = true; g.userData.morphs = names;
     }
+    if (m.name === 'skin') smoothThroat(g, meta.bones);
     geos[m.name] = g;
   }
   const L = new THREE.TextureLoader(), tex = {};
@@ -103,7 +115,7 @@ function fitBatGrip({ meta, rest, pos }, chain0, search) {
 }
 
 // 把「靜止方向＋參考方向」對到「目標方向＋參考方向」的旋轉
-const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3();
+const _qi = new THREE.Quaternion(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3();
 function basis(d, r, out) {
   const x = d.clone().normalize();
   const y = r.clone().sub(x.clone().multiplyScalar(r.dot(x)));
@@ -161,15 +173,27 @@ const ARM_GLSL = `
     c = mix(c, vec3(1.04, 0.93, 0.90), 0.50 * smoothstep(-0.30, -0.75, n1) * smoothstep(1.02, 1.12, t));
     return c; }
 `;
+// 肌肉（靜止座標）：p.x < 0 是右邊。前臂肚、二頭／三頭、小腿肚：用力時鼓起來，晃動時整塊一起偏
+const FLESH = `
+  uniform vec3 uWb[6]; uniform vec4 uMa; uniform vec2 uMc;
+  float gz(float x, float s) { return exp(-x * x / (s * s)); }
+  vec3 flesh(vec3 p, vec3 n, vec3 arm) {
+    float R = step(p.x, 0.0); vec3 q = vec3(abs(p.x), p.y, p.z), e = vec3(0.384, 1.230, 0.012), f = vec3(0.519, 1.102, 0.203) - e, u = e - vec3(0.206, 1.430, 0.011), d = vec3(0.0);
+    float aw = mix(arm.z, arm.y, R), t = dot(q - e, f) / dot(f, f), k = dot(q - e + u, u) / dot(u, u), b = gz(t - 0.30, 0.27) * aw * smoothstep(-0.05, 0.12, t), c = gz(k - 0.55, 0.26) * aw * smoothstep(1.05, 0.90, k);
+    d += b * mix(uWb[1], uWb[0], R) + n * b * 0.0034 * mix(uMa.y, uMa.x, R);
+    d += c * mix(uWb[3], uWb[2], R) + n * c * 0.0045 * mix(0.25, uMa.z, R);
+    d -= n * aw * 0.011 * smoothstep(0.80, 0.60, k) * smoothstep(-0.20, 0.10, k);   // 袖子蓋住的上臂往內縮一點，手臂甩動時皮膚才不會從布料透出來（袖口在 0.85）
+    float g = gz(q.y - 0.345, 0.085) * step(q.y, 0.52) * smoothstep(0.02, -0.03, q.z - 0.012); d += g * mix(uWb[5], uWb[4], R) + n * g * 0.0040 * mix(uMc.y, uMc.x, R);
+    return d; }`;
 function kitMaterial(U, params, frag = '', key = '', o = {}) {
   const m = new (o.physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ metalness: 0, ...params });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, occUniforms);
-    sh.vertexShader = (o.cloth ? 'attribute vec3 bp; attribute vec3 bn;' : '') + 'attribute vec3 rgA; attribute vec3 rgB; attribute vec3 edge; uniform vec3 uHLa; uniform vec3 uHLb; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;\n'
-      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = ' + (o.cloth ? 'bp' : 'position') + '; vBN = ' + (o.cloth ? 'bn' : 'normal') + '; vEdge = edge; vKUv = uv; vArm = rgB; vHL = dot(rgA, uHLa) + dot(rgB, uHLb);')
+    Object.assign(sh.uniforms, U, occUniforms, sunUniforms);
+    sh.vertexShader = (o.cloth ? 'attribute vec3 bp; attribute vec3 bn;' : '') + (o.flesh ? FLESH : '') + 'attribute vec3 rgA; attribute vec3 rgB; attribute vec3 edge; uniform vec3 uHLa; uniform vec3 uHLb; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;\n'
+      + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = ' + (o.cloth ? 'bp' : 'position') + '; vBN = ' + (o.cloth ? 'bn' : 'normal') + '; vEdge = edge; vKUv = uv; vArm = rgB; vHL = dot(rgA, uHLa) + dot(rgB, uHLb);' + (o.flesh ? ' transformed += flesh(position, normal, rgB);' : ''))
         .replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `uniform vec3 uHLc; uniform vec2 uHLn; uniform vec4 uTint; uniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform sampler2D jt; varying float vHL; varying vec3 vB; varying vec3 vBN; varying vec3 vEdge; varying vec2 vKUv; varying vec3 vArm; varying vec3 vWP;
-      float gRough = -1.0; float gAO = 1.0;\n` + clothFrag + occFrag + (o.pre || '')
+      float gRough = -1.0; float gAO = 1.0; uniform vec3 uSunC; uniform vec4 uMa;\n` + clothFrag + occFrag + (o.pre || '')
       + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n ${frag}
         diffuseColor.rgb = mix(diffuseColor.rgb, uTint.rgb, uTint.a);
         float hlK = clamp(vHL, 0.0, 1.0) * (1.0 - smoothstep(uHLn.x, uHLn.y, vB.y));
@@ -178,10 +202,15 @@ function kitMaterial(U, params, frag = '', key = '', o = {}) {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n ${o.bump ? `{ float h = 0.0; ${o.bump} normal = bumpN(normal, h, -vViewPosition, faceDirection); }` : ''}`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += uHLc * hlK * (0.05 + 1.15 * pow(fr, 2.6)); }')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          { vec3 wn = inverseTransformDirection(normal, viewMatrix); float oc = capsuleOcc(vWP, wn) * gAO; reflectedLight.indirectDiffuse *= oc; reflectedLight.indirectSpecular *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); ${o.late || ''} ${o.skin ? 'reflectedLight.indirectDiffuse *= vec3(1.42, 1.14, 0.96); reflectedLight.indirectSpecular *= 0.50; { float uj = smoothstep(1.500, 1.515, vB.y) * (1.0 - smoothstep(1.562, 1.580, vB.y)) * smoothstep(0.015, 0.040, vB.z) * smoothstep(0.15, -0.20, vBN.y) * (1.0 - smoothstep(0.085, 0.10, abs(vB.x))); reflectedLight.directDiffuse *= 1.0 - 0.92 * uj; reflectedLight.directSpecular *= 1.0 - uj; reflectedLight.indirectSpecular *= (1.0 - uj) * smoothstep(-0.02, 0.14, dot(normalize(geometryNormal), normalize(vViewPosition))); reflectedLight.directSpecular *= smoothstep(-0.02, 0.10, dot(normalize(geometryNormal), normalize(vViewPosition))); }' : ''} }`);      // 皮膚：陰影裡也要有血色，不要灰灰的
+          { vec3 wn = inverseTransformDirection(normal, viewMatrix); float oc = capsuleOcc(vWP, wn) * gAO; reflectedLight.indirectDiffuse *= oc; reflectedLight.indirectSpecular *= oc; reflectedLight.directDiffuse *= mix(1.0, oc, 0.30); ${o.late || ''} ${o.skin ? 'reflectedLight.indirectDiffuse *= vec3(1.24, 1.10, 1.02); reflectedLight.indirectSpecular *= 0.50; { float uj = smoothstep(1.500, 1.515, vB.y) * (1.0 - smoothstep(1.562, 1.580, vB.y)) * smoothstep(0.015, 0.040, vB.z) * smoothstep(0.15, -0.20, vBN.y) * (1.0 - smoothstep(0.085, 0.10, abs(vB.x))); reflectedLight.directDiffuse *= 1.0 - 0.92 * uj; reflectedLight.directSpecular *= 1.0 - uj; reflectedLight.indirectSpecular *= (1.0 - uj) * smoothstep(-0.02, 0.14, dot(normalize(geometryNormal), normalize(vViewPosition))); reflectedLight.directSpecular *= smoothstep(-0.02, 0.10, dot(normalize(geometryNormal), normalize(vViewPosition))); }' : ''} }`);      // 皮膚：陰影裡也要有血色，不要灰灰的
     if (o.skin) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      `{ float nl0 = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.22, 0.13, 0.10); vec3 wr = clamp((nl0 + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0); reflectedLight.directDiffuse += mix(irradiance, wr * directLight.color, 0.75) * BRDF_Lambert( material.diffuseColor ); }`));
+      `{ float nl0 = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.22, 0.13, 0.10); vec3 wr = clamp((nl0 + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0); reflectedLight.directDiffuse += mix(irradiance, wr * directLight.color, 0.75) * BRDF_Lambert( material.diffuseColor );
+        // 逆光時，薄的地方（耳朵、手指）會透出紅光
+        float thin = smoothstep(0.079, 0.088, abs(vB.x)) * smoothstep(1.600, 1.622, vB.y) * smoothstep(1.712, 1.690, vB.y) * smoothstep(0.070, 0.055, vB.z); reflectedLight.directDiffuse += uSunC * max(0.0, 0.25 - nl0) * thin * vec3(0.075, 0.017, 0.008); }`));
+    if (o.cloth) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+      `{ float nl0 = dot(geometryNormal, directLight.direction); reflectedLight.directDiffuse += (irradiance + uSunC * max(0.0, -nl0) * 0.10 * smoothstep(0.075, 0.0, vEdge.y)) * BRDF_Lambert( material.diffuseColor ); }`));
   };
   m.customProgramCacheKey = () => 'kit:' + key;
   return m;
@@ -241,7 +270,7 @@ export class Hero {
     this.skeleton = new THREE.Skeleton(list);
     // 材質
     const col = c => new THREE.Color(c);
-    const U = this.U = { uHLa: { value: V() }, uHLb: { value: V() }, uHLc: { value: col('#ffd23f') }, uHLn: { value: new THREE.Vector2(pos.Neck.y, (pos.Neck.y + pos.Head.y) / 2) }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) }, ...clothUniforms() };
+    const U = this.U = { uHLa: { value: V() }, uHLb: { value: V() }, uHLc: { value: col('#ffd23f') }, uHLn: { value: new THREE.Vector2(pos.Neck.y, (pos.Neck.y + pos.Head.y) / 2) }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) }, uWb: { value: Array.from({ length: 6 }, () => V()) }, uMa: { value: new THREE.Vector4(0.2, 0.2, 0.2, 0.2) }, uMc: { value: new THREE.Vector2() }, ...clothUniforms() };
     const u = (o) => ({ ...U, ...o });
     const H = meta.dim.height, e3 = v => new THREE.Vector3(...v);
     const num = opts.number || '18', gear = this.gear = { cap: opts.cap !== false, ...(opts.gear || {}) };
@@ -260,8 +289,9 @@ export class Hero {
           if (inS > 0.5) { diffuseColor.rgb = sc.rgb * (0.94 + 0.06 * sin(t * 900.0)); gRough = 0.78; if (t > 0.905) diffuseColor.rgb *= 0.8; }
           if (bG.a > 0.5 && arm > 0.5 && t > 0.90) { vec3 nv = vec3(0.030, 0.045, 0.095); float palm = smoothstep(-0.10, -0.35, vBN.y); float kn = band(t, 1.24, 1.36) * (1.0 - palm); vec3 gc = mix(bG.rgb, vec3(0.50, 0.50, 0.50), palm); gc = mix(gc, nv, kn); gc = mix(nv, gc, clamp((t - 1.015) / max(fwidth(t), 1e-5) + 0.5, 0.0, 1.0)); diffuseColor.rgb = gc * (0.94 + 0.10 * texNoise(vB * 420.0)); gRough = t < 1.015 ? 0.85 : 0.58; }
           else if (inS < 0.5) { ${ARM_FRAME} diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * armTint(at, ap1, ap2, an1, an2, aL), armW); } }`, 'skin', { skin: true, pre: ARM_GLSL + 'uniform vec4 sR; uniform vec4 sL; uniform vec4 bG; uniform vec3 wrR; uniform vec3 wrL; uniform vec3 elR; uniform vec3 elL;\n',
-        bump: `h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;
-          { ${ARM_FRAME} if (armW > 0.02) { h += armW * armRelief(at, ap1, ap2, an1, an2, aL); } }
+        flesh: true, bump: `h = (texNoise(vB * 900.0) - 0.5) * 0.00010 + (texNoise(vB * 260.0) - 0.5) * 0.00016;
+          { ${ARM_FRAME} if (armW > 0.02) { h += armW * armRelief(at, ap1, ap2, an1, an2, aL) * mix(0.55, 0.62 + 1.30 * mix(uMa.y, uMa.x, aR), smoothstep(0.02, 0.14, at)); } }
+          { vec3 a = vec3(0.058, 1.605, 0.000), d = vec3(-0.044, -0.150, 0.066), q = vec3(abs(vB.x), vB.y, vB.z) - a; float k = clamp(dot(q, d) / dot(d, d), 0.0, 1.0), r = length(q - d * k); h += 0.0042 * uMa.w * exp(-r * r / 0.00011) * smoothstep(0.0, 0.18, k) * smoothstep(0.02, -0.02, abs(vB.x) - 0.075); }      // 胸鎖乳突肌：用力甩頭、出手時脖子兩側的筋
           { float sq = (length(dFdx(vB)) + length(dFdy(vB))) / max(length(dFdx(vViewPosition)) + length(dFdy(vViewPosition)), 1e-7); h *= clamp(2.2 - sq, 0.0, 1.0); }      // 皮膚被擠在一起的地方（脖子轉、關節彎），紋路不能跟著擠成一團
          ` }),
       // 球衣：前襟、鈕釦、滾邊、胸前與背後的號碼
@@ -277,7 +307,7 @@ export class Hero {
           if (vBN.z > 0.15 && vB.x > 0.020 && vB.x < 0.120 && vB.y > 1.165 && vB.y < 1.265) k = texture2D(jt, vec2((vB.x - 0.020) / 0.100 * 0.5, (vB.y - 1.165) / 0.100));
           if (vBN.z < -0.1 && ax < 0.140 && vB.y > 1.110 && vB.y < 1.375) k = texture2D(jt, vec2(0.5 + (0.5 - vB.x / 0.280) * 0.5, (vB.y - 1.110) / 0.265));
           c = mix(c, k.rgb, k.a); if (k.a > 0.5) gRough = 0.6;
-          diffuseColor.rgb = c * (0.975 + 0.035 * texNoise(vB * 34.0)); }`, 'shirt',
+          diffuseColor.rgb = c * (0.875 + 0.035 * texNoise(vB * 34.0)); }`, 'shirt',
         { cloth: true, bump: `h = knit(vB.xy * 2400.0) * 0.00006;
             if (vBN.z > 0.0) { h += 0.0009 * smoothstep(0.0195, 0.0170, abs(vB.x)); float by = mod(vB.y - 1.050, 0.082) - 0.041; h += 0.0011 * smoothstep(0.0066, 0.0054, length(vec2(vB.x, by))); }
             h -= 0.0006 * (1.0 - smoothstep(0.0, 0.0012, abs(vEdge.y - 0.010)));` }),
@@ -286,7 +316,7 @@ export class Hero {
         { color: '#ffffff', roughness: 0.84, side: THREE.DoubleSide }, `
         { vec3 c = cA; vec3 q = legFrame(vB); float s = abs(q.z);
           float zs = abs(vB.z + 0.004 + (0.972 - min(vB.y, 0.972)) * 0.028); c = mix(c, cB, inside(zs - 0.0065) * step(0.0, vB.y < 0.93 ? q.x : abs(vB.x) - 0.06));
-          diffuseColor.rgb = c * (0.975 + 0.035 * texNoise(vB * 34.0)); }`, 'pants', { cloth: true, bump: 'h = knit(vB.xy * 2400.0) * 0.00006;' }),
+          diffuseColor.rgb = c * (0.875 + 0.035 * texNoise(vB * 34.0)); }`, 'pants', { cloth: true, bump: 'h = knit(vB.xy * 2400.0) * 0.00006;' }),
       belt: kitMaterial(u({ cA: { value: col(pal.belt) }, cB: { value: col(pal.pants) } }), { color: '#ffffff', roughness: 0.38 }, `
         { float a = vKUv.x; vec3 c = cA; float w = 0.95;                                                 // w：腰圍（公尺）
           float bx = min(a, 1.0 - a) * w; gRough = 0.36;
@@ -294,7 +324,7 @@ export class Hero {
           if (bx < 0.024) { bool fr2 = bx > 0.0185 || vKUv.y < 0.12 || vKUv.y > 0.88 || bx < 0.002; c = fr2 ? vec3(0.62, 0.62, 0.64) : cA; gRough = fr2 ? 0.25 : 0.4; }
           diffuseColor.rgb = c; }`, 'belt', { bump: 'h = 0.0012 * smoothstep(0.0, 0.10, vKUv.y) * smoothstep(1.0, 0.90, vKUv.y) + (texNoise(vB * 260.0) - 0.5) * 0.00010; for (int i = 0; i < 6; i++) { float q = (float(i) + 0.75) / 7.0; h += 0.0016 * smoothstep(0.0062, 0.0050, abs(vKUv.x - q) * 0.95); }' }),
       socks: kitMaterial(u({ cA: { value: col(pal.sock) }, cB: { value: col(pal.trim2) }, cC: { value: col(pal.trim) } }), { color: '#ffffff', roughness: 0.95 }, `
-        { diffuseColor.rgb = cA; }`, 'socks', { bump: 'h = knit(vec2(atan(vB.z, abs(vB.x) - 0.11) * 40.0, vB.y * 700.0)) * 0.0003;' }),
+        { diffuseColor.rgb = cA; }`, 'socks', { flesh: true, bump: 'h = knit(vec2(atan(vB.z, abs(vB.x) - 0.11) * 40.0, vB.y * 700.0)) * 0.0003;' }),
       // 釘鞋：真實球鞋模型，鞋面、飾條、中底分別上色（遮罩：r 布紋明暗、g 飾條、b 中底）
       shoes: kitMaterial(u({ cA: { value: col(pal.shoe) }, cB: { value: col(pal.sole) }, cC: { value: col(pal.trim2) }, sO: { value: tex.shoeO } }), { map: tex.shoeM, normalMap: tex.shoeN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.6, color: '#ffffff', side: THREE.DoubleSide }, `
         { vec3 k = diffuseColor.rgb, om = texture2D(sO, vMapUv).rgb; vec3 c = cA * (0.35 + 1.5 * k.r); c = mix(c, cC * (0.75 + 0.5 * k.r), k.g); c = mix(c, cB * min(1.05, 2.0 * k.r), k.b);
@@ -435,6 +465,13 @@ export class Hero {
     }
   }
 
+  // 肌肉：E＝出力程度，at(名稱, out)＝軟組織相對骨頭的位移（人物座標，公尺）；換到每根骨頭的靜止座標再交給著色器
+  flesh(E, at) {
+    const U = this.U, W = U.uWb.value; if (!E) { W.forEach(v => v.set(0, 0, 0)); U.uMa.value.set(0.2, 0.2, 0.2, 0.2); U.uMc.value.set(0, 0); this.cloth.wob = null; return; }
+    [['fr', 'RightForeArmTw1'], ['fl', 'LeftForeArmTw1'], ['ur', 'RightArmTw2'], ['ul', 'LeftArmTw2'], ['cr', 'RightLeg'], ['cl', 'LeftLeg']].forEach(([n, b], i) => at(n, W[i]).applyQuaternion(_qi.copy(this._w[b]).invert()));
+    U.uMa.value.set(E.fr, E.fl, E.ur, E.nk); U.uMc.value.set(E.cr, E.cl);
+    const w = this.cloth.wob || (this.cloth.wob = { tl: V(), tr: V(), bt: V(), tk: V(), ul: V(), ur: V(), cl: V(), cr: V() }); for (const n in w) at(n, w[n]);
+  }
   // 衣服：這一格的姿勢都擺好之後再算（key：動作名稱、t：動作時間）
   dress(key, t) { this.cloth.update(key, t); }
 
