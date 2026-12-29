@@ -425,6 +425,6 @@ export const sepLines = (at, to, a = 0, view, label = true) => ({ at, to, a, vie
     const set = (ls, a, b) => { const pa = proj(ctx, st, a, this.view), pb = proj(ctx, st, b, this.view); for (const l of ls) { l.setAttribute('x1', pa.x); l.setAttribute('y1', pa.y); l.setAttribute('x2', pb.x); l.setAttribute('y2', pb.y); l.setAttribute('opacity', o); } };
     set([this.bg1, this.lp], ...ext(S.rLeg.hip, S.lLeg.hip, 1.3)); set([this.bg2, this.ls], ...ext(S.rArm.sh, S.lArm.sh, 0.55));
     const yaw = v => Math.atan2(-v.z, v.x), d = THREE.MathUtils.radToDeg(yaw(S.pF) - yaw(S.F)), c = proj(ctx, st, S.P3, this.view);
-    this.el.style.opacity = label ? o : 0; this.el.style.left = c.x + (this.dx ?? 250) + 'px'; this.el.style.top = c.y + (this.dy ?? -150) + 'px'; this.el.innerHTML = !this.num && d < 12 && S.F.x > 0.9 && S.pF.x > 0.85 ? '肩膀跟著轉過來' : `肩髖分離 <span class="num" style="font-size:42px">${Math.round(Math.max(0, d))}°</span>`; } });
+    this.el.style.opacity = label ? o : 0; this.el.style.left = (this.pin ? this.pin[0] : c.x + (this.dx ?? 250)) + 'px'; this.el.style.top = (this.pin ? this.pin[1] : c.y + (this.dy ?? -150)) + 'px'; this.el.innerHTML = !this.num && d < 12 && S.F.x > 0.9 && S.pF.x > 0.85 ? '肩膀跟著轉過來' : `肩髖分離 <span class="num" style="font-size:42px">${Math.round(Math.max(0, d))}°</span>`; } });
 // 鏡頭切到本壘後面的捕手手套：看球打進口袋、手套夾住（自動捕手會在球到的時候接住）
 export const mittCam = (at, o = {}) => ({ at, dur: 0, abs: true, pos: [17.95, 0.80, 0.55], look: [19.36, 0.47, -0.13], fov: 21, f: 5, fd: 1.6, to: { pos: [18.10, 0.72, 0.40] }, ...o });
