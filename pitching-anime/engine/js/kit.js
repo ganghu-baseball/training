@@ -401,7 +401,7 @@ export function steps(o) {
     update(lt) {
       this.el.style.opacity = vis(this, lt);
       let cur = -1; this.ats.forEach((a, i) => { if (lt >= a) cur = i; });
-      this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1b2540'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.08 : 1})`; });
+      this.cs.forEach((c, i) => { const on = i === cur, seen = i <= cur; c.style.opacity = seen ? 1 : 0.38; c.style.background = on ? '#f47a22' : '#fff'; c.style.color = on ? '#fff' : '#1b2540'; c.firstChild.style.color = on ? '#ffd23f' : '#f47a22'; c.style.transform = `scale(${on ? 1.03 : 1})`; });
     } };
 }
 // 碼表：顯示動作時間（從 t0 起算），停在 t1
