@@ -64,6 +64,8 @@ export function joint(actor, name) {
     case 'wristR': return S.rArm.wrist; case 'wristL': return S.lArm.wrist; case 'handR': return S.rArm.hand; case 'glove': { const g = actor.hero && actor.hero.gloveOn && actor.hero.glove; if (g && g.updateWorldMatrix) { g.updateWorldMatrix(true, false); return new THREE.Vector3(0.075, 0.015, 0).applyMatrix4(g.matrixWorld); } return S.lArm.hand.clone().addScaledVector(S.lArm.hd, 0.08); }
     // 出手點：離手前跟著球，離手後停在出手的位置（不跟著球飛走）
     case 'release': { const m = actor.motion, rel = m && m.props.release; return rel != null && actor.mt >= rel ? actor.releasePos(m) : actor.ball.position; }
+    // 握球的手心前方：拍手指特寫用，跟著手走
+    case 'grip': return S.rArm.wrist.clone().addScaledVector(S.rArm.hd, 0.105).addScaledVector(S.rArm.n, 0.045);
     case 'ball': return actor.ball.position; case 'feet': return mid(S.rLeg.ball, S.lLeg.ball); case 'med': return actor.medball ? actor.medball.position : S.P3; case 'bag': return actor.waterbag ? actor.waterbag.position : S.P3;
   }
   throw new Error('joint ' + name);
@@ -86,6 +88,8 @@ export const SHOTS = {
   hips: { anchor: 'pelvis', pos: [1.0, 0.12, 3.6], look: [0.12, -0.06, 0], fov: 22 },
   feet: { anchor: 'feet', pos: [0.6, 0.35, 3.6], look: [0.1, 0.16, 0], fov: 23 },
   hand: { anchor: 'wristR', pos: [1.0, 0.12, 1.15], look: [0, 0.02, 0], fov: 18 },
+  // 手指特寫：側面、捕手方向、背後
+  fingers: { anchor: 'grip', pos: [0.10, 0.06, 1.02], look: [0.02, 0.01, 0], fov: 20 }, fingersFront: { anchor: 'grip', pos: [0.86, 0.10, 0.62], look: [0.02, 0.01, 0], fov: 20 }, fingersBack: { anchor: 'grip', pos: [-0.92, 0.34, 0.42], look: [0.04, 0, 0], fov: 20 },
   legs: { anchor: 'pelvis', pos: [0.5, -0.2, 5.0], look: [0.4, -0.45, 0], fov: 23 },
 };
 const _a = new THREE.Vector3();
