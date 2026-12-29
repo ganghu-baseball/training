@@ -21,7 +21,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBas
 await document.fonts.load("900 40px 'Noto Sans TC'", '投球'); await document.fonts.load("700 40px 'Barlow Condensed'", '7');
 await loadHero();
 const hero = new Hero({ cap: qs.get('cap') === '0' ? false : undefined, colors: qs.get('colors') || undefined, ...(qs.get('hero') ? JSON.parse(qs.get('hero')) : {}) }); scene.add(hero.group);
-const { makeBaseball } = await import('./js/props.js'); const ball = makeBaseball(hero.pal); scene.add(ball);
+const { makeBaseball, loadBall } = await import('./js/props.js'); await loadBall('../assets/ball/'); const { throwGrip } = await import('./js/fingers.js'); const ball = makeBaseball(hero.pal); scene.add(ball);
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200);
 let pitch = MO.makePitch(qs.get('opt') ? JSON.parse(qs.get('opt')) : {});   // &opt={"noDrift":true} 之類的變化
 const FLAT = () => 0;
@@ -36,8 +36,9 @@ window.shot = i => {
     scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = qs.get('grip') === 'ball';
   } else {
     const pose = MO.poseAt(pitch, +s[0]); if (qs.get('flat')) pose.ground = FLAT;
-    hero.update(solveSkeleton(pose)); hero.dress('pitch:{}', +s[0]);
-    scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = +s[0] < 0.145;
+    const u = +s[0] - 0.145; if (u > 0) { hero.grip.r = throwGrip(0); hero.update(solveSkeleton(MO.poseAt(pitch, 0.145))); scene.updateMatrixWorld(true); window._rel = [hero.ballPos(), hero.ballQuat().clone(), hero.ballAxis.clone()]; }
+    hero.grip.r = throwGrip(u); hero.update(solveSkeleton(pose)); hero.dress('pitch:{}', +s[0]);
+    scene.updateMatrixWorld(true); hero.ballPos(ball.position); hero.ballQuat(ball.quaternion); if (u > 0) { const [p, q, a] = window._rel; ball.position.copy(MO.ballFlight(p, u)); ball.quaternion.setFromAxisAngle(a, u * 240).multiply(q); }
   }
   if (qs.get('face')) hero.head.setFace(qs.get('face'));
   if (s[8] === 'P') { // 手部特寫，位移用手的方向表示：[手指方向, 掌心方向, 小指方向]
@@ -66,5 +67,5 @@ window.measure = t => {
     hipL: r(hipL), hipR: r(hipR), wristL: r(bp('LeftHand')), kneeFlexL: +(S.lLeg.kneeAng).toFixed(1), kneeFlexR: +(S.rLeg.kneeAng).toFixed(1),
     thighUpL: deg(Math.asin((bp('LeftLeg').y - hipL.y) / bp('LeftLeg').distanceTo(hipL))), handsUp: +(b.y - neck.y).toFixed(3), reachL: S.lLeg.reach, reachR: S.rLeg.reach };
 };
-window.hero = hero; window.shot(0); window.ready = true;
+window.hero = hero; window.ball = ball; window.shot(0); window.ready = true;
 </script></body></html>

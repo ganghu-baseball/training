@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as P from './play.js';
 import { solveSkeleton } from './rig.js';
 import { Hero } from './hero.js';
+import { throwGrip } from './fingers.js';
 import { makeBat, makeBaseball } from './props.js';
 
 const DEG = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -48,18 +49,26 @@ export class Player {
   solveAt(t, o = {}) { return moveS(solveSkeleton(P.playPose(this.m, t, o.clock)), this.M, this.yawQ); }
   update(t, o = {}) {
     const m = this.m, h = this.hero, rel = m.props.rel, g0 = (m.props.ball && m.props.ball.swap || 0.2) - 0.135; this.setLocal(true);
-    if (rel && !h._rel) { h.grip.r = 'ball'; h.update(solveSkeleton(P.playPose(m, rel))); this.root.updateMatrixWorld(true); h._rel = h.ballPos(V()); }
-    if (!m.props.swing) h.grip.r = !rel ? 'open' : t < g0 ? 'open' : t < g0 + 0.07 ? ['open', 'ball', (t - g0) / 0.07] : t < rel ? 'ball' : ['ball', 'open', Math.min(1, (t - rel) / 0.05)];
+    if (rel && !h._rel) { h.grip.r = throwGrip(0); h.update(solveSkeleton(P.playPose(m, rel))); this.root.updateMatrixWorld(true); h._rel = h.ballPos(V()); h._relQ = h.ballQuat().clone(); h._relA = h.ballAxis.clone(); }
+    if (!m.props.swing) h.grip.r = !rel ? 'open' : t < g0 ? 'open' : t < g0 + 0.07 ? ['open', 'ball', (t - g0) / 0.07] : throwGrip(t - rel);
     const S = solveSkeleton(P.playPose(m, t, o.clock)); if (h.gloveOn) h.glove.userData.fold(P.gloveFold(m, t), P.gloveHit(m, t)); h.update(S); this.root.updateMatrixWorld(true); S.glove = h.glove && h.glove.visible ? h.glove.position.clone() : null;
     if (this.bat && S.bat) { this.bat.position.copy(S.bat.knob); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), S.bat.d); }
     const b = this.showBall && m.props.ball ? m.props.ball(t, S, h) : null; this.ball.visible = !!b;
-    if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.ball.rotation.set(t * 9, t * 31, t * 5); }
+    if (b) { this.ball.position.copy(b).applyMatrix4(this.M); this.turnBall(t); }
     // 擊球：球被壓扁（沿著棒面方向），離棒後來回彈幾下；球棒像琴弦一樣振動
     const c = m.props.contact; this.ball.scale.set(1, 1, 1);
     if (c && b) { const u = t - c.t; let k = 0; if (u > -0.0001 && u < c.dur) k = c.squash * Math.sin(Math.PI * Math.min(1, Math.max(0, u / c.dur))); else if (u >= c.dur && u < 0.012) k = -0.05 * Math.sin((u - c.dur) * 2 * Math.PI * 1400) * Math.exp(-(u - c.dur) * 380);
       if (k) { const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), V(...c.n).normalize().applyQuaternion(this.yawQ)); this.ball.quaternion.copy(q); this.ball.scale.set(1 - k, 1 + k * 0.45, 1 + k * 0.45); } }
     if (this.bat && c) { const u = t - c.t, A = u > 0 && u < 0.09 ? 0.0065 * Math.sin(u * 2 * Math.PI * 165) * Math.exp(-u * 42) : 0; this.bat.material.userData.vib.value.copy(V(...c.n).normalize().applyQuaternion(this.bat.quaternion.clone().invert()).multiplyScalar(-A)); }
     h.dress(m.key, t); this.setLocal(false); this.localS = S; this.S = moveS(S, this.M, this.yawQ); this.t = t; this.focus = this.S.P0.clone(); return this.S;
+  }
+  // 球的方向：飛來時一直轉；進手套後跟著手套；換到手裡跟著手；離手後接著往後轉
+  turnBall(t) {
+    const m = this.m, h = this.hero, q = this.ball.quaternion, sw = m.props.ball.swap, rel = m.props.rel, fly = u => q.setFromEuler(new THREE.Euler(u * 9, u * 31, u * 5));
+    if (m.props.swing || !h.gloveOn || t < 0) { fly(t); return; }
+    if (rel && t >= rel) { q.setFromAxisAngle(h._relA, Math.min(t - rel, 3) * 220).multiply(h._relQ).premultiply(this.yawQ); return; }
+    const g = fly(0).premultiply(h.glove.quaternion).clone(); if (sw === undefined || t < sw) return;
+    q.copy(h.ballQuat()); if (t < sw + 0.05) q.copy(g.slerp(q, (t - sw) / 0.05)); q.premultiply(this.yawQ);
   }
   occ() { return this.S; }
   // 揚塵事件（球場座標）；草地上只留一點點

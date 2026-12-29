@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { loadHero, Hero } from './js/hero.js';
 import * as P from './js/play.js';
+import { throwGrip } from './js/fingers.js';
 import { solveSkeleton } from './js/rig.js';
 import { setOccluders } from './js/shade.js';
 import { makeBat, makeBaseball, loadBall } from './js/props.js';
@@ -24,9 +25,9 @@ hero.grip.r = m.props.swing ? 'bat' : 'ball'; hero.grip.l = m.props.swing ? 'bat
 const bat = makeBat(); scene.add(bat); bat.visible = false; const ball = makeBaseball(); scene.add(ball);
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200), shots = (qs.get('shots') || '0,4,1.4,-3,0,0.9,0,30').split(';').map(s => s.split(',').map(Number));
 // 出手位置只算一次
-if (m.props.rel) { const S = solveSkeleton(P.playPose(m, m.props.rel)); hero.update(S); scene.updateMatrixWorld(true); hero._rel = hero.ballPos(new THREE.Vector3()); }
+if (m.props.rel) { const S = solveSkeleton(P.playPose(m, m.props.rel)); hero.grip.r = throwGrip(0); hero.update(S); scene.updateMatrixWorld(true); hero._rel = hero.ballPos(new THREE.Vector3()); }
 const pose = t => {
-  if (!m.props.swing) { const sw = m.props.rel ? (t < 0.2 ? 'open' : t < m.props.rel ? 'ball' : ['ball', 'open', Math.min(1, (t - m.props.rel) / 0.05)]) : 'open'; hero.grip.r = sw; } const S = solveSkeleton(P.playPose(m, t)); hero.update(S); S.glove = hero.glove.visible ? hero.glove.position.clone() : null; setOccluders([S]); scene.updateMatrixWorld(true);
+  if (!m.props.swing) { const sw = m.props.rel ? (t < 0.2 ? 'open' : throwGrip(t - m.props.rel)) : 'open'; hero.grip.r = sw; } const S = solveSkeleton(P.playPose(m, t)); hero.update(S); S.glove = hero.glove.visible ? hero.glove.position.clone() : null; setOccluders([S]); scene.updateMatrixWorld(true);
   if (S.bat) { bat.visible = true; bat.position.copy(S.bat.knob); bat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), S.bat.d); }
   const b = m.props.ball && m.props.ball(t, S, hero); ball.visible = !!b; if (b) ball.position.copy(b); return S; };
 window.shot = i => { const s = shots[i % shots.length], S = pose(s[0]); const o = S.P0; const rel = qs.get('rel') ? o : { x: 0, z: 0 };

@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { solveSkeleton, armAnglesFromTarget } from './rig.js';
 import { poseAt, ballFlight, pitchFold, pitchSqueeze } from './motions.js';
 import { Hero } from './hero.js';
+import { throwGrip } from './fingers.js';
 import { makeBaseball, makeMedball, makeWaterBag } from './props.js';
 import { setWater } from './gear.js';
 import { Gear } from './warmups.js';
 import { Tissue, effort, impact } from './tissue.js';
+const SPIN = 240;      // 直球每秒轉的弧度（約 2300 轉／分）
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -89,7 +91,7 @@ export class Actor {
     const S = this.solveAt(t, o);
     // 手套與握法
     h.gloveOn = o.glove !== undefined ? o.glove : (kind === 'pitch');
-    if (kind === 'pitch' || kind === 'toss') { const rel = m.props.release, k = Math.min(1, Math.max(0, (t - rel) / 0.05)); h.grip.r = k <= 0 ? 'ball' : ['ball', 'open', k]; }
+    if (kind === 'pitch' || kind === 'toss') h.grip.r = this.ballGrip(m, t);
     else if (kind === 'medball' || kind === 'chest') h.grip.r = 'hold';
     else if (kind === 'waterbag') h.grip.r = 'fist';
     else h.grip.r = o.gripR || 'open';
@@ -135,14 +137,21 @@ export class Actor {
     };
   }
 
-  // 球離手那一刻的位置（由手掌骨頭算；每個動作只算一次）
+  // 投球手的手指（握球、滾到指尖、扣下去、放鬆）；輕拋的動作比較慢
+  ballGrip(m, t) { return throwGrip(t - m.props.release, m.props.kind === 'toss' ? 2.4 : 1); }
+  // 離手之後球怎麼轉：接著離手那一刻的縫線方向，繞著垂直於飛行方向的軸往後轉（下旋）
+  spinBall(ball, rp, dt, dir) {
+    const v = dir.clone().normalize(), ax = rp.ax.clone(); ax.addScaledVector(v, -ax.dot(v)).normalize();
+    ball.quaternion.setFromAxisAngle(ax, dt * SPIN).multiply(rp.q);
+  }
+  // 球離手那一刻的位置、縫線方向與轉軸（由手掌骨頭算；每個動作只算一次）
   releasePos(m) {
     const key = m, cur = this.relPos.get(key);
     if (cur && cur.ox === this.offset.x && cur.oz === this.offset.z) return cur.p;
     const h = this.hero, grip = h.grip.r, S = this.solveAt(m.props.release);
-    h.grip.r = 'ball'; h.update(S); h.root.updateMatrixWorld(true);
-    const p = h.ballPos();
-    this.relPos.set(key, { p, ox: this.offset.x, oz: this.offset.z });
+    h.grip.r = this.ballGrip(m, m.props.release); h.update(S); h.root.updateMatrixWorld(true);
+    const p = h.ballPos(), q = h.ballQuat(), ax = h.ballAxis.clone();
+    this.relPos.set(key, { p, q, ax, ox: this.offset.x, oz: this.offset.z });
     // 量完就把這一格原本的姿勢擺回去；不然第一次呼叫的那一格，人會閃成離手的姿勢
     h.grip.r = grip;
     if (this.S) { h.update(this.S); h.root.updateMatrixWorld(true); }
@@ -155,23 +164,23 @@ export class Actor {
       const rel = m.props.release;
       this.ball.visible = o.showBall !== false;
       if (t < rel) {
-        const h = this.hero; h.root.updateMatrixWorld(true); h.ballPos(this.ball.position); this.ball.quaternion.copy(h.bones.RightHand.getWorldQuaternion(new THREE.Quaternion()));
+        const h = this.hero; h.root.updateMatrixWorld(true); h.ballPos(this.ball.position); h.ballQuat(this.ball.quaternion);
         // 球和握球的手指還在手套裡：皮革順著它們撐開、包住
         if (h.gloveOn && this.ball.position.distanceTo(h.glove.position) < 0.30) { const inv = h.glove.matrixWorld.clone().invert(); h.glove.userData.fold(pitchFold(m, t), 0, this.ball.position.clone().applyMatrix4(inv), h.fingerPads(inv)); }
       }
       else {
         // 先暫存目前姿勢，算出離手點後再還原
         let rp = this.relPos.get(m);
-        if (!rp || rp.ox !== this.offset.x || rp.oz !== this.offset.z) { this.releasePos(m); this.hero.grip.r = ['ball', 'open', Math.min(1, (t - rel) / 0.05)]; this.hero.update(S); rp = this.relPos.get(m); }
+        if (!rp || rp.ox !== this.offset.x || rp.oz !== this.offset.z) { this.releasePos(m); this.hero.grip.r = this.ballGrip(m, t); this.hero.update(S); rp = this.relPos.get(m); }
         const tgt = m.props.target ? V(...m.props.target) : V(18.3, 0.82, 0.05);
         tgt.x += this.offset.x; tgt.z += this.offset.z;
         const ft = m.props.flightTime || 0.46, dt = t - rel;
         if (dt <= ft) this.ball.position.copy(ballFlight(rp.p, dt, ft, tgt)); else this.ball.position.copy(tgt);
-        this.ball.rotation.set(0, 0, dt * 230);       // 四縫線直球：下旋（繞左右軸往後轉）
+        this.spinBall(this.ball, rp, Math.min(dt, ft), tgt.clone().sub(rp.p));
       }
     } else if (kind === 'toss') {
       this.ball.visible = o.showBall !== false && t < m.props.release;
-      this.hero.root.updateMatrixWorld(true); this.hero.ballPos(this.ball.position);
+      this.hero.root.updateMatrixWorld(true); this.hero.ballPos(this.ball.position); this.hero.ballQuat(this.ball.quaternion);
     } else {
       this.ball.visible = false;
     }

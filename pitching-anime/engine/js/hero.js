@@ -2,6 +2,7 @@
 // 解算好的骨架（rig.js）→ 每根骨頭的世界朝向 → 蒙皮網格
 import * as THREE from 'three';
 import { toonMat, PALETTES } from './toon.js';
+import { HOLD, HOLD_BALL, BALL_Q } from './fingers.js';
 import { loadGloves, makeGloveMesh, gloveFingers } from './glove.js';
 import { loadCloth, Cloth } from './cloth.js';
 import { clothFrag, clothUniforms, setWrinkles, occFrag, occUniforms, sunUniforms } from './shade.js';
@@ -23,6 +24,21 @@ function smoothThroat(g, bones) {
   const T = g.index; for (let t = 0; t < T.count; t += 3) { const v = [0, 1, 2].map(k => of[T.getX(t + k)]); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (a !== b && v[a] >= 0 && v[b] >= 0 && v[a] !== v[b]) nb[v[a]].add(v[b]); }
   let cur = w; for (let n = 0; n < 24; n++) cur = cur.map((a, i) => { if (!mov[i] || !nb[i].size) return a; const s = [0, 0, 0]; for (const j of nb[i]) for (let k = 0; k < 3; k++) s[k] += cur[j][k] / nb[i].size; return a.map((v, k) => v * 0.35 + s[k] * 0.65); });
   for (let i = 0; i < P.count; i++) if (of[i] >= 0 && mov[of[i]]) { const a = cur[of[i]], t = a[0] + a[1] + a[2]; for (let j = 0; j < 4; j++) { I.setComponent(i, j, j < 3 ? id[j] : 0); W.setComponent(i, j, j < 3 ? a[j] / t : 0); } }
+}
+// 拇指根部：原始權重在虎口與拇指根部跳得很急，拇指對掌（握球）時會擠出一個硬摺角；把手掌、拇指、食指根部之間的權重抹順
+function smoothThumb(g, bones) {
+  const P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, T = g.index;
+  for (const side of ['Right', 'Left']) {
+    const id = ['', 'Thumb1', 'Thumb2', 'Thumb3', 'Index1'].map(n => bones.findIndex(b => b.name === side + 'Hand' + n)), key = new Map(), of = new Int32Array(P.count).fill(-1), w = [], oth = [], nb = [];
+    for (let i = 0; i < P.count; i++) {
+      const a = [0, 0, 0, 0, 0]; let o = 0; for (let j = 0; j < 4; j++) { const b = id.indexOf(I.getComponent(i, j)), v = W.getComponent(i, j); if (b >= 0) a[b] += v; else o += v; } if (o > 0.5) continue;
+      const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 5e3)).join(); let q = key.get(k); if (q === undefined) { q = w.length; key.set(k, q); w.push(a); oth.push(o); nb.push(new Set()); } of[i] = q;
+    }
+    for (let t = 0; t < T.count; t += 3) { const v = [0, 1, 2].map(k => of[T.getX(t + k)]); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (v[a] >= 0 && v[b] >= 0 && v[a] !== v[b]) nb[v[a]].add(v[b]); }
+    const th = a => a[1] + a[2] > 0.02, mov = w.map((a, i) => oth[i] < 0.02 && a[3] < 0.6 && (th(a) || [...nb[i]].some(j => th(w[j]))));
+    let cur = w; for (let n = 0; n < 8; n++) cur = cur.map((a, i) => { if (!mov[i]) return a; const s = [0, 0, 0, 0, 0]; for (const j of nb[i]) for (let k = 0; k < 5; k++) s[k] += cur[j][k] / nb[i].size; return a.map((v, k) => v * 0.4 + s[k] * 0.6); });
+    for (let i = 0; i < P.count; i++) if (of[i] >= 0 && mov[of[i]]) { const a = cur[of[i]].map((v, k) => [v, id[k]]).sort((x, y) => y[0] - x[0]).slice(0, 4), t = a.reduce((x, y) => x + y[0], 0); a.forEach(([v, b], j) => { I.setComponent(i, j, b); W.setComponent(i, j, v / t); }); }
+  }
 }
 let SRC = null;
 export async function loadHero(base = '../assets/human/') {
@@ -52,7 +68,7 @@ export async function loadHero(base = '../assets/human/') {
       });
       g.morphTargetsRelative = true; g.userData.morphs = names;
     }
-    if (m.name === 'skin') smoothThroat(g, meta.bones);
+    if (m.name === 'skin') { smoothThroat(g, meta.bones); smoothThumb(g, meta.bones); }
     geos[m.name] = g;
   }
   const L = new THREE.TextureLoader(), tex = {};
@@ -67,10 +83,7 @@ export async function loadHero(base = '../assets/human/') {
   return SRC;
 }
 
-// 四縫線握球：球心在手掌骨頭的座標、每一節手指的角度，都是用實際的皮膚表面算出來的（食指、中指、拇指的指腹貼住球，
-// 拇指在兩指的正對面，球和手掌之間留一點空隙；誤差 1 公釐以內）
-const BALL_AT = [-0.00259, -0.09267, 0.11461];
-const BALL_GRIP = { index: [-0.042, 0.473, 0.635, 0.100], middle: [0.095, 0.630, 0.597, -0.050], ring: [0.885, 0.664, 0.741, -0.100], pinky: [0.750, 1.050, 0.600, -0.180], thumb: [-0.299, 0.514, 0.407, 0.273] };
+// 四縫線握球的角度、球心與縫線方向都在 fingers.js
 function fitBallGrip(src) {
   const { meta, pos } = src;
   // 給定各關節角度，算每一節到目標的距離與指尖位置
@@ -96,8 +109,7 @@ function fitBallGrip(src) {
     }
     return best;
   };
-  Object.assign(GRIPS.ball, BALL_GRIP);
-  src.ballLocal = VA(BALL_AT);
+  src.ballLocal = VA(HOLD_BALL);
   fitBatGrip(src, chain0, search);
 }
 // 握棒：手指一節一節繞著握把（圓柱）捲起來，拇指從另一邊扣住食指、中指。握把的位置跟 rig.js 的 solveBat 一致
@@ -115,7 +127,7 @@ function fitBatGrip({ meta, rest, pos }, chain0, search) {
 }
 
 // 把「靜止方向＋參考方向」對到「目標方向＋參考方向」的旋轉
-const _qi = new THREE.Quaternion(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3();
+const _qi = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3();
 function basis(d, r, out) {
   const x = d.clone().normalize();
   const y = r.clone().sub(x.clone().multiplyScalar(r.dot(x)));
@@ -480,7 +492,9 @@ export class Hero {
     const b = this.bones, R = this.rest;
     for (const [side, sgn, mode] of [['Right', 1, this.grip.r], ['Left', -1, this.grip.l]]) {
       // mode 可以是名稱，或 [起, 訖, 比例]（例如球離手時手指張開）
-      const G = Array.isArray(mode) ? mixGrip(GRIPS[mode[0]], GRIPS[mode[1]], mode[2]) : (GRIPS[mode] || GRIPS.open);
+      // 或整組角度的物件（投球時由 fingers.js 逐刻算出來，另外帶著球在手裡的位置 ball 與滾動角度 roll）
+      const G = Array.isArray(mode) ? mixGrip(GRIPS[mode[0]], GRIPS[mode[1]], mode[2]) : typeof mode === 'object' ? mode : (GRIPS[mode] || GRIPS.open);
+      if (side === 'Right') { this.ballLocal.fromArray(G.ball || HOLD_BALL); this.ballRoll = G.roll || 0; }
       const palm = R[side + 'Hand'].r;
       if (mode === 'glove') {                                     // 手真的伸在手套裡：每一節手指跟著指套彎
         const u = this.glove.userData, sq = u.q || 0, k = (u.f || 0).toFixed(3) + ',' + sq.toFixed(3); if (!this._gf || this._gf.k !== k) this._gf = { k, q: gloveFingers(this.gloveKind, +(u.f || 0).toFixed(3), R, this.restPos, n => VA(SRC.meta.tails[n]), +sq.toFixed(3)) };
@@ -501,8 +515,9 @@ export class Hero {
       const bend = across.multiplyScalar(0.8).addScaledVector(palm, 0.45).normalize();
       for (let k = 1; k <= 3; k++) {
         const n = side + 'HandThumb' + k, bone = b[n], r = R[n]; if (!bone) continue;
-        bone.quaternion.setFromAxisAngle(new THREE.Vector3().crossVectors(r.d, bend).normalize(), t[k]);
-        if (k === 1) bone.quaternion.premultiply(Q().setFromAxisAngle(new THREE.Vector3().crossVectors(r.d, palm).normalize(), t[0]));
+        bone.quaternion.setFromAxisAngle(new THREE.Vector3().crossVectors(r.d, bend).normalize(), k === 1 && G.thumbRoot ? 0 : t[k]);
+        if (k === 1 && G.thumbRoot) { const v = VA(G.thumbRoot), a = v.length(); if (a > 1e-6) bone.quaternion.setFromAxisAngle(v.divideScalar(a), a); }      // 拇指根部：三個方向都能轉（對掌）
+        else if (k === 1) bone.quaternion.premultiply(Q().setFromAxisAngle(new THREE.Vector3().crossVectors(r.d, palm).normalize(), t[0]));
       }
     }
   }
@@ -518,6 +533,12 @@ export class Hero {
   ballPos(out = V()) {
     const h = this.bones.RightHand; h.updateWorldMatrix(true, false);
     return out.copy(this.ballLocal).applyMatrix4(h.matrixWorld);
+  }
+  // 球在手裡的方向（縫線）：跟著手掌轉，出手前再加上往指尖滾的角度；axis＝下旋的轉軸（世界座標）
+  ballQuat(out = Q()) {
+    const h = this.bones.RightHand, R = this.rest.RightHand, ac = _v.crossVectors(R.d, R.r).normalize(); h.getWorldQuaternion(out);
+    this.ballAxis = (this.ballAxis || V()).copy(ac).applyQuaternion(out).negate();
+    return out.multiply(_qi.setFromAxisAngle(ac, this.ballRoll || 0)).multiply(_q1.fromArray(BALL_Q));
   }
   // 身體分區發光：{ legR, legL, pelvis, trunk, armR, armL }（0~1）；color 可換
   highlight(map = {}, color) {
@@ -571,12 +592,12 @@ const REST_CURL = [0.10, 0.18, 0.12];
 function mixGrip(a, b, k) {
   const mx = (x, y) => x.map((v, i) => Array.isArray(v) ? mx(v, y[i]) : v + ((y[i] ?? 0) - v) * k);
   const pad = x => [x[0], x[1], x[2], x[3] || 0];
-  return { index: mx(pad(a.index), pad(b.index)), middle: mx(pad(a.middle), pad(b.middle)), ring: mx(pad(a.ring), pad(b.ring)), pinky: mx(pad(a.pinky), pad(b.pinky)), thumb: mx(a.thumb, b.thumb) };
+  return { index: mx(pad(a.index), pad(b.index)), middle: mx(pad(a.middle), pad(b.middle)), ring: mx(pad(a.ring), pad(b.ring)), pinky: mx(pad(a.pinky), pad(b.pinky)), thumb: mx(a.thumb, b.thumb), ...(a.thumbRoot || b.thumbRoot ? { thumbRoot: mx(a.thumbRoot || [0, 0, 0], b.thumbRoot || [0, 0, 0]) } : {}) };
 }
 // 手指彎曲角度（弧度）：[掌指關節, 近端指間, 遠端指間, 張開]；拇指 [對掌, 第一節, 第二節, 第三節]
 export const GRIPS = {
   open: { index: [0.12, 0.18, 0.1], middle: [0.15, 0.2, 0.12], ring: [0.2, 0.25, 0.15], pinky: [0.25, 0.28, 0.18], thumb: [0.0, 0.05, 0.1, 0.1] },
-  ball: { index: [0.42, 0.70, 0.50, 0.10], middle: [0.44, 0.72, 0.50, -0.06], ring: [1.10, 1.45, 0.9, -0.10], pinky: [1.2, 1.5, 0.95, -0.16], thumb: [1.05, 0.30, 0.25, 0.35] },
+  ball: { ...HOLD, ball: HOLD_BALL },
   fist: { index: [1.3, 1.6, 1.0], middle: [1.35, 1.6, 1.0], ring: [1.4, 1.6, 1.0], pinky: [1.4, 1.6, 1.0], thumb: [0.7, 0.5, 0.6, 0.5] },
   bat: { index: [1.1, 1.5, 0.9], middle: [1.1, 1.5, 0.9], ring: [1.1, 1.5, 0.9], pinky: [1.1, 1.5, 0.9], thumb: [0.95, 0.45, 0.55, 0.55] },
   hold: { index: [0.35, 0.35, 0.2, 0.12], middle: [0.35, 0.38, 0.2], ring: [0.38, 0.4, 0.2, -0.1], pinky: [0.4, 0.42, 0.22, -0.2], thumb: [0.2, 0.1, 0.15, 0.1] },
