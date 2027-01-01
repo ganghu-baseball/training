@@ -55,18 +55,23 @@ if Q.get('dust') and MODE in ('frames','bench'):
 S.use_nodes=True; nt=S.node_tree; nt.nodes.clear(); rl=nt.nodes.new('CompositorNodeRLayers'); im=nt.nodes.new('CompositorNodeImage'); im.image=bpy.data.images.load(plate) if os.path.exists(plate) else None; ov=nt.nodes.new('CompositorNodeAlphaOver'); co=nt.nodes.new('CompositorNodeComposite'); nt.links.new(im.outputs[0],ov.inputs[1]); nt.links.new(rl.outputs[0],ov.inputs[2]); nt.links.new(ov.outputs[0],co.inputs[0])
 L=bpy.data.objects['Sun']; sd=L.matrix_world.to_quaternion()@V((0,0,-1)); sd.normalize()
 from bpy_extras.object_utils import world_to_camera_view as w2c
-bones=['head','neck01','upperarm01.L','upperarm01.R','lowerarm01.L','lowerarm01.R','wrist.L','wrist.R','finger3-1.L','finger3-1.R','upperleg01.L','upperleg01.R','lowerleg01.L','lowerleg01.R','foot.L','foot.R','toe2-1.L','toe2-1.R','spine02','spine05']
+# 只框看得到的部分：沿著骨頭取樣，畫面外的樣本不算；影子在畫面外時地面不進鏡頭
+SEG=[('head','neck01',.24),('neck01','spine02',.27),('spine02','spine05',.27),('neck01','upperarm01.L',.22),('neck01','upperarm01.R',.22),('upperarm01.L','lowerarm01.L',.19),('upperarm01.R','lowerarm01.R',.19),('lowerarm01.L','wrist.L',.17),('lowerarm01.R','wrist.R',.17),('wrist.L','finger3-1.L',.28),('wrist.R','finger3-1.R',.20),('spine05','upperleg01.L',.25),('spine05','upperleg01.R',.25),('upperleg01.L','lowerleg01.L',.21),('upperleg01.R','lowerleg01.R',.21),('lowerleg01.L','foot.L',.18),('lowerleg01.R','foot.R',.18),('foot.L','toe2-1.L',.22),('foot.R','toe2-1.R',.22)]
+def ubox(pts):
+    U=[w2c(S,c,a) for a in pts]; U=[u for u in U if u.z>0]
+    if not U: return None
+    x0,x1,y0,y1=min(u.x for u in U),max(u.x for u in U),min(u.y for u in U),max(u.y for u in U)
+    return None if x1<0 or x0>1 or y1<0 or y0>1 else (max(0,x0),min(1,x1),max(0,y0),min(1,y1))
 def border(t):
-    pts=[]; P.go(t); J=[P.bone(b) for b in bones]; J.append(P.bone('head',True)+V((0,0,.12)))
-    bt=V(M.path(t)[0]); P.go(t); J.append(bt)
-    for a in J:
-        rr=.30 if a is not bt else .12
-        for dx in (-rr,rr):
-            for dy in (-rr,rr):
-                for dz in (-rr,rr): pts.append(a+V((dx,dy,dz)))
-        k=(a.z-.10)/-sd.z; h=a+sd*k
-        if a is not bt or t<M.ev['release']+.05: pts+=[h+V((dx,dy,0)) for dx in (-.22,.22) for dy in (-.22,.22)]
-    U=[w2c(S,c,a) for a in pts]; U=[u for u in U if u.z>0]; x0,x1=min(u.x for u in U),max(u.x for u in U); y0,y1=min(u.y for u in U),max(u.y for u in U); return max(0,x0),min(1,x1),max(0,y0),min(1,y1)
+    P.go(t); B={n:P.bone(n).copy() for s in SEG for n in s[:2]}; top=P.bone('head',True).copy(); bt=V(M.path(t)[0]); P.go(t); body=[]; shad=[]
+    sm=[(top+V((0,0,.06)),.20),(bt,.12)]
+    for p,q,r in SEG: sm+=[(B[p].lerp(B[q],u/4),r) for u in range(5)]
+    for a,r in sm:
+        body.append(ubox([a+V((x,y,z)) for x in (-r,r) for y in (-r,r) for z in (-r,r)]))
+        if a is bt and t>=M.ev['release']+.05: continue
+        h=a+sd*((a.z-.10)/-sd.z); shad.append(ubox([h+V((x,y,0)) for x in (-.24,.24) for y in (-.24,.24)]))
+    body=[b for b in body if b]; shad=[b for b in shad if b]; G.visible_camera=R_.visible_camera=bool(shad); A=body+shad
+    return (min(b[0] for b in A),max(b[1] for b in A),min(b[2] for b in A),max(b[3] for b in A)) if A else (0,.02,0,.02)
 def frame(i,fn):
     x=i/FPSO; tt=tmf(x); sp=abs(tmf(x+1/60)-tmf(x-1/60))*30; mb=sp>.20; S.render.use_motion_blur=mb; S.render.motion_blur_shutter=max(.001,min(1.0,.8*sp*scene.FPS/(4*FPSO)))
     b=border(tt); S.render.border_min_x,S.render.border_max_x,S.render.border_min_y,S.render.border_max_y=b; P.go(tt); S.render.filepath=fn+'.tmp.jpg'; bpy.ops.render.render(write_still=True); os.replace(fn+'.tmp.jpg',fn); return tt,(b[1]-b[0])*(b[3]-b[2])
