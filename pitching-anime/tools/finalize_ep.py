@@ -73,8 +73,8 @@ desc += ['', cfg.get('series', '')]
 # 配樂是 CC BY 授權，公開影片時說明欄一定要留著這幾行
 if os.path.exists('assets/bgm/tracks.json') and all(os.path.exists('assets/bgm/' + t['file']) for t in json.load(open('assets/bgm/tracks.json', encoding='utf-8'))):
     desc += ['', '【背景音樂】'] + [t['attribution'] for t in json.load(open('assets/bgm/tracks.json', encoding='utf-8'))]
-# 球鞋模型也是 CC BY 授權，同樣要標示
-desc += ['', '【3D 素材】', '球鞋模型改自 "MaterialsVariantsShoe" © 2021 Shopify (Khronos glTF Sample Assets) — Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/']
+# 3D 素材：finalize.json 有寫 "materials" 就用它（新的 Blender 版全是 CC0 或自製）；沒寫就是舊網頁引擎，球鞋模型是 CC BY，一定要標示
+desc += ['', '【3D 素材】'] + cfg.get('materials', ['球鞋模型改自 "MaterialsVariantsShoe" © 2021 Shopify (Khronos glTF Sample Assets) — Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/'])
 open(f'{out_dir}/{NAME}_影片說明.txt', 'w', encoding='utf-8').write('\n'.join(desc).strip() + '\n')
 for f in sorted(os.listdir(out_dir)):
     if f.startswith(NAME): print(f, round(os.path.getsize(f'{out_dir}/{f}') / 1e6, 2), 'MB')
