@@ -53,7 +53,7 @@ if Q.get('dust') and MODE in ('frames','bench'):
                 for k in fc.keyframe_points: k.co.y+=h; k.handle_left.y+=h; k.handle_right.y+=h
 # 合成
 S.use_nodes=True; nt=S.node_tree; nt.nodes.clear(); rl=nt.nodes.new('CompositorNodeRLayers'); im=nt.nodes.new('CompositorNodeImage'); im.image=bpy.data.images.load(plate) if os.path.exists(plate) else None; ov=nt.nodes.new('CompositorNodeAlphaOver'); co=nt.nodes.new('CompositorNodeComposite'); nt.links.new(im.outputs[0],ov.inputs[1]); nt.links.new(rl.outputs[0],ov.inputs[2]); nt.links.new(ov.outputs[0],co.inputs[0])
-L=bpy.data.objects['Sun']; sd=L.matrix_world.to_quaternion()@V((0,0,-1)); sd.normalize()
+L=bpy.data.objects['Sun']; bpy.context.view_layer.update(); sd=L.matrix_world.to_quaternion()@V((0,0,-1)); sd.normalize()
 from bpy_extras.object_utils import world_to_camera_view as w2c
 # 只框看得到的部分：沿著骨頭取樣，畫面外的樣本不算；影子在畫面外時地面不進鏡頭
 SEG=[('head','neck01',.24),('neck01','spine02',.27),('spine02','spine05',.27),('neck01','upperarm01.L',.22),('neck01','upperarm01.R',.22),('upperarm01.L','lowerarm01.L',.19),('upperarm01.R','lowerarm01.R',.19),('lowerarm01.L','wrist.L',.17),('lowerarm01.R','wrist.R',.17),('wrist.L','finger3-1.L',.28),('wrist.R','finger3-1.R',.20),('spine05','upperleg01.L',.25),('spine05','upperleg01.R',.25),('upperleg01.L','lowerleg01.L',.21),('upperleg01.R','lowerleg01.R',.21),('lowerleg01.L','foot.L',.18),('lowerleg01.R','foot.R',.18),('foot.L','toe2-1.L',.22),('foot.R','toe2-1.R',.22)]
