@@ -36,13 +36,14 @@ def tmf(x):
     X=[k[0] for k in TM]; Y=[k[1] for k in TM]; n=len(X); x=min(max(x,X[0]),X[-1])
     h=[X[i+1]-X[i] for i in range(n-1)]; d=[(Y[i+1]-Y[i])/h[i] for i in range(n-1)]; m=[d[0]]+[0 if d[i-1]*d[i]<=0 else (3*(h[i-1]+h[i]))/((2*h[i]+h[i-1])/d[i-1]+(h[i]+2*h[i-1])/d[i]) for i in range(1,n-1)]+[d[-1]]
     i=max(0,min(n-2,sum(1 for a in X if a<=x)-1)); u=(x-X[i])/h[i]; return (1+2*u)*(1-u)**2*Y[i]+u*(1-u)**2*h[i]*m[i]+u*u*(3-2*u)*Y[i+1]+u*u*(u-1)*h[i]*m[i+1]
-N=int(round(TM[-1][0]*FPSO)); SC=Q.get('scale',1.1); W,H=int(1920*SC)//2*2,int(1080*SC)//2*2
+N=int(round(TM[-1][0]*FPSO)); SC=Q.get('scale',1.1); EXT=int(opt.get('ext',0)); W,H=int(1920*SC)//2*2+EXT,int(1080*SC)//2*2; W0=W-EXT
 S=bpy.context.scene
 people=[o for o in bpy.data.objects if o.type=='MESH']
 # 鏡頭（固定不動）
 c=bpy.data.objects.new('cam',bpy.data.cameras.new('cam')); link(c); S.camera=c; p,l=V(Q['pos']),V(Q['look']); c.location=p; c.rotation_mode='QUATERNION'; d=(l-p); q=d.to_track_quat('-Z','Y')
 if Q.get('up'): q=ns['upq'](d,Q['up'])
 c.rotation_quaternion=q; c.data.lens=Q['lens']; c.data.dof.use_dof=True; c.data.dof.aperture_blades=9; c.data.dof.aperture_fstop=Q.get('f',2.8); c.data.dof.focus_distance=(V(Q['focus'])-p).dot(d.normalized()); c.data.clip_start=.05
+if EXT: k=W0/W; c.data.lens*=k; c.data.dof.aperture_fstop*=k; c.data.shift_x=EXT/2/W; CN+='_x'   # 多看右邊 EXT 個像素，比例和景深不變
 fov=math.degrees(math.atan(18/Q['lens'])); full=MODE=='plate'
 park(Q.get('home',M.home),Q.get('face',M.face),p,look=(l.x,l.y),fov=fov*1.25+5,sun=Q.get('sun',M.sun),stands=(full or opt.get('stands')=='1') and Q.get('stands',True),**{**M.field,**Q.get('field',{})}); M.extra('park')
 if Q.get('fixed') and (full or MODE=='look'): Q['fixed'](ns)
@@ -50,11 +51,11 @@ if Q.get('live'): Q['live'](ns)
 stage.engine('cycles',int(opt.get('spp',Q.get('spp',16))),100,(W,H),Q.get('exp',-.45),7100,quality=95); S.cycles.adaptive_threshold=.04; S.cycles.max_bounces=4; S.cycles.diffuse_bounces=2
 if 'threads' in opt: S.render.threads_mode='FIXED'; S.render.threads=int(opt['threads'])
 if 'golden' in Q: stage.golden(**Q['golden'])
-plate=OUT_+'/plate_%s.exr'%Q.get('plate',CN); os.makedirs(OUT_,exist_ok=True)
+plate=OUT_+'/plate_%s.exr'%(CN if EXT else Q.get('plate',CN)); os.makedirs(OUT_,exist_ok=True)
 print('BENCH setup',round(time.time()-T0,1),'frames',N,flush=True)
 if full:
     for o in people+ns.get('LIVE',[]): o.hide_render=True
-    B.hide_render=True; S.cycles.samples=int(opt.get('spp',160)); S.cycles.adaptive_threshold=.02; S.render.image_settings.file_format='OPEN_EXR'; S.render.image_settings.color_depth='16'; S.render.filepath=plate; t0=time.time(); bpy.ops.render.render(write_still=True); print('BENCH plate',round(time.time()-t0,1),flush=True); sys.exit()
+    B.hide_render=True; S.cycles.samples=int(opt.get('spp',160)); S.cycles.adaptive_threshold=.02; S.render.image_settings.file_format='OPEN_EXR'; S.render.image_settings.color_depth='16'; S.render.filepath=plate; t0=time.time(); S.render.use_border=bool(EXT); S.render.border_min_x=(W0-8)/W; bpy.ops.render.render(write_still=True); print('BENCH plate',round(time.time()-t0,1),flush=True); sys.exit()
 # ── 人物層：地面換成簡單的顏色（只負責反光和接影子）──
 G=bpy.data.objects['Ground']; XR=-.645; ctr=V((XR+.457,.10,0))
 for n in ('Blades','Grit'):
@@ -95,7 +96,7 @@ def border(t):
     return (min(b[0] for b in A),max(b[1] for b in A),min(b[2] for b in A),max(b[3] for b in A)) if A else (0,.02,0,.02)
 def frame(i,fn):
     x=i/FPSO; tt=tmf(x); sp=abs(tmf(x+1/60)-tmf(x-1/60))*30; mb=sp>.20; S.render.use_motion_blur=mb; S.render.motion_blur_shutter=max(.001,min(1.0,.8*sp*scene.FPS/(4*FPSO)))
-    b=border(tt); S.render.border_min_x,S.render.border_max_x,S.render.border_min_y,S.render.border_max_y=b; P.go(tt); S.render.filepath=fn+'.tmp.jpg'; bpy.ops.render.render(write_still=True); os.replace(fn+'.tmp.jpg',fn); return tt,(b[1]-b[0])*(b[3]-b[2])
+    b=border(tt); S.render.border_min_x,S.render.border_max_x,S.render.border_min_y,S.render.border_max_y=(max(b[0],(W0-8)/W),max(b[1],(W0-4)/W),b[2],b[3]) if EXT else b; P.go(tt); S.render.filepath=fn+'.tmp.jpg'; bpy.ops.render.render(write_still=True); os.replace(fn+'.tmp.jpg',fn); return tt,(b[1]-b[0])*(b[3]-b[2])
 if MODE=='points':
     BN=dict(stage.BONES); out=dict(t=[],p={k:[] for k in list(BN)+['ball','fing2','fing3']},w={k:[] for k in list(BN)+['ball']}); lean()
     for i in range(N):
