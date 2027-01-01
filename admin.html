@@ -604,6 +604,9 @@ a.btn{text-decoration:none}
 .cmv b{font-size:16px;color:var(--ink)}.cmv em{font-style:normal;font-size:12.5px;color:var(--muted);font-weight:700;white-space:nowrap}
 .pgap{margin-top:10px;padding:10px 12px;background:var(--card);border-radius:10px;color:var(--ink)}
 .pgap .row{gap:8px;flex-wrap:wrap}
+.gmh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.gmh b{font-size:15.5px;font-weight:800}
+.gmh .num{font-size:24px;white-space:nowrap}.gmh .num.owe{color:var(--red)}
+.gmw{white-space:nowrap}.gmd .seq .n{flex:0 0 auto;min-width:46px}.gmd .seq .btn{flex:0 0 auto}
 .tag.n{background:#EEF1F3;color:#56666F}
 .trd{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.trd>summary{cursor:pointer;font-size:14px;font-weight:800;color:var(--or-d);list-style:none}
 .trd>summary::-webkit-details-marker{display:none}.trd>summary::before{content:'▸ '}.trd[open]>summary::before{content:'▾ '}
@@ -763,7 +766,7 @@ try{localStorage.setItem('__t','1');localStorage.removeItem('__t');}catch(e){HAS
 function lsKey(k){return (MODE==='coach'&&k!=='sess'&&k!=='sb'?'ghc_':'gh_')+k;}
 function save(k,v){var s=JSON.stringify(v);if(HASLS){try{localStorage.setItem(lsKey(k),s);}catch(e){MEM[k]=s;}}else{MEM[k]=s;}}
 function load(k,d){var s=HASLS?localStorage.getItem(lsKey(k)):MEM[k];if(!s)return d;try{return JSON.parse(s);}catch(e){return d;}}
-var APPVER='2026.12.29a';
+var APPVER='2027.01.01a';
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
 /* 本地日期工具（不用 toISOString，避免 UTC+8 早上 8 點前日期少一天） */
@@ -2154,9 +2157,10 @@ function vSet(){
  var pnum=setP,exl=expOfPer(pnum);
  var exOut=expSum(exl,'支出'),exIn=expSum(exl,'收入');
  var fundLeft=tot('fund')-tot('admin')-exOut+exIn;
- var pers=periodOptions();
+ var pers=periodOptions(),pgs=paidGaps();
  return '<h2>半月結算</h2><div class="hint">每月 1～14 日為上半期、15 日至月底為下半期</div>'
- +paidGapHTML(paidGaps())
+ +paidGapHTML(pgs)
+ +gearMonthHTML(pgs)
  +'<div class="card"><label>結算期別</label><select id="per">'
  +pers.map(function(x){return '<option value="'+x+'"'+(x===setP?' selected':'')+'>'
    +pidLabel(x)+'</option>';}).join('')+'</select>'
@@ -2221,6 +2225,7 @@ function vSet(){
    var grow='<div class="buy"'+(gp?'':' data-act="payok" data-k="gear" data-t="'+GEAR_TO+'" data-p="'+pn+'" data-a="'+st.gearDue+'"')+'>'
     +'<div><div class="l">'+GEAR_TO+'　場地器材使用費</div>'
     +'<div class="m">本期 '+st.cnt+' 堂'+(st.gearCin?(st.gearCin<0?'　－上期多給扣回 '+money(-st.gearCin):'　＋上期補發 '+money(st.gearCin)):'')+(gp?'　'+(gp.date||'')+' 已給':'')+'</div>'
+    +(gp?'':'<div class="m">整個月一起匯的話，用最上面的「'+GEAR_TO+'每月匯款」登記</div>')
     +(st.gearCinList.length?'<div class="m">'+st.gearCinList.map(function(x){return esc(cinText(x))+(x.note?'（'+esc(x.note)+'）':'');}).join('<br>')+'</div>':'')
     +st.gearCoutList.map(function(x){return '<div class="m" style="color:var(--green)">'+esc(coutText(x))
       +' <button class="btn sec sm" data-act="carryundo" data-id="'+x.id+'">取消</button></div>';}).join('')
@@ -5591,6 +5596,103 @@ function periodOptions(){
  return Object.keys(s).sort();
 }
 
+/* ---- 風哥每月匯款（2027-01-01）----
+   場地器材使用費是一個月匯一次，所以把上、下半期加在一起看。金額一樣用 perStat 算，
+   登記時還是每個半期各記一筆，跟「本期匯款確認」看的是同一份紀錄，兩邊不會對不起來 */
+var GMD='';   // 選好的匯款日期，空的就是今天
+function gmName(m){
+ var t=today(),far=(+t.slice(0,4)-+m.slice(0,4))*12+(+t.slice(5,7)-+m.slice(5,7));
+ return (far>11?(+m.slice(0,4))+' 年 ':'')+(+m.slice(5,7))+' 月';}
+function gmHalf(p){return p.slice(8)==='A'?'上半期':'下半期';}
+/* 這期給過了沒有。不比對名字，之後在設定換人收，以前給過的才不會又變成沒給 */
+function gearPos(p){return payouts().filter(function(x){return x.pkind==='gear'&&x.pid===p;});}
+/* 到這個月為止，每個月還沒匯的（open）和匯過的（done） */
+function gearMonths(){
+ var set={},cur=today().slice(0,7);
+ set[cur]=1;activePeriods().forEach(function(p){set[p.slice(0,7)]=1;});
+ return Object.keys(set).sort().filter(function(m){return m<=cur;}).map(function(m){
+  var o={m:m,now:m===cur,due:0,paid:0,open:[],done:[]};
+  ['A','B'].forEach(function(h){
+   var p=m+'-'+h,ps=gearPos(p),st;
+   if(ps.length){ps.forEach(function(x){o.done.push({p:p,a:+x.amount||0,d:x.date||'',id:x.id});o.paid+=+x.amount||0;});return;}
+   st=perStat(p);if(!st.gearDue)return;
+   o.open.push({p:p,a:st.gearDue,cin:st.gearCin,ls:st.ls});o.due+=st.gearDue;});
+  return o;}).filter(function(o){return o.open.length||o.done.length;});
+}
+/* 已經上完、還沒匯的月份。這個月還沒結束，不算進來 */
+function gearOwe(ms){return (ms||gearMonths()).filter(function(o){return !o.now&&o.open.length;});}
+function gmSum(a){return a.reduce(function(x,o){return x+o.due;},0);}
+function gmUnits(o){return o.open.reduce(function(a,x){return a+nUnits(x.ls);},0);}
+function gmDetail(o){
+ var K=[['一對一',0,0],['一對二',0,0],['團班',0,0]],cin=0;
+ o.open.forEach(function(x){cin+=x.cin;x.ls.forEach(function(l){
+  var k=K[isGrpPlan(l.plan)?2:(planHead(l.plan)===2?1:0)];k[1]+=unitsOf(l);k[2]+=amt(l,'gear');});});
+ var t=K.filter(function(k){return k[1];}).map(function(k){return k[0]+' '+nfmt(k[1])+' 堂 '+k[2].toLocaleString()+' 元';});
+ if(cin)t.push(cin>0?'補上之前少給的 '+cin.toLocaleString()+' 元':'扣掉之前多給的 '+(-cin).toLocaleString()+' 元');
+ var w=function(x){return '<span class="gmw">'+x+'</span>';};   // 一組字不要拆成兩行
+ return o.open.map(function(x){return w(gmHalf(x.p)+' '+money(x.a));})
+   .concat(o.done.map(function(x){return w(gmHalf(x.p)+' '+money(x.a)+(x.d?' '+md(x.d):'')+' 已匯');})).join('　')
+  +'<br>'+t.map(function(x,i){return w(x+(i<t.length-1?'、':''));}).join('<wbr>');
+}
+function gearMonthHTML(pg){
+ var ms=gearMonths();if(!ms.length)return '';
+ var who=esc(GEAR_TO),owe=gearOwe(ms),sum=gmSum(owe),names=owe.map(function(o){return gmName(o.m);}).join('、');
+ var cur=ms.filter(function(o){return o.now;})[0],done=ms.filter(function(o){return o.done.length;}).reverse();
+ var gap=(pg||[]).some(function(g){return g.k==='gear';}),h='';
+ if(!owe.length){
+  var last=ms.filter(function(o){return !o.now;}).pop();
+  h+='<div class="gmh"><b>'+(last?'到 '+gmName(last.m)+'為止都匯完了':'還沒有要匯的月份')+'</b></div>';
+ }else{
+  h+='<div class="gmh"><b>'+(owe.length>1?'要匯給'+who+'（'+names+'）':names+'要匯給'+who)+'</b>'
+   +'<span class="num'+(sum>0?' owe':'')+'">'+money(sum)+'</span></div>';
+  if(owe.length===1)h+='<div class="mini" style="margin-top:3px">'+gmDetail(owe[0])+'</div>';
+  else h+=owe.map(function(o){
+   return '<div class="buy"><div><div class="l">'+gmName(o.m)+'</div><div class="m">'+gmDetail(o)+'</div></div>'
+    +'<div class="rr"><div class="num" style="font-size:15px">'+money(o.due)+'</div><span class="tag r">未匯</span></div></div>';}).join('');
+  if(gap)h+='<div class="mini warnline">上面還有'+who+'的差額沒處理，先按好再匯，金額才會對。</div>';
+  if(sum>0)h+='<label for="gm_d">哪一天匯的</label><input type="date" id="gm_d" max="'+today()+'" value="'+(GMD||today())+'">'
+   +'<button class="btn full" data-act="gmpay" style="margin-top:10px">匯好了，登記 '+names+'</button>';
+  else h+='<div class="mini">扣掉之前多給的，這次不用匯，會留到下個月一起算。</div>';
+ }
+ if(cur)h+='<div class="mini"'+(owe.length?' style="margin-top:12px"':'')+'>'
+  +(cur.open.length
+   ?gmName(cur.m)+(cur.done.length?gmHalf(cur.open[0].p):'')+'還沒結束，照現在排的課是 <b style="color:var(--ink)">'+money(cur.due)+'</b>（'+nfmt(gmUnits(cur))+' 堂），'
+    +'<span class="gmw">下個月初再匯。</span>'
+   :gmName(cur.m)+'已經先匯了 '+money(cur.paid)+'。')+'</div>';
+ if(done.length)h+='<details class="recst gmd"><summary class="mini">匯過的月份（'+done.length+'）</summary>'
+  +done.map(function(o){
+   var ds=[];o.done.forEach(function(x){if(x.d&&ds.indexOf(md(x.d))<0)ds.push(md(x.d));});
+   return '<div class="seq"><span class="n">'+gmName(o.m)+'</span><span class="d">'+money(o.paid)
+    +'<span class="c">'+(o.open.length?'只有'+gmHalf(o.done[0].p)+'，':'')+ds.join('、')+' 已匯</span></span>'
+    +'<button class="btn sec sm" data-act="gmundo" data-m="'+o.m+'">取消</button></div>';}).join('')+'</details>';
+ return '<div class="sec-t">'+who+'每月匯款</div><div class="card" id="gmcard">'+h+'</div>';
+}
+/* 記一筆匯款。kind：coach＝教練薪資，gear＝器材使用費 */
+function addPayout(pid,kind,to,a,d){
+ var o={id:uid(),del:0,sys:'payout',pkind:kind,target:to,pid:pid,
+   amount:a,date:d,method:'轉帳',note:'',
+   kind:'支出',cat:kind==='gear'?'器材使用費':'教練鐘點費',
+   item:pidShort(pid)+' '+to+(kind==='gear'?' 器材使用費':' 薪資')};
+ DB.expenses.push(o);touch('expenses',o);return o;
+}
+function gmPay(){
+ var d=val('gm_d'),owe=gearOwe(),sum=gmSum(owe);
+ if(sum<=0){render();return;}
+ if(!d||d>today())return alert('請選匯款那一天，還沒到的日期不能選。');
+ if(!confirm(owe.map(function(o){return gmName(o.m)+'　'+money(o.due);}).join('\n')
+   +(owe.length>1?'\n一共 '+money(sum):'')
+   +'\n\n'+d.replace(/-/g,'/')+' 已經匯給'+GEAR_TO+'了嗎？\n確認後會記入現金支出。'))return;
+ owe.forEach(function(o){o.open.forEach(function(x){addPayout(x.p,'gear',GEAR_TO,x.a,d);});});
+ GMD='';persist();render();
+}
+function gmUndo(m){
+ var o=gearMonths().filter(function(x){return x.m===m;})[0];
+ if(!o||!o.done.length)return;
+ if(!confirm('取消 '+gmName(m)+' '+money(o.paid)+' 的匯款登記？\n會變回還沒匯，金額也會從現金支出扣回來。'))return;
+ o.done.forEach(function(x){var r=byId(DB.expenses,x.id);if(r){r.del=1;touch('expenses',r);}});
+ persist();render();
+}
+
 /* ---- Excel 樣式工具 ---- */
 var NAVY='FF1B3240',ORANGE='FFFE7F2D',WARM='FFF5F3EC',LINE='FFE4E1D6';
 var MFMT='"NT$"#,##0;[Red]-"NT$"#,##0';
@@ -7848,11 +7950,9 @@ function bind(){
     var pn2=b.dataset.p,kd=b.dataset.k,tg=b.dataset.t,am=+b.dataset.a||0;
     if(payoutOf(pn2,kd,tg))return;
     if(!confirm('確認 '+pidLabel(pn2)+' 的 '+money(am)+' 已經匯給 '+tg+' 了嗎？\n確認後會記入現金支出。'))return;
-    var o={id:uid(),del:0,sys:'payout',pkind:kd,target:tg,pid:pn2,
-      amount:am,date:today(),method:'轉帳',note:'',
-      kind:'支出',cat:kd==='gear'?'器材使用費':'教練鐘點費',
-      item:pidShort(pn2)+' '+tg+(kd==='gear'?' 器材使用費':' 薪資')};
-    DB.expenses.push(o);touch('expenses',o);persist();render();return;}
+    addPayout(pn2,kd,tg,am,today());persist();render();return;}
+   if(a==='gmpay')return gmPay();
+   if(a==='gmundo')return gmUndo(b.dataset.m);
    if(a==='carry'){
     var cp=b.dataset.p,ct=b.dataset.t,ca=+b.dataset.a||0,ck=b.dataset.k||'coach',np=nextUnpaid(cp,ck,ct);
     var who=pidLabel(cp)+' '+ct+(ck==='gear'?'':' 教練');
@@ -8468,6 +8568,7 @@ function bind(){
  }
  var mon=document.getElementById('mon');
  if(mon)mon.onchange=function(){calMon=mon.value;render();};
+ var gmd=document.getElementById('gm_d');if(gmd)gmd.onchange=function(){GMD=gmd.value;};
  var per=document.getElementById('per');
  if(per)per.onchange=function(){setP=per.value;render();};
  /* 重複排課 */
