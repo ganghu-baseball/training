@@ -1,6 +1,5 @@
 # 投球鏡頭：背景一張（高品質、沒有人）＋逐格人物和影子，在 Blender 裡用線性光疊起來
-# 需要另外準備的 3D 投手包（pitch3d/，不在這個 repo 裡）和 bpy 4.5（Python 3.11）
-# 用法：python -I layered_render.py <pitch3d> <out> <shots.py> plate|frames|bench|look|points 鏡頭名 [a:b] [--step n]
+# 用法：python -I pr.py <pitch3d> <out> <shots.py> plate|frames|bench 鏡頭名 [a:b] [--step n]
 import sys,os,time,json,math
 ROOT,OUT_,SHOTS,MODE,CN=sys.argv[1:6]; RNG=sys.argv[6] if len(sys.argv)>6 and ':' in sys.argv[6] else ':'
 opt={k:v for k,v in (x[2:].split('=') for x in sys.argv[6:] if x.startswith('--'))}
@@ -9,9 +8,29 @@ if 'threads' in opt: os.environ['OMP_NUM_THREADS']=opt['threads']
 import bpy, numpy as np, scene, kit, stage, setups, park3
 from scene import *
 V=Vector; kit.WORD='PLAIN'; T0=time.time(); FPSO=30
-load(); M=setups.make('pitch',None); P=M.P
-B=kit.ball(); fly(B,M.path,P.n,M.fine)
-ns=dict(V=V,math=math,np=np,P=P,M=M,ss=ss); exec(compile(open(SHOTS).read(),SHOTS,'exec'),ns); Q=ns['shots']()[CN]
+ns=dict(V=V,math=math,np=np,ss=ss,kit=kit,scene=scene,bpy=bpy,Mat=Mat,mesh=mesh,link=link,Quaternion=Quaternion); exec(compile(open(SHOTS).read(),SHOTS,'exec'),ns)
+MO=ns['MOTION'].get(CN,'pitch'); FIST=ns.get('FINGERS',{}).get(MO)
+if FIST:          # 這個動作的手指（握把手、貼著球）
+    class Player_(scene.Player):
+        def __init__(s,*a,**k): k['fingf']=lambda t: FIST(s.R,t); super().__init__(*a,**k)
+    setups.Player=Player_
+load(); M=setups.make(MO,None); P=M.P; HAS=M.path is not None
+B=kit.ball()
+if HAS: fly(B,M.path,P.n,M.fine)
+else: B.location=(0,-90,-5); B.hide_render=True; M.path=lambda t:(P.hd(t),(0,0,0))
+ns.update(P=P,M=M); Q=ns['shots']()[CN]
+def flight(tgt,step=.001):          # 球過了本壘繼續飛、落地彈起來、滾到後面的牆
+    tr=M.ev['release']; P0=V(P.hd(tr)); tg=V(tgt); f0=setups.throw(P0,tr,tg,41.5,5.4); T_=float((tg-P0).length)/41.5; v=(V(f0(tr+T_-1e-5))-V(f0(tr+T_-step-1e-5)))*(1/step); q=V(tg); TAB=[V(q)]; w=V(setups.back((1,0,0),240))+V((0,0,60)); hd=P.hd
+    for _ in range(int((P.T+.1-tr-T_)/step)):
+        v.z-=9.81*step; q=q+v*step
+        if q.z<.037 and v.z<0: q.z=.037; v.z*=-.42; v.x*=.72; v.y*=.72
+        if q.x>M.home[0]+13 and v.x>0: v.x*=-.28
+        TAB.append(V(q))
+    def path(t):
+        if t<tr: return hd(t),(0,0,0)
+        return (V(f0(t)) if t<tr+T_ else V(TAB[min(len(TAB)-1,int(round((t-tr-T_)/step)))])),w
+    return path
+if MO=='pitch': M.path=flight(Q.get('target',(M.home[0]-.43,M.home[1]-.05,.72))); B.animation_data_clear(); fly(B,M.path,P.n,M.fine)
 TM=Q['tm']
 def tmf(x):
     X=[k[0] for k in TM]; Y=[k[1] for k in TM]; n=len(X); x=min(max(x,X[0]),X[-1])
@@ -25,14 +44,16 @@ c=bpy.data.objects.new('cam',bpy.data.cameras.new('cam')); link(c); S.camera=c; 
 if Q.get('up'): q=ns['upq'](d,Q['up'])
 c.rotation_quaternion=q; c.data.lens=Q['lens']; c.data.dof.use_dof=True; c.data.dof.aperture_blades=9; c.data.dof.aperture_fstop=Q.get('f',2.8); c.data.dof.focus_distance=(V(Q['focus'])-p).dot(d.normalized()); c.data.clip_start=.05
 fov=math.degrees(math.atan(18/Q['lens'])); full=MODE=='plate'
-park(M.home,M.face,p,look=(l.x,l.y),fov=fov*1.25+5,sun=Q.get('sun',M.sun),stands=full and Q.get('stands',True),**{**M.field,**Q.get('field',{})}); M.extra('park')
+park(Q.get('home',M.home),Q.get('face',M.face),p,look=(l.x,l.y),fov=fov*1.25+5,sun=Q.get('sun',M.sun),stands=(full or opt.get('stands')=='1') and Q.get('stands',True),**{**M.field,**Q.get('field',{})}); M.extra('park')
+if Q.get('fixed') and (full or MODE=='look'): Q['fixed'](ns)
+if Q.get('live'): Q['live'](ns)
 stage.engine('cycles',int(opt.get('spp',Q.get('spp',16))),100,(W,H),Q.get('exp',-.45),7100,quality=95); S.cycles.adaptive_threshold=.04; S.cycles.max_bounces=4; S.cycles.diffuse_bounces=2
 if 'threads' in opt: S.render.threads_mode='FIXED'; S.render.threads=int(opt['threads'])
 if 'golden' in Q: stage.golden(**Q['golden'])
 plate=OUT_+'/plate_%s.exr'%Q.get('plate',CN); os.makedirs(OUT_,exist_ok=True)
 print('BENCH setup',round(time.time()-T0,1),'frames',N,flush=True)
 if full:
-    for o in people: o.hide_render=True
+    for o in people+ns.get('LIVE',[]): o.hide_render=True
     B.hide_render=True; S.cycles.samples=int(opt.get('spp',160)); S.cycles.adaptive_threshold=.02; S.render.image_settings.file_format='OPEN_EXR'; S.render.image_settings.color_depth='16'; S.render.filepath=plate; t0=time.time(); bpy.ops.render.render(write_still=True); print('BENCH plate',round(time.time()-t0,1),flush=True); sys.exit()
 # ── 人物層：地面換成簡單的顏色（只負責反光和接影子）──
 G=bpy.data.objects['Ground']; XR=-.645; ctr=V((XR+.457,.10,0))
@@ -40,9 +61,9 @@ for n in ('Blades','Grit'):
     o=bpy.data.objects.get(n)
     if o: bpy.data.objects.remove(o,do_unlink=True)
 def flat(name,col): m=Mat(name,.95,col,spec=.1); return m.m
-m=Mat('flatG',.95,(.1,.1,.1),spec=.1); g=m.n('NewGeometry').outputs['Position']; ds=m.n('VectorMath',operation='DISTANCE'); m.l(g,ds.inputs[0]); ds.inputs[1].default_value=(ctr.x,ctr.y,0); m.l(m.mix(m.math('LESS_THAN',ds.outputs['Value'],2.74),(.045,.085,.018),(.16,.066,.034)),m.b.inputs['Base Color']); G.data.materials.clear(); G.data.materials.append(m.m)
+m=Mat('flatG',.95,(.1,.1,.1),spec=.1); g=m.n('NewGeometry').outputs['Position']; ds=m.n('VectorMath',operation='DISTANCE'); m.l(g,ds.inputs[0]); ds.inputs[1].default_value=(ctr.x,ctr.y,0); m.l(m.mix(m.math('LESS_THAN',ds.outputs['Value'],2.74 if MO=='pitch' else -1.),(.045,.085,.018),(.16,.066,.034)),m.b.inputs['Base Color']); G.data.materials.clear(); G.data.materials.append(m.m)
 G.is_shadow_catcher=True
-R_=bpy.data.objects['Rubber']; R_.is_shadow_catcher=True
+R_=bpy.data.objects.get('Rubber') or G; R_.is_shadow_catcher=True; G.data.update()
 S.render.film_transparent=True; S.render.use_border=True; S.render.use_crop_to_border=False
 if Q.get('dust') and MODE in ('frames','bench'):
     old=set(bpy.data.objects); ft=(P.go(1.36),P.bone('toe2-1.L').copy())[1]; h=.254-max(0,ft.x-XR-.16)/12
@@ -64,11 +85,11 @@ def ubox(pts):
     return None if x1<0 or x0>1 or y1<0 or y0>1 else (max(0,x0),min(1,x1),max(0,y0),min(1,y1))
 def border(t):
     P.go(t); B={n:P.bone(n).copy() for s in SEG for n in s[:2]}; top=P.bone('head',True).copy(); bt=V(M.path(t)[0]); P.go(t); body=[]; shad=[]
-    sm=[(top+V((0,0,.06)),.20),(bt,.12)]
+    sm=[(top+V((0,0,.06)),.20),(bt,.12)]+[(V(a),b) for a,b in (Q['reach'](t) if Q.get('reach') else [])]
     for p,q,r in SEG: sm+=[(B[p].lerp(B[q],u/4),r) for u in range(5)]
     for a,r in sm:
         body.append(ubox([a+V((x,y,z)) for x in (-r,r) for y in (-r,r) for z in (-r,r)]))
-        if a is bt and t>=M.ev['release']+.05: continue
+        if a is bt and (not HAS or t>=M.ev['release']+.05): continue
         h=a+sd*((a.z-.10)/-sd.z); shad.append(ubox([h+V((x,y,0)) for x in (-.24,.24) for y in (-.24,.24)]))
     body=[b for b in body if b]; shad=[b for b in shad if b]; G.visible_camera=R_.visible_camera=bool(shad); A=body+shad
     return (min(b[0] for b in A),max(b[1] for b in A),min(b[2] for b in A),max(b[3] for b in A)) if A else (0,.02,0,.02)
@@ -85,6 +106,7 @@ if MODE=='points':
     json.dump(out,open(OUT_+'/points_%s.json'%CN,'w')); print('BENCH points',CN,N); sys.exit()
 if MODE=='look':
     nt.links.new(rl.outputs[0],co.inputs[0]); S.use_nodes=False; S.render.use_border=False; S.render.film_transparent=False; G.is_shadow_catcher=R_.is_shadow_catcher=False; G.visible_camera=True; S.render.resolution_percentage=36; S.cycles.samples=6; S.render.use_motion_blur=False
+    S.render.resolution_percentage=int(opt.get('pct',36)); S.cycles.samples=int(opt.get('spp',6))
     for t in [float(x) for x in opt['t'].split(',')]: P.go(t); S.render.filepath=OUT_+'/look_%s_%04d.jpg'%(CN,int(round(t*1000))); bpy.ops.render.render(write_still=True)
     print('BENCH look',CN,round(time.time()-T0,1)); sys.exit()
 if MODE=='bench':
