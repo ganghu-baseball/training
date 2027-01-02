@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#8fa3b0;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+// 手套的近照檢查（不載入球場，很快）：shot({ m: 動作, t, c: [手套座標的鏡頭位置], l: [看哪裡], up: [上方], fov, only: 只看手套, fold, w: 1 = 世界座標, g: 1 = 世界方向、以手套為中心 })
+import * as THREE from 'three';
+import { loadHero } from './js/hero.js';
+import { loadBall } from './js/props.js';
+import { loadField, FIELD } from './js/stadium.js';
+import { Player } from './js/cast.js';
+import { makeGloveMesh, pocketAt } from './js/glove.js';
+import { makeBaseball } from './js/props.js';
+import { PALETTES } from './js/toon.js';
+import { Actor } from './js/actor.js';
+import { makePitch } from './js/motions.js';
+import { setOccluders } from './js/shade.js';
+const W = innerWidth, H = innerHeight;
+await document.fonts.load("700 40px 'Barlow Condensed'", '18'); await Promise.all([loadHero(), loadBall(), loadField()]);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement);
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(r); scene.background = new THREE.Color('#93a7a0');
+scene.environment = pm.fromEquirectangular(FIELD.env).texture; scene.environmentIntensity = 0.70; scene.environmentRotation.set(0, -86 * Math.PI / 180, 0);
+const D = (c, i, d) => { const l = new THREE.DirectionalLight(c, i); l.d = new THREE.Vector3(...d).normalize(); scene.add(l, l.target); return l; };
+const sun = D('#ffeed6', 3.8, [-0.40, 1.0, 0.64]), L = [sun, D('#e6edff', 0.45, [0.8, 0.55, 0.45]), D('#f4f8ff', 0.9, [0.1, 0.6, -0.85])]; scene.add(new THREE.HemisphereLight('#eaf3ff', '#c9a88c', 0.22));
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012; sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 1, far: 40 });
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.03, 100), cache = {}, V = a => new THREE.Vector3(...a);
+window.actorOf = m => { if (!cache[m]) { if (m.startsWith('pitch')) { const a = new Actor(scene, { gear: { cap: true }, number: '18' }); a.setMotion(makePitch(m.length > 6 ? JSON.parse(m.slice(6)) : {})); a.motion.key = 'pitch:{}'; cache[m] = { h: a.hero, a, up: t => a.update(t) }; } else { const p = new Player(scene, m, { p: [0, 0], yaw: 0 }); cache[m] = { h: p.hero, a: p, up: t => p.update(t) }; } } return cache[m]; };
+const solo = {}, solB = makeBaseball(); scene.add(solB); solB.visible = false;
+window.pockets = () => ['glove', 'field', 'first', 'mitt'].map(k => k + ' ' + [0, 0.25, 0.5, 0.75, 1].map(f => pocketAt(k, f).toArray().map(x => x.toFixed(4)).join(',')).join(' | '));
+// 只看一個手套（可以放球）：{ k: 種類, f: 開合, ball, hit, c, l, up, fov, sun }
+const solo_ = window.solo = o => {
+  for (const v of Object.values(cache)) { v.h.group.visible = false; if (v.a.ball) v.a.ball.visible = false; } for (const g of Object.values(solo)) g.visible = false;
+  const g = solo[o.k] = solo[o.k] || makeGloveMesh(o.k, PALETTES.home); if (!g.parent) scene.add(g); g.visible = true; g.userData.fold(o.f, o.hit || 0, o.ball ? pocketAt(o.k, o.f) : null); solB.visible = !!o.ball; solB.position.copy(pocketAt(o.k, o.f)); solB.rotation.set(1, 2, 0.4);
+  cam.position.set(...o.c); cam.up.set(...(o.up || [1, 0, 0])); cam.fov = o.fov || 30; cam.updateProjectionMatrix(); cam.lookAt(...(o.l || [0.06, 0.03, -0.02])); for (const q of L) { q.target.position.set(0, 0, 0); q.position.copy(q === sun ? V(o.sun || [0.6, 1, 0.6]).normalize() : q.d).multiplyScalar(18); }
+  setOccluders([]); r.render(scene, cam); };
+window.shot = o => { if (o.k) return solo_(o); solB.visible = false; for (const g of Object.values(solo)) g.visible = false;
+  const A = actorOf(o.m || 'pitch'); for (const [k, v] of Object.entries(cache)) { v.h.group.visible = v === A; if (v.a.ball && v !== A) v.a.ball.visible = false; }
+  const S = A.up(o.t); setOccluders([S]); const g = A.h.glove; if (o.fold !== undefined) g.userData.fold(o.fold); A.h.root.visible = !o.only; g.updateMatrixWorld(true);
+  const m = o.g ? new THREE.Matrix4().setPosition(g.position) : o.w ? new THREE.Matrix4() : g.matrixWorld, l = V(o.l || [0.05, 0, 0]).applyMatrix4(m); cam.position.copy(V(o.c).applyMatrix4(m)); cam.up.copy(o.up ? V(o.up).transformDirection(m) : V([0, 1, 0])); cam.fov = o.fov || 30; cam.updateProjectionMatrix(); cam.lookAt(l); cam.updateMatrixWorld();
+  for (const q of L) { q.target.position.copy(l); q.position.copy(l).addScaledVector(o.sun && q === sun ? V(o.sun).transformDirection(m) : q.d, 18); q.target.updateMatrixWorld(); q.updateMatrixWorld(); }
+  r.render(scene, cam); };
+window.scene_ = scene; window.THREE_ = THREE; window.ready = true;
+</script></body></html>

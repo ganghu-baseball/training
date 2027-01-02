@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core';
+import { serve } from './serve.mjs';
+import path from 'path';
+const srv = await serve(path.resolve('.'), 8971);
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 320, height: 240 } });
+page.on('pageerror', e => console.log('PAGEERR', e.message));
+await page.goto(`http://localhost:8971/engine/hero-test.html?shots=0,5,1,3,0,1,0,30`);
+await page.waitForFunction(() => window.ready === true, null, { timeout: 180000 });
+const out = await page.evaluate(process.argv[2]);
+console.log(JSON.stringify(out, (k, v) => typeof v === 'number' ? +v.toFixed(4) : v));
+await browser.close(); srv.close();

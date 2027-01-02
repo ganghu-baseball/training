@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#9fc6e6;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+// 新動作的檢查頁：?m=swing&shots=t,camx,camy,camz,lookx,looky,lookz,fov;…
+import * as THREE from 'three';
+import { loadHero, Hero } from './js/hero.js';
+import * as P from './js/play.js';
+import { throwGrip } from './js/fingers.js';
+import { solveSkeleton } from './js/rig.js';
+import { setOccluders } from './js/shade.js';
+import { makeBat, makeBaseball, loadBall } from './js/props.js';
+const qs = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); renderer.setClearColor('#a9cdea'); renderer.shadowMap.enabled = true; document.body.appendChild(renderer.domElement);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight('#ffffff', '#cfa980', 0.95));
+const sun = new THREE.DirectionalLight('#fff3dc', 2.4); sun.position.set(3, 7, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 4; const sc = sun.shadow.camera; sc.left = sc.bottom = -3.5; sc.right = sc.top = 3.5; scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#a8764c', roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(20, 40, '#7a5434', '#96683f'); grid.position.y = 0.001; scene.add(grid);
+await document.fonts.load("700 40px 'Barlow Condensed'", '18'); await loadHero(); await loadBall();
+const m = P.MOVES[qs.get('m') || 'swing'](), gs = m.props.gearSet;
+const hero = new Hero({ ...(gs === 'batter' ? { gear: { helmet: true }, battingGloves: '#e4e1d8', number: '27' } : gs === 'catcher' ? { gear: { catcher: true }, number: '12' } : gs === 'first' ? { number: '35' } : { number: '6' }) }); scene.add(hero.group);
+hero.grip.r = m.props.swing ? 'bat' : 'ball'; hero.grip.l = m.props.swing ? 'bat' : 'glove'; hero.gloveOn = !m.props.swing;
+const bat = makeBat(); scene.add(bat); bat.visible = false; const ball = makeBaseball(); scene.add(ball);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200), shots = (qs.get('shots') || '0,4,1.4,-3,0,0.9,0,30').split(';').map(s => s.split(',').map(Number));
+// 出手位置只算一次
+if (m.props.rel) { const S = solveSkeleton(P.playPose(m, m.props.rel)); hero.grip.r = throwGrip(0); hero.update(S); scene.updateMatrixWorld(true); hero._rel = hero.ballPos(new THREE.Vector3()); }
+const pose = t => {
+  if (!m.props.swing) { const sw = m.props.rel ? (t < 0.2 ? 'open' : throwGrip(t - m.props.rel)) : 'open'; hero.grip.r = sw; } const S = solveSkeleton(P.playPose(m, t)); hero.update(S); S.glove = hero.glove.visible ? hero.glove.position.clone() : null; setOccluders([S]); scene.updateMatrixWorld(true);
+  if (S.bat) { bat.visible = true; bat.position.copy(S.bat.knob); bat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), S.bat.d); }
+  const b = m.props.ball && m.props.ball(t, S, hero); ball.visible = !!b; if (b) ball.position.copy(b); return S; };
+window.shot = i => { const s = shots[i % shots.length], S = pose(s[0]); const o = S.P0; const rel = qs.get('rel') ? o : { x: 0, z: 0 };
+  sun.target.position.set(o.x, 0.5, o.z); sun.position.set(o.x + 3, 7, o.z + 4); cam.position.set(s[1] + rel.x, s[2], s[3] + rel.z); cam.fov = s[7] || 30; cam.updateProjectionMatrix(); cam.lookAt(s[4] + rel.x, s[5], s[6] + rel.z); renderer.render(scene, cam); };
+window.measure = (a, b, n) => Array.from({ length: n }, (_, i) => { const t = a + (b - a) * i / (n - 1), S = pose(t), r = v => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+  const sw = S.bat ? S.bat.knob.clone().addScaledVector(S.bat.d, 0.70) : null;
+  return { t: +t.toFixed(4), P0: r(S.P0), P3: r(S.P3), head: r(S.head), rw: r(S.rArm.wrist), lw: r(S.lArm.wrist), re: r(S.rArm.elbow), le: r(S.lArm.elbow), sweet: sw && r(sw), hands: S.bat && r(S.bat.h), missR: +(S.rArm.miss || 0).toFixed(3), missL: +(S.lArm.miss || 0).toFixed(3), kR: +S.rLeg.kneeAng.toFixed(0), kL: +S.lLeg.kneeAng.toFixed(0), reach: S.rLeg.reach && S.lLeg.reach, glove: r(hero.glove.position), ballH: r(S.rArm.ball), kneeR: r(S.rLeg.knee), kneeL: r(S.lLeg.knee) }; });
+window.shot(0); window.ready = true;
+</script></body></html>

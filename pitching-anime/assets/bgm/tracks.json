@@ -1,0 +1,22 @@
+[
+ {
+  "file": "rainbows.mp3",
+  "title": "Rainbows",
+  "artist": "Kevin MacLeod",
+  "license": "CC BY 4.0",
+  "attribution": "\"Rainbows\" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/",
+  "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rainbows.mp3",
+  "mirror": "https://raw.githubusercontent.com/zuizui46/gbm/main/music/incompetech/rainbows.mp3",
+  "sha256": "71bd8b3f78187c44cc8da14783f7ebb14a6f122307e6622c3f449bdc03eae4b6"
+ },
+ {
+  "file": "voice-over-under.mp3",
+  "title": "Voice Over Under",
+  "artist": "Kevin MacLeod",
+  "license": "CC BY 4.0",
+  "attribution": "\"Voice Over Under\" Kevin MacLeod (incompetech.com) — Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/",
+  "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Voice%20Over%20Under.mp3",
+  "mirror": "https://raw.githubusercontent.com/zuizui46/gbm/main/music/incompetech/voice-over-under.mp3",
+  "sha256": "11662d206275949f8fcd3555b8448c00c9c952cf5eb9c0698a853a23b0e78265"
+ }
+]

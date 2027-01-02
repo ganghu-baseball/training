@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../node_modules/@fontsource/noto-sans-tc/900.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#9fc6e6;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { loadHero, Hero } from './js/hero.js';
+import * as MO from './js/motions.js';
+import { solveSkeleton } from './js/rig.js';
+const qs = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setClearColor('#a9cdea'); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#ffffff', '#cfc7bb', 0.75));
+const sun = new THREE.DirectionalLight('#fff3dc', 2.4); sun.position.set(3, 6, 5); scene.add(sun);
+const fill = new THREE.DirectionalLight('#dfe8ff', 0.7); fill.position.set(-4, 2, -3); scene.add(fill);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: '#b98a5e' })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+await document.fonts.load("900 40px 'Noto Sans TC'", '投球'); await document.fonts.load("700 40px 'Barlow Condensed'", '7');
+await loadHero();
+const hero = new Hero({ cap: qs.get('cap') === '0' ? false : undefined, colors: qs.get('colors') || undefined, ...(qs.get('hero') ? JSON.parse(qs.get('hero')) : {}) }); scene.add(hero.group);
+const { makeBaseball, loadBall } = await import('./js/props.js'); await loadBall('../assets/ball/'); const { throwGrip } = await import('./js/fingers.js'); const ball = makeBaseball(hero.pal); scene.add(ball);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200);
+let pitch = MO.makePitch(qs.get('opt') ? JSON.parse(qs.get('opt')) : {});   // &opt={"noDrift":true} 之類的變化
+const FLAT = () => 0;
+// shots: "t,camx,camy,camz,lookx,looky,lookz,fov;..."（t = 'T' 表示 T 字靜止姿勢）
+const shots = (qs.get('shots') || '0,5,1.2,3,0.8,1.0,0,30').split(';').map(s => s.split(','));
+window.shot = i => {
+  const s = shots[i % shots.length];
+  if (s[0] === 'T') {
+    for (const b of Object.values(hero.bones)) b.quaternion.identity();
+    hero.bones.Hips.position.copy(hero.restPos.Hips); hero.gloveOn = !!qs.get('glove'); hero.glove.visible = false; if (qs.get('grip')) { hero.grip.r = qs.get('grip'); hero.grip.l = qs.get('grip'); } hero.applyFingers();
+    for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) hero.bones['LeftHand' + f + '1'].scale.setScalar(1);
+    scene.updateMatrixWorld(true); hero.ballPos(ball.position); ball.visible = qs.get('grip') === 'ball';
+  } else {
+    const pose = MO.poseAt(pitch, +s[0]); if (qs.get('flat')) pose.ground = FLAT;
+    const u = +s[0] - 0.145; if (u > 0) { hero.grip.r = throwGrip(0); hero.update(solveSkeleton(MO.poseAt(pitch, 0.145))); scene.updateMatrixWorld(true); window._rel = [hero.ballPos(), hero.ballQuat().clone(), hero.ballAxis.clone()]; }
+    hero.grip.r = throwGrip(u); hero.update(solveSkeleton(pose)); hero.dress('pitch:{}', +s[0]);
+    scene.updateMatrixWorld(true); hero.ballPos(ball.position); hero.ballQuat(ball.quaternion); if (u > 0) { const [p, q, a] = window._rel; ball.position.copy(MO.ballFlight(p, u)); ball.quaternion.setFromAxisAngle(a, u * 240).multiply(q); }
+  }
+  if (qs.get('face')) hero.head.setFace(qs.get('face'));
+  if (s[8] === 'P') { // 手部特寫，位移用手的方向表示：[手指方向, 掌心方向, 小指方向]
+    const b = hero.ballPos(), hb = hero.bones.RightHand, q = hb.getWorldQuaternion(new THREE.Quaternion()), R = hero.rest.RightHand;
+    const hd = R.d.clone().applyQuaternion(q), pm = R.r.clone().applyQuaternion(q), ac = new THREE.Vector3().crossVectors(hd, pm);
+    cam.position.copy(b).addScaledVector(hd, +s[1]).addScaledVector(pm, +s[2]).addScaledVector(ac, +s[3]); cam.up.copy(hd); cam.fov = +(s[7] || 20); cam.updateProjectionMatrix(); cam.lookAt(b.x, b.y, b.z); cam.up.set(0, 1, 0);
+  } else if (s[8] === 'H') { // 手部特寫：相機放在球的位置加上位移，看向球
+    const b = hero.ballPos(); cam.position.set(b.x + +s[1], b.y + +s[2], b.z + +s[3]); cam.fov = +(s[7] || 20); cam.updateProjectionMatrix(); cam.lookAt(b.x, b.y, b.z);
+  } else { cam.position.set(+s[1], +s[2], +s[3]); cam.fov = +(s[7] || 30); cam.updateProjectionMatrix(); cam.lookAt(+s[4], +s[5], +s[6]); }
+  renderer.render(scene, cam);
+};
+// 量測：球、關節位置（公尺）與手臂角度（度）
+window.measure = t => {
+  const pose = MO.poseAt(pitch, t); if (qs.get('flat')) pose.ground = FLAT;
+  const S = solveSkeleton(pose); hero.update(S); scene.updateMatrixWorld(true);
+  const r = v => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)], b = hero.ballPos(), bp = n => hero.bonePos(n);
+  const sh = bp('RightArm'), lsh = bp('LeftArm'), el = bp('RightForeArm'), wr = bp('RightHand');
+  const deg = x => +(x * 180 / Math.PI).toFixed(1);
+  // 手臂角度（從後面看，肩→球連線與水平的夾角）、軀幹前傾與側傾、肩線與髖線的方向
+  const armAng = deg(Math.atan2(b.y - sh.y, Math.abs(b.z - sh.z)));
+  const hipR = bp('RightUpLeg'), hipL = bp('LeftUpLeg'), neck = bp('Neck'), hips = bp('Hips');
+  const yaw = (a, c) => deg(Math.atan2(a.x - c.x, a.z - c.z));
+  return { t, ball: r(b), wrist: r(wr), elbow: r(el), shR: r(sh), shL: r(lsh), hips: r(hips), neck: r(neck), head: r(bp('Head')),
+    footR: r(bp('RightFoot')), footL: r(bp('LeftFoot')), kneeL: r(bp('LeftLeg')), kneeR: r(bp('RightLeg')), armAng,
+    shYaw: yaw(sh, lsh), hipYaw: yaw(hipR, hipL), trunkFwd: deg(Math.atan2(neck.x - hips.x, neck.y - hips.y)), trunkSide: deg(Math.atan2(neck.z - hips.z, neck.y - hips.y)),
+    hipL: r(hipL), hipR: r(hipR), wristL: r(bp('LeftHand')), kneeFlexL: +(S.lLeg.kneeAng).toFixed(1), kneeFlexR: +(S.rLeg.kneeAng).toFixed(1),
+    thighUpL: deg(Math.asin((bp('LeftLeg').y - hipL.y) / bp('LeftLeg').distanceTo(hipL))), handsUp: +(b.y - neck.y).toFixed(3), reachL: S.lLeg.reach, reachR: S.rLeg.reach };
+};
+window.hero = hero; window.ball = ball; window.shot(0); window.ready = true;
+</script></body></html>

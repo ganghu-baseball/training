@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#222}canvas{display:block;width:1600px}</style></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { createWorld } from './js/world.js';
+const w = createWorld(1600, 400);
+let sky; w.env.traverse(o => { if (o.isMesh && o.geometry.type === 'SphereGeometry') sky = o; });
+const c = sky.material.map.image; document.body.appendChild(c);
+window.ready = true;
+</script></body></html>
