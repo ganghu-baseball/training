@@ -12,7 +12,7 @@ out_dir = os.path.join('..', '成品', cfg['group'])
 os.makedirs(out_dir, exist_ok=True)
 NAME = cfg['file']
 marks = sorted((scene[sid]['t0'] if scene[sid]['t0'] > 1 else 0.0, name) for sid, name in cfg['chapters'])
-LIMIT = 29.4 * 1024 * 1024
+LIMIT = float(os.environ.get('EP_LIMIT_MB', 29.4)) * 1024 * 1024          # 一般版大小上限（MB）；寫實版畫面細節多，用 EP_LIMIT_MB=120 放寬
 
 def run(args):
     print(' '.join(a for a in args[:10] if not a.startswith('/')), '...', flush=True)
@@ -41,7 +41,8 @@ for audio, suffix in (('build/mix.wav', ''), ('build/music.wav', '_無旁白版'
     run(['-i', video, '-i', audio, '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-tag:v', 'hvc1', '-c:a', 'aac', '-b:a', str(ABR_A), '-shortest', '-movflags', '+faststart', out])
 # 1b) 高畫質上傳版：直接用算圖的原始畫面（H.264 1080p，不再壓縮）配上旁白，給影音平台上傳用（檔案比較大）
 if '--skip-hq' not in sys.argv:
-    run(['-i', 'build/master.mp4', '-i', 'build/mix.wav', '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', f'{out_dir}/{NAME}_高畫質上傳版.mp4'])
+    hq = 'build/master_hq.mp4' if os.path.exists('build/master_hq.mp4') else 'build/master.mp4'          # 寫實版原檔超過 600 MB，先壓成 master_hq.mp4 再用
+    run(['-i', hq, '-i', 'build/mix.wav', '-i', meta, '-map', '0:v', '-map', '1:a', '-map_metadata', '2', '-map_chapters', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', f'{out_dir}/{NAME}_高畫質上傳版.mp4'])
 # 2) 720p H.264 相容版（有旁白）
 if '--skip-720' not in sys.argv:
     out = f'{out_dir}/{NAME}_720p相容版.mp4'
